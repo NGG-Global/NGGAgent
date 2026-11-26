@@ -218,6 +218,13 @@ describe('optional isolation guard against broad policies from other application
   });
   afterAll(() => db.close());
 
+  it('is flagged for review by the pre-flight check', async () => {
+    const rows = await db.query<{ kind: string; item: string; result: string }>(
+      readSql('checks', 'preflight.sql'),
+    );
+    expect(rows.find((row) => row.item === 'legacy_read_everything')?.result).toBe('REVIEW');
+  });
+
   it('documents the risk: without the guard, a broad policy exposes NGG objects', async () => {
     expect(await visibleNames(db, outsider, KNOWLEDGE)).toEqual([path]);
   });

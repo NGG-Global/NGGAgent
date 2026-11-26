@@ -18,11 +18,33 @@ describe('migration safety on a shared project', () => {
   let db: TestDatabase;
   let before: FingerprintRow[];
 
+  let preflight: { kind: string; item: string; result: string }[];
+
   beforeAll(async () => {
     db = await openProject({ migrate: false });
+    preflight = await db.query(readSql('checks', 'preflight.sql'));
     before = await fingerprint(db);
     await createNggBuckets(db);
     await applyMigrations(db);
+  });
+
+  it('passes every blocking pre-flight check and lists storage policies for review', () => {
+    const blocking = preflight.filter((row) => row.kind === 'blocking');
+    expect(blocking).toHaveLength(8);
+    expect(blocking.filter((row) => row.result !== 'ok')).toEqual([]);
+    const policies = preflight.filter((row) => row.kind === 'policy');
+    expect(policies.map((row) => [row.item, row.result])).toEqual([
+      ['crm_files_owner_insert', 'scoped'],
+      ['crm_files_owner_read', 'scoped'],
+    ]);
+  });
+
+  it('passes the post-application verification query', async () => {
+    const rows = await db.query<{ item: string; result: string }>(
+      readSql('checks', 'verify_applied.sql'),
+    );
+    expect(rows).toHaveLength(5);
+    expect(rows.filter((row) => row.result !== 'ok')).toEqual([]);
   });
   afterAll(() => db.close());
 
@@ -206,6 +228,32 @@ describe('migration safety on a shared project', () => {
   });
 });
 
+describe('enabling the API role', () => {
+  it('enables the API role with a generated password that is not in the script text', async () => {
+    const script = readSql('manual', 'enable_api_role.sql');
+    const db = await openProject();
+    await db.exec('set role migrator');
+    try {
+      // The SQL Editor runs the whole script; here the function and the query run separately.
+      const split = script.lastIndexOf('select pg_temp.');
+      await db.exec(script.slice(0, split));
+      const rows = await db.query<{ ngg_simulation_api_password: string }>(
+        script.slice(split).trim().replace(/;$/, ''),
+      );
+      const password = one(rows).ngg_simulation_api_password;
+      expect(password).toMatch(/^[0-9a-f]{64}$/);
+      expect(script).not.toContain(password);
+    } finally {
+      await db.exec('reset role');
+    }
+    const [role] = await db.query<{ rolcanlogin: boolean }>(
+      `select rolcanlogin from pg_roles where rolname = 'ngg_simulation_api'`,
+    );
+    expect(role?.rolcanlogin).toBe(true);
+    await db.close();
+  });
+});
+
 describe('storage migration preconditions', () => {
   let db: TestDatabase;
   beforeAll(async () => {
@@ -284,6 +332,10 @@ describe('rollback', () => {
 });
 
 describe('single-transaction bundle', () => {
+  it('is committed and identical to the migrations (regenerate with npm run db:bundle)', () => {
+    expect(readSql('bundle', 'ngg_simulation_apply.sql')).toBe(buildBundle());
+  });
+
   it('applies cleanly and leaves nothing behind when any statement fails', async () => {
     const db = await openProject({ migrate: false });
     try {

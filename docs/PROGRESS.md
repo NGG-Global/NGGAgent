@@ -1,5 +1,18 @@
 # Progress
 
+## Supabase wiring from a tablet (preparation)
+
+**Date:** 2026-11-26. The product owner works only from a tablet, so the Phase 3 procedure was made browser-only.
+
+- `supabase/bundle/ngg_simulation_apply.sql` is now committed (copyable from GitHub); a test fails if it differs from the five migrations.
+- `supabase/checks/preflight.sql` returns one result table (the SQL Editor shows the last result only); `supabase/checks/verify_applied.sql` added.
+- `supabase/manual/enable_api_role.sql` enables the API role with a password generated in the database and returned once, never in the query text; `supabase/manual/first_admin.sql` provisions the first administrator and organisation.
+- `GET /api/health/database` reports whether the Worker reaches the schema (`ok`, `not_configured`, or a coarse reason such as `authentication_failed`), cached for 30 seconds, never with connection details.
+- Wrangler 4.168 keeps dashboard-added secrets on deploy (`keepSecrets: true` in its deploy path), so `NGG_DATABASE_URL` can be added in the Cloudflare dashboard.
+- Guide: [SUPABASE_TABLET_GUIDE.md](SUPABASE_TABLET_GUIDE.md).
+
+---
+
 ## Deployment preparation (after Phase 3)
 
 **Date:** 2026-11-26 · **Decision:** Cloudflare Workers, deployed by the developer (product owner, 2026-11-26). Vercel's free Hobby plan is for personal or non-commercial use only, and GitHub Pages hosts static files only and publishes sites publicly.

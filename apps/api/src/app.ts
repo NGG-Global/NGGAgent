@@ -5,7 +5,7 @@ import { cors } from 'hono/cors';
 import { requestId } from 'hono/request-id';
 import { secureHeaders } from 'hono/secure-headers';
 import { LIMITS } from '@ngg/shared';
-import type { ApiError, ApiErrorCode, Simulation } from '@ngg/shared';
+import type { ApiError, ApiErrorCode, DatabaseHealth, Simulation } from '@ngg/shared';
 import { AIGateway, GatewayUnavailableError } from './ai/gateway';
 import { MockProvider } from './ai/providers/mock';
 import { InMemoryAffinityStore, InMemoryQuotaGuard } from './ai/stores';
@@ -17,6 +17,7 @@ import { parseConfig } from './config';
 import type { AppConfig, Bindings } from './config';
 import { Database } from './db/database';
 import type { Connect } from './db/database';
+import { checkDatabase } from './db/health';
 import { pgConnector } from './db/pg';
 import { createEvaluationResponder, createRoleplayResponder } from './demo/responders';
 import { DEMO_SCRIPTS } from './demo/scripts';
@@ -157,6 +158,24 @@ export function createApp(deps: AppDependencies = createDefaultDependencies()) {
   });
 
   app.route('/api', healthRoutes);
+
+  // Database reachability for operators (e.g. from a tablet). The result is cached per
+  // configuration for 30 seconds, so repeated calls cannot open many connections.
+  const databaseHealthCache = new WeakMap<AppConfig, { at: number; result: DatabaseHealth }>();
+  app.get('/api/health/database', async (c) => {
+    const config = c.get('config');
+    if (!config.databaseConfigured) {
+      return c.json<DatabaseHealth>({
+        status: 'not_configured',
+        checkedAt: new Date().toISOString(),
+      });
+    }
+    const cached = databaseHealthCache.get(config);
+    if (cached && Date.now() - cached.at < 30_000) return c.json(cached.result);
+    const result = await checkDatabase((deps.connectDatabase ?? databaseConnector)(c.env ?? {}));
+    databaseHealthCache.set(config, { at: Date.now(), result });
+    return c.json(result);
+  });
   app.route('/api/auth', authRoutes(resolveSessions));
   app.route(
     '/api/demo',

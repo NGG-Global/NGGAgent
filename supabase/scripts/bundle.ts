@@ -1,7 +1,8 @@
 /**
- * Writes supabase/.bundle/ngg_simulation_apply.sql: the five migrations in order, in ONE
- * transaction, for manual application after review (SQL editor or psql). Nothing is sent
- * anywhere; the file is git-ignored and regenerated on demand.
+ * Writes supabase/bundle/ngg_simulation_apply.sql: the five migrations in order, in ONE
+ * transaction, for manual application after review (SQL Editor or psql). The file is committed
+ * so it can be opened and copied from GitHub on any device; a test fails if it drifts from the
+ * migrations. Nothing is sent anywhere.
  */
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -43,7 +44,7 @@ export function buildBundle(): string {
 
 function main(): void {
   const bundle = buildBundle();
-  const outDir = join(root, '.bundle');
+  const outDir = join(root, 'bundle');
   mkdirSync(outDir, { recursive: true });
   const out = join(outDir, 'ngg_simulation_apply.sql');
   writeFileSync(out, bundle);

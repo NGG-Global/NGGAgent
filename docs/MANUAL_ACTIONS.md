@@ -69,6 +69,8 @@ The Supabase project is shared with other applications, so its owner should revi
 
 ### A4. Apply to the shared project (only after A3)
 
+**From a tablet:** follow [SUPABASE_TABLET_GUIDE.md](SUPABASE_TABLET_GUIDE.md), which does the same in the browser only (SQL Editor, Storage, Cloudflare dashboard). The table below is the computer version.
+
 Follow [docs/SUPABASE_INTEGRATION.md](SUPABASE_INTEGRATION.md), section 9, steps 1 to 10, in order. Summary:
 
 | Step | Where                                                                 | What                                                                                                      | Verify                                                              |
@@ -76,7 +78,7 @@ Follow [docs/SUPABASE_INTEGRATION.md](SUPABASE_INTEGRATION.md), section 9, steps
 | 2    | Supabase Dashboard → project → SQL Editor                             | Run `supabase/checks/preflight.sql` (read-only)                                                           | All blocking rows say `ok`                                          |
 | 3    | SQL Editor                                                            | Run `supabase/checks/catalog_fingerprint.sql`, export the result                                          | Result saved                                                        |
 | 4    | Dashboard → Storage → New bucket                                      | `ngg-simulation-knowledge` (private, 10 MB, 4 types) and `ngg-simulation-assets` (private, 5 MB, 4 types) | Both listed as private                                              |
-| 5    | Your machine: `npm run db:bundle`; then psql or SQL Editor            | Apply `supabase/.bundle/ngg_simulation_apply.sql` (one transaction)                                       | No error                                                            |
+| 5    | Your machine: `npm run db:bundle`; then psql or SQL Editor            | Apply `supabase/bundle/ngg_simulation_apply.sql` (one transaction)                                        | No error                                                            |
 | 6    | SQL Editor                                                            | Verification queries; fingerprint again                                                                   | 5 migrations; 3 storage policies; **fingerprint identical**         |
 | 7    | psql (`\password`, never the SQL Editor)                              | `alter role ngg_simulation_api login;` and set its password; test a login through the pooler              | `select current_user` returns `ngg_simulation_api`                  |
 | 8    | Dashboard → Authentication → Users (only to add accounts); SQL Editor | `bootstrap_platform_admin`, first organisation, creator memberships                                       | Rows in `ngg_simulation.audit_events`                               |
