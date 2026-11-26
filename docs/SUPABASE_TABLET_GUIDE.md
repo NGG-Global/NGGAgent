@@ -44,14 +44,17 @@ Rules throughout:
 
 **8. Store it as a Worker secret.** Cloudflare dashboard → **Workers & Pages** → `ngg-simulation-studio-preview` → **Settings** → **Variables and Secrets** → **Add** → type **Secret**, name `NGG_DATABASE_URL`, value: the connection string → **Deploy**. Then delete the note. Secrets added here are kept by later deployments.
 
-**9. Check the connection.** Open https://ngg-simulation-studio-preview.dor-va.workers.dev/api/health/database. Expected: `"status":"ok"`. Other results:
+**9. Check the connection.** The Worker always encrypts this connection (TLS) unless the connection string sets its own `sslmode`. Open https://ngg-simulation-studio-preview.dor-va.workers.dev/api/health/database. Expected: `"status":"ok"`. Other results:
 
-| Result                  | Meaning                                                                                                           |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `authentication_failed` | The user or password is wrong, or the shared pooler refuses the custom role (known risk). Send me the result only |
-| `host_not_found`        | A typo in the host                                                                                                |
-| `schema_missing`        | The migrations were not applied to this project                                                                   |
-| `not_configured`        | The secret is missing or misnamed                                                                                 |
+| Result                                  | Meaning                                                                                                                                                                                             |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `authentication_failed` (code `28P01`)  | The password or the user part is wrong (check `ngg_simulation_api.<project-ref>` and the 64-character password), or the shared pooler refuses the custom role (known risk). Send me the result only |
+| `authorization_rejected` (code `28000`) | The login was refused before the password was checked. Send me the result                                                                                                                           |
+| `user_or_tenant_not_found`              | The pooler does not recognise the user: usually the `.<project-ref>` part is missing or misspelt                                                                                                    |
+| `tls_failed`                            | The encrypted connection could not be established. Send me the result                                                                                                                               |
+| `host_not_found`                        | A typo in the host                                                                                                                                                                                  |
+| `schema_missing`                        | The migrations were not applied to this project                                                                                                                                                     |
+| `not_configured`                        | The secret is missing or misnamed                                                                                                                                                                   |
 
 The result is kept for 30 seconds; wait before checking again.
 

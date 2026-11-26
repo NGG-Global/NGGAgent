@@ -4,6 +4,7 @@ import { createApp, createDefaultDependencies } from '../src/app';
 import type { Bindings } from '../src/config';
 import type { Connect } from '../src/db/database';
 import { classifyDatabaseError } from '../src/db/health';
+import { tlsFor } from '../src/db/pg';
 import { openProject } from '../../../supabase/tests/harness';
 import type { TestDatabase } from '../../../supabase/tests/harness';
 
@@ -68,6 +69,7 @@ describe('GET /api/health/database', () => {
     expect(DatabaseHealthSchema.parse(JSON.parse(text))).toMatchObject({
       status: 'unavailable',
       reason: 'authentication_failed',
+      code: '28P01',
     });
     expect(text).not.toContain('10.0.0.1');
   });
@@ -88,6 +90,7 @@ describe('GET /api/health/database', () => {
   });
 
   it.each([
+    ['28000', 'authorization_rejected'],
     ['3F000', 'schema_missing'],
     ['42P01', 'schema_missing'],
     ['42501', 'permission_denied'],
@@ -96,5 +99,29 @@ describe('GET /api/health/database', () => {
     ['3D000', 'database_not_found'],
   ])('classifies %s as %s', (code, reason) => {
     expect(classifyDatabaseError(Object.assign(new Error('x'), { code }))).toBe(reason);
+  });
+
+  it.each([
+    ['Tenant or user not found', 'user_or_tenant_not_found'],
+    ['SSL connection is required', 'tls_failed'],
+    ['self-signed certificate in certificate chain', 'tls_failed'],
+  ])('classifies the message "%s" as %s', (message, reason) => {
+    expect(classifyDatabaseError(Object.assign(new Error(message), { code: 'XX000' }))).toBe(
+      reason,
+    );
+  });
+});
+
+describe('TLS for the database connection', () => {
+  it('is on for remote hosts and off for local test databases', () => {
+    expect(tlsFor('postgresql://u:p@aws-0-eu-central-1.pooler.supabase.com:5432/postgres')).toBe(
+      true,
+    );
+    expect(tlsFor('postgres://u:p@127.0.0.1:5432/postgres')).toBe(false);
+    expect(tlsFor('postgres://u:p@localhost/postgres')).toBe(false);
+  });
+
+  it('leaves the decision to an explicit sslmode in the connection string', () => {
+    expect(tlsFor('postgresql://u:p@db.example.test/postgres?sslmode=verify-full')).toBeUndefined();
   });
 });
