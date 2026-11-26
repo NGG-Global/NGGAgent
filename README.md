@@ -4,7 +4,7 @@ A no-code platform for building, testing, publishing and running AI-powered conv
 
 The interface is Hebrew-first with native right-to-left layout, and is ready for further languages.
 
-> **Status: Phase 2 (design system and product experience) complete.** The creator workspace, the participant workspace and the design system work locally in demo mode. No real AI provider, database or deployment is connected yet. Demo content and sample data are fictional and labelled. See [docs/PROGRESS.md](docs/PROGRESS.md).
+> **Status: Phase 3 (shared Supabase integration) complete, not yet applied.** The database schema, access rules, storage policies and creator sign-in are implemented and tested locally; applying them to the shared Supabase project is a reviewed manual step ([docs/SUPABASE_INTEGRATION.md](docs/SUPABASE_INTEGRATION.md)). Demo mode works without any account. No real AI provider or deployment is connected yet. See [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Quick start
 
@@ -21,17 +21,19 @@ Full instructions, including tests and troubleshooting, are in [docs/SETUP.md](d
 
 ## Commands
 
-| Command             | What it does                                                       |
-| ------------------- | ------------------------------------------------------------------ |
-| `npm run dev`       | Starts the API Worker (`wrangler dev`) and the web app (Vite)      |
-| `npm run preview`   | Starts the API Worker and serves the production web build          |
-| `npm run typecheck` | Type-checks every workspace                                        |
-| `npm run lint`      | ESLint with zero warnings allowed                                  |
-| `npm run format`    | Formats the codebase with Prettier                                 |
-| `npm test`          | Unit and integration tests (Vitest)                                |
-| `npm run build`     | Production web build and a Wrangler dry-run bundle of the Worker   |
-| `npm run check`     | Typecheck, lint, format check, tests and build                     |
-| `npm run test:e2e`  | Browser tests (Playwright) on desktop, tablet and mobile viewports |
+| Command                   | What it does                                                       |
+| ------------------------- | ------------------------------------------------------------------ |
+| `npm run dev`             | Starts the API Worker (`wrangler dev`) and the web app (Vite)      |
+| `npm run preview`         | Starts the API Worker and serves the production web build          |
+| `npm run typecheck`       | Type-checks every workspace                                        |
+| `npm run lint:migrations` | Static safety check of the Supabase migrations                     |
+| `npm run db:bundle`       | Writes the migrations as one transaction for manual application    |
+| `npm run lint`            | ESLint with zero warnings allowed                                  |
+| `npm run format`          | Formats the codebase with Prettier                                 |
+| `npm test`                | Unit and integration tests (Vitest)                                |
+| `npm run build`           | Production web build and a Wrangler dry-run bundle of the Worker   |
+| `npm run check`           | Typecheck, lint, format check, tests and build                     |
+| `npm run test:e2e`        | Browser tests (Playwright) on desktop, tablet and mobile viewports |
 
 ## Repository layout
 

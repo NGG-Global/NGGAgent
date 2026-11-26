@@ -39,12 +39,29 @@ Demo mode needs no configuration. For later phases:
 
 Never put real secrets in `.env.example`, in `wrangler.jsonc`, or in any committed file.
 
+## Supabase mode (creator sign-in)
+
+Demo mode needs no account. Supabase mode connects creator sign-in and the `ngg_simulation` schema of the shared Supabase project, and is enabled only after the migrations have been reviewed and applied by the project owner ([SUPABASE_INTEGRATION.md](SUPABASE_INTEGRATION.md), section 9). Then put these in `apps/api/.dev.vars` (git-ignored; template in `apps/api/.dev.vars.example`):
+
+```bash
+AUTH_MODE=supabase
+SUPABASE_URL=https://<project-ref>.supabase.co
+SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+NGG_DATABASE_URL=postgresql://ngg_simulation_api.<project-ref>:<password>@<pooler-host>:5432/postgres
+```
+
+`npm run dev`, then open http://localhost:5173: you are taken to `/sign-in`. The Worker refuses Supabase secret keys and never needs one.
+
 ## Tests and checks
 
 ```bash
 npm test             # unit and integration tests (shared, api, web)
 npm run check        # typecheck + lint + format check + tests + build
 ```
+
+### Database tests
+
+`npm test` includes the database security tests in `supabase/tests/` on PGlite (in-process PostgreSQL; nothing to install). To run them against a real, disposable PostgreSQL server instead, give a superuser URL: `NGG_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres npm run test:db:postgres`. The tests create and drop databases and the roles `ngg_simulation_api` and `crm_service`, so never point them at a shared server. `npm run lint:migrations` checks the migrations statically.
 
 ### End-to-end tests
 

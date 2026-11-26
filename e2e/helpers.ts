@@ -4,6 +4,8 @@ import type { Page } from '@playwright/test';
 
 /** Follows a creator navigation link, opening the drawer first when the rail is hidden. */
 export async function navigateTo(page: Page, name: string | RegExp): Promise<void> {
+  // The creator layout renders once the API has reported its mode (demo or Supabase).
+  await page.locator('main#main').waitFor();
   const menuButton = page.getByRole('button', { name: 'פתיחת התפריט' });
   if (await menuButton.isVisible()) await menuButton.click();
   await page.getByRole('navigation', { name: 'ניווט ראשי' }).getByRole('link', { name }).click();

@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import type { Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { requestId } from 'hono/request-id';
@@ -8,20 +9,41 @@ import type { ApiError, ApiErrorCode, Simulation } from '@ngg/shared';
 import { AIGateway, GatewayUnavailableError } from './ai/gateway';
 import { MockProvider } from './ai/providers/mock';
 import { InMemoryAffinityStore, InMemoryQuotaGuard } from './ai/stores';
+import { CreatorSessions } from './auth/session';
+import { SupabaseAuthClient } from './auth/supabase-auth';
+import type { FetchLike } from './auth/supabase-auth';
+import { AccessTokenVerifier } from './auth/verify-token';
 import { parseConfig } from './config';
 import type { AppConfig, Bindings } from './config';
+import { Database } from './db/database';
+import type { Connect } from './db/database';
+import { pgConnector } from './db/pg';
 import { createEvaluationResponder, createRoleplayResponder } from './demo/responders';
 import { DEMO_SCRIPTS } from './demo/scripts';
 import { DEMO_SIMULATIONS, findDemoSimulation } from './demo/simulations';
 import { AppError } from './http/errors';
 import type { ValidationIssue } from './http/errors';
 import type { AppEnv } from './http/types';
+import { authRoutes } from './routes/auth';
 import { demoRoutes } from './routes/demo';
 import { healthRoutes } from './routes/health';
 
 export interface AppDependencies {
   demoGateway: AIGateway;
   demoSimulations: readonly Simulation[];
+  /** Outbound fetch for Supabase Auth. Replaced in tests. */
+  fetch?: FetchLike;
+  /** Database connector for the configured environment. Replaced in tests. */
+  connectDatabase?: (env: Bindings) => Connect;
+}
+
+/** The connection string of the ngg_simulation_api role: Hyperdrive when bound, else the secret. */
+export function databaseConnector(env: Bindings): Connect {
+  const connectionString = env.HYPERDRIVE?.connectionString ?? env.NGG_DATABASE_URL;
+  if (!connectionString) {
+    return () => Promise.reject(new Error('database not configured'));
+  }
+  return pgConnector(connectionString);
 }
 
 export function createDefaultDependencies(): AppDependencies {
@@ -71,6 +93,30 @@ function getConfig(env: Bindings | undefined): AppConfig {
 export function createApp(deps: AppDependencies = createDefaultDependencies()) {
   const app = new Hono<AppEnv>();
 
+  // One set of auth services per configuration (the JWKS cache lives here).
+  const sessionsByConfig = new WeakMap<AppConfig, CreatorSessions>();
+  const resolveSessions = (c: Context<AppEnv>): CreatorSessions | null => {
+    const config = c.get('config');
+    if (config.auth.mode !== 'supabase') return null;
+    let sessions = sessionsByConfig.get(config);
+    if (!sessions) {
+      const client = new SupabaseAuthClient(
+        config.auth.supabaseUrl,
+        config.auth.publishableKey,
+        deps.fetch,
+      );
+      const connect = (deps.connectDatabase ?? databaseConnector)(c.env ?? {});
+      sessions = new CreatorSessions(
+        config.auth,
+        client,
+        new AccessTokenVerifier(client, config.auth.issuer),
+        new Database(connect),
+      );
+      sessionsByConfig.set(config, sessions);
+    }
+    return sessions;
+  };
+
   app.use('*', requestId());
   app.use('*', async (c, next) => {
     c.set('config', getConfig(c.env));
@@ -111,6 +157,7 @@ export function createApp(deps: AppDependencies = createDefaultDependencies()) {
   });
 
   app.route('/api', healthRoutes);
+  app.route('/api/auth', authRoutes(resolveSessions));
   app.route(
     '/api/demo',
     demoRoutes({ gateway: deps.demoGateway, simulations: deps.demoSimulations }),

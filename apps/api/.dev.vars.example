@@ -2,13 +2,22 @@
 # None of these are needed for demo mode. Leave them empty until the phase that uses them.
 # Never paste real values into chat, issues, commits or screenshots.
 
-# Phase 3 - AI providers (free tiers only)
+# AI providers (free tiers only) - live AI gateway phase
 GEMINI_API_KEY=
 GROQ_API_KEY=
 OPENROUTER_API_KEY=
 WORKERS_AI_ENABLED=false
 OLLAMA_BASE_URL=
 
-# Phase 2 - Supabase (server-side secret key; bypasses RLS, never expose to the browser)
+# Supabase integration (Phase 3). See docs/SUPABASE_INTEGRATION.md.
+# AUTH_MODE=supabase switches creator sign-in on; leave it unset for demo mode.
+AUTH_MODE=
+# The shared project's URL and its PUBLISHABLE key (sb_publishable_...). The Worker refuses
+# secret keys: this application never uses the project-wide secret/service_role key.
 SUPABASE_URL=
-SUPABASE_SECRET_KEY=
+SUPABASE_PUBLISHABLE_KEY=
+# SECRET. Connection string for the ngg_simulation_api database role only, e.g.
+# postgresql://ngg_simulation_api.<project-ref>:<password>@<pooler-host>:5432/postgres
+NGG_DATABASE_URL=
+# Cookies are Secure by default except in development.
+AUTH_COOKIE_SECURE=

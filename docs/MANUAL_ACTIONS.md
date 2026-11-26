@@ -1,6 +1,6 @@
 # Manual actions for the developer
 
-Last updated: 2026-11-26, end of Phase 2.
+Last updated: 2026-11-26, end of Phase 3.
 
 Rules for every item below:
 
@@ -8,16 +8,16 @@ Rules for every item below:
 - Do not enable billing or add a payment method on any service for this project.
 - Dashboard menu names change over time. Where a navigation path is given, treat the labels as a guide and confirm against the linked official documentation.
 
-## A. Required now (Phase 2 review)
+## A. Required now (Phase 3 review)
 
 ### A1. Approve or perform the push
 
-The Phase 2 work is committed locally on branch `ccr-3f21c6aa-wbu182` and has **not** been pushed. (Phase 1 was pushed with your approval.)
+Three commits are on branch `ccr-3f21c6aa-wbu182` locally and have **not** been pushed: "Phase 2: design system, creator workspace and participant experience", "Apply the NGG logo supplied by the product owner" and "Phase 3: shared Supabase integration". (Phase 1 was pushed with your approval.)
 
-- To have Claude Code push it: reply with explicit approval to push that branch.
-- To push it yourself from a clone that contains the commit: `git push origin ccr-3f21c6aa-wbu182`
+- To have Claude Code push them: reply with explicit approval to push that branch.
+- To push them yourself from a clone that contains the commits: `git push origin ccr-3f21c6aa-wbu182`
 
-**Verify:** on GitHub, open `ngg-global/nggagent`, switch to the branch, and check that the latest commit is "Phase 2: design system, creator workspace and participant experience".
+**Verify:** on GitHub, open `ngg-global/nggagent`, switch to the branch, and check that the latest commit is "Phase 3: shared Supabase integration".
 
 ### A2. Verify on your own machine
 
@@ -25,28 +25,48 @@ The Phase 2 work is committed locally on branch `ccr-3f21c6aa-wbu182` and has **
 git fetch origin ccr-3f21c6aa-wbu182 && git switch ccr-3f21c6aa-wbu182
 nvm use            # or install Node.js 22.22+
 npm ci
-npm run check
+npm run check      # includes the migration safety check and 95 database tests on PGlite
 npx playwright install chromium   # once
 npm run test:e2e
-npm run dev
 ```
 
-**Expected:** `npm run check` and `npm run test:e2e` finish without failures (see docs/PROGRESS.md for the counts). Then open http://localhost:5173.
+Optional, with a disposable local PostgreSQL server you control: `NGG_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres npm run test:db:postgres`. Use a throwaway server only: the tests create and drop databases and roles.
 
-### A3. Review the design (about 15 minutes)
+**Expected:** no failures (counts in docs/PROGRESS.md).
 
-Please look at these on a desktop and on a phone, and note anything that does not fit NGG. For a phone on the same network, run the API and the web app in two terminals, `npm run dev:api` and `npm run dev -w @ngg/web -- --host`, then open the "Network" address Vite prints (the API stays on your machine; Vite forwards `/api` to it). Browser developer tools in device mode are a quicker alternative.
+### A3. Review of the shared-project change by its owner (before anything is applied)
 
-| Where                                             | What to check                                                                       |
-| ------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| http://localhost:5173/design-system               | Colours, contrast ratios, type scale and components in one place                    |
-| http://localhost:5173/                            | Creator overview: plum navigation, register of simulations, attention column        |
-| http://localhost:5173/simulations                 | Filters, search, reference codes, row actions                                       |
-| "שיחת משוב: עמידה בלוחות זמנים" → editor          | Tabs, validation after leaving a field, "לא מוצג למשתתפים" marks, publish checklist |
-| http://localhost:5173/p/feedback-missed-deadlines | Participant flow: briefing, numbered conversation, end, feedback report             |
-| In the report                                     | Select a "תור N" citation: the turn is highlighted in the transcript                |
+The Supabase project is shared with other applications, so its owner should review the change before anything is applied:
 
-Hebrew copy was written to be gender-neutral and professional; corrections from a native-speaking reviewer at NGG are welcome.
+1. Read [docs/SUPABASE_INTEGRATION.md](SUPABASE_INTEGRATION.md), sections 1, 2, 5, 6, 7 and 11. Section 2 lists every point where NGG touches anything outside its own schema.
+2. Read the five files in `supabase/migrations/` and the rollback in `supabase/rollback/`.
+3. Decide on the default limits in section 6 (NGG's share of the project's 500 MB database, 1 GB storage and 5 GB egress).
+
+**Output needed:** written approval (or changes) from the project owner, naming the project and the date for application.
+
+### A4. Apply to the shared project (only after A3)
+
+Follow [docs/SUPABASE_INTEGRATION.md](SUPABASE_INTEGRATION.md), section 9, steps 1 to 10, in order. Summary:
+
+| Step | Where                                                                 | What                                                                                                      | Verify                                                              |
+| ---- | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| 2    | Supabase Dashboard → project → SQL Editor                             | Run `supabase/checks/preflight.sql` (read-only)                                                           | All blocking rows say `ok`                                          |
+| 3    | SQL Editor                                                            | Run `supabase/checks/catalog_fingerprint.sql`, export the result                                          | Result saved                                                        |
+| 4    | Dashboard → Storage → New bucket                                      | `ngg-simulation-knowledge` (private, 10 MB, 4 types) and `ngg-simulation-assets` (private, 5 MB, 4 types) | Both listed as private                                              |
+| 5    | Your machine: `npm run db:bundle`; then psql or SQL Editor            | Apply `supabase/.bundle/ngg_simulation_apply.sql` (one transaction)                                       | No error                                                            |
+| 6    | SQL Editor                                                            | Verification queries; fingerprint again                                                                   | 5 migrations; 3 storage policies; **fingerprint identical**         |
+| 7    | psql (`\password`, never the SQL Editor)                              | `alter role ngg_simulation_api login;` and set its password; test a login through the pooler              | `select current_user` returns `ngg_simulation_api`                  |
+| 8    | Dashboard → Authentication → Users (only to add accounts); SQL Editor | `bootstrap_platform_admin`, first organisation, creator memberships                                       | Rows in `ngg_simulation.audit_events`                               |
+| 9    | `apps/api/.dev.vars` (local)                                          | `AUTH_MODE=supabase`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `NGG_DATABASE_URL` (secret)             | `GET /api/health` shows `"auth":"supabase","database":"configured"` |
+| 10   | http://localhost:5173                                                 | Sign in as a provisioned creator and as an account without NGG access                                     | Workspace opens; the other account sees "No access"                 |
+
+Never use `supabase db push --remote`, `supabase db reset --remote` (or `--linked`) or `supabase migration repair` on the shared project. Never paste the database password or keys into chat, issues or commits.
+
+**If step 7 fails with error 28P01** (custom role refused by Supabase's shared pooler, which a user report from 31 Oct 2026 describes and Supabase has not answered), stop and report it; the fallbacks need a decision (section 9, step 7).
+
+### A5. Confirm the sign-in method (read-only)
+
+Creators sign in with email and password. In Dashboard → Authentication → Sign In / Providers, check that **Email** is enabled. Do not change it or any other Auth setting: they are shared by every application in the project. If it is disabled, record that for the project owner; this integration needs no other Auth change.
 
 ## B. Decisions still open
 
@@ -90,7 +110,7 @@ Free-tier limits allow small, staggered pilot groups but not concurrent workshop
 
 No change is made without your decision. The zero-budget rule stays in force.
 
-### B5. GitHub Actions allowance (for CI in Phase 3)
+### B5. GitHub Actions allowance (for CI in Phase 5)
 
 CI has not been added, to avoid consuming GitHub Actions usage without confirmation. GitHub now expresses the included Actions usage for private repositories as a monetary amount that depends on the plan, and states that without a valid payment method on file, usage is blocked once the included amount is used (source: https://docs.github.com/en/billing/managing-billing-for-your-products/managing-billing-for-github-actions/about-billing-for-github-actions, checked 2026-11-26).
 
@@ -98,38 +118,30 @@ CI has not been added, to avoid consuming GitHub Actions usage without confirmat
 
 **Output needed:** "CI approved within the free allowance, overage blocked" or "no CI".
 
-## C. Phase 3 preparation (not needed yet; do at Phase 3 start)
+### B6. Storage isolation guard (depends on the pre-flight result)
 
-### C1. Container runtime for local Supabase
+If section 4 of `supabase/checks/preflight.sql` lists any permissive Storage policy that is not limited by bucket, NGG's private files would also fall under it. Options: ask that application's owner to scope the policy to its own bucket (preferred), or apply `supabase/optional/ngg_simulation_storage_isolation_guard.sql` (effects in docs/SUPABASE_INTEGRATION.md, section 5).
 
-`supabase start` runs the local stack in containers and needs a Docker-compatible runtime (source: https://supabase.com/docs/guides/local-development/cli/getting-started).
+**Output needed:** the pre-flight result for section 4 and the chosen option.
 
-- **Docker Desktop:** its pricing page (https://www.docker.com/pricing/, checked 2026-11-26) shows a free Personal plan for one user and paid plans for teams, and does not state the conditions for free commercial use. Confirm with NGG's procurement or legal owner, or with Docker, before installing it for company work.
-- **No-cost alternatives** that Supabase lists as compatible: Podman, Rancher Desktop and colima (on macOS also OrbStack, which has its own licence terms). Check each tool's licence the same way.
+### B7. Inactivity pause of the shared project
 
-**Verify:** `docker ps` (or the equivalent for your runtime) runs without error.
+The Free plan pauses a project after one week of inactivity, which stops every application in it. NGG's pilot use may be irregular. This is a decision for the project owner, not something NGG will work around.
 
-### C2. Supabase project (free plan)
+## C. Later (not needed yet)
 
-Only when Phase 3 starts, and only on the Free plan.
+### C1. Container runtime for a local Supabase stack (optional)
 
-1. Go to https://supabase.com/dashboard and sign in with an NGG account.
-2. Create (or select) an organisation on the **Free** plan.
-3. **New project** → name `ngg-simulation-studio-dev` → generate a strong database password and store it in NGG's password manager → choose the region NGG prefers for data residency → create.
-4. Open **Project Settings → API Keys** and locate the **publishable** key (`sb_publishable_…`) and the **secret** key (`sb_secret_…`). Use these, not the legacy `anon` and `service_role` keys, which Supabase is deprecating in early 2027. Reference: https://supabase.com/docs/guides/api/api-keys
-5. Put the values only in local, git-ignored files:
+`npx supabase start` runs Supabase locally in containers and needs a Docker-compatible runtime (source: https://supabase.com/docs/guides/local-development/cli/getting-started). It is optional: the database tests run without it.
 
-| Variable                        | File                           | Value                    |
-| ------------------------------- | ------------------------------ | ------------------------ |
-| `VITE_SUPABASE_URL`             | `.env.local` (repository root) | Project URL              |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | `.env.local`                   | Publishable key          |
-| `SUPABASE_URL`                  | `apps/api/.dev.vars`           | Project URL              |
-| `SUPABASE_SECRET_KEY`           | `apps/api/.dev.vars`           | Secret key (server only) |
+- **Docker Desktop:** its pricing page (https://www.docker.com/pricing/, checked 2026-11-26) shows a free Personal plan for one user and paid plans for teams, and does not state the conditions for free commercial use. Confirm with NGG's procurement or legal owner before installing it for company work.
+- **No-cost alternatives** that Supabase lists as compatible: Podman, Rancher Desktop and colima. Check each tool's licence the same way.
 
-Free-plan behaviour to expect: up to 2 active projects, and projects pause after 1 week of inactivity (https://supabase.com/pricing).
+### C2. Cloudflare account and deployment settings
 
-**Verify:** tell me only that the values are in place. Phase 3 adds a health check that reports whether the database is reachable, without revealing any value.
+Not needed until the first deployment, which needs your separate approval. At that point:
 
-### C3. Cloudflare account
-
-Not needed until the first deployment. Running `npx wrangler login` or deploying requires your separate approval at that point.
+- Worker secrets: `npx wrangler secret put NGG_DATABASE_URL` (in `apps/api`); non-secret `AUTH_MODE`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` as vars.
+- Optionally a Hyperdrive configuration for the `ngg_simulation_api` connection string (Workers Free plan: 100,000 queries a day), bound as `HYPERDRIVE`.
+- The daily retention Cron Trigger in `apps/api/wrangler.jsonc` (one of the account's five on the Free plan).
+- Cookie sign-in needs the web app and the API on one origin, which supports the Workers Static Assets option in B1.

@@ -41,3 +41,6 @@ export const ConversationPage = lazy(() =>
 export const ReportPage = lazy(() =>
   import('../features/participant/ReportPage').then((m) => ({ default: m.ReportPage })),
 );
+export const SignInPage = lazy(() =>
+  import('../features/auth/SignInPage').then((m) => ({ default: m.SignInPage })),
+);

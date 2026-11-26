@@ -4,12 +4,13 @@ import {
   EvaluationResponseSchema,
   HealthResponseSchema,
   PublicSimulationSchema,
+  SessionResponseSchema,
   SimulationSchema,
   SimulationSummarySchema,
   StudioSimulationSummarySchema,
   TurnResponseSchema,
 } from '@ngg/shared';
-import type { ApiErrorCode, EvaluationRequest, TurnRequest } from '@ngg/shared';
+import type { ApiErrorCode, EvaluationRequest, SignInRequest, TurnRequest } from '@ngg/shared';
 
 export type ClientErrorCode = ApiErrorCode | 'network_error' | 'invalid_response';
 
@@ -74,6 +75,17 @@ const post = (body: unknown, signal?: AbortSignal): RequestInit => ({
 });
 
 export const api = {
+  getSession: (signal?: AbortSignal) =>
+    request('/api/auth/session', SessionResponseSchema, signal ? { signal } : {}),
+  signIn: (body: SignInRequest, signal?: AbortSignal) =>
+    request('/api/auth/sign-in', SessionResponseSchema, post(body, signal)),
+  /** Ends the session on the server; resolves even if it had already ended. */
+  signOut: async () => {
+    await request('/api/auth/sign-out', z.null(), { method: 'POST' }).catch((error: unknown) => {
+      if (error instanceof ApiRequestError && error.code === 'unauthenticated') return null;
+      throw error;
+    });
+  },
   health: (signal?: AbortSignal) =>
     request('/api/health', HealthResponseSchema, signal ? { signal } : {}),
   listDemoSimulations: (signal?: AbortSignal) =>

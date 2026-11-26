@@ -4,6 +4,7 @@ import { RouteErrorPage } from '../features/errors/RouteErrorPage';
 import { ParticipantLayout } from '../features/participant/ParticipantLayout';
 import { CreatorLayout } from './CreatorLayout';
 import { LegacyPlayRedirect } from './LegacyPlayRedirect';
+import { RequireCreator } from './RequireCreator';
 import {
   OverviewPage,
   SimulationsPage,
@@ -17,6 +18,7 @@ import {
   IntroPage,
   ConversationPage,
   ReportPage,
+  SignInPage,
 } from './lazy-pages';
 import { PageSuspense } from './PageSuspense';
 
@@ -34,34 +36,50 @@ export const routes: RouteObject[] = [
     ],
   },
   {
-    path: '/simulations/new',
+    path: '/sign-in',
     element: (
       <PageSuspense>
-        <EditorPage isNew />
+        <SignInPage />
       </PageSuspense>
     ),
     errorElement: <RouteErrorPage />,
   },
   {
-    path: '/simulations/:simulationId/edit',
-    element: <EditorPage />,
-    errorElement: <RouteErrorPage />,
-  },
-  { path: '/simulations/:simulationId/play', element: <LegacyPlayRedirect /> },
-  {
-    path: '/',
-    element: <CreatorLayout />,
+    // Every creator screen requires a creator session in Supabase mode (none in demo mode).
+    element: <RequireCreator />,
     errorElement: <RouteErrorPage />,
     children: [
-      { index: true, element: <OverviewPage /> },
-      { path: 'simulations', element: <SimulationsPage /> },
-      { path: 'knowledge', element: <KnowledgeBasesPage /> },
-      { path: 'workshops', element: <WorkshopsPage /> },
-      { path: 'analytics', element: <AnalyticsPage /> },
-      { path: 'providers', element: <ProvidersPage /> },
-      { path: 'settings', element: <SettingsPage /> },
-      { path: 'design-system', element: <DesignSystemPage /> },
-      { path: '*', element: <NotFoundPage /> },
+      {
+        path: '/simulations/new',
+        element: (
+          <PageSuspense>
+            <EditorPage isNew />
+          </PageSuspense>
+        ),
+        errorElement: <RouteErrorPage />,
+      },
+      {
+        path: '/simulations/:simulationId/edit',
+        element: <EditorPage />,
+        errorElement: <RouteErrorPage />,
+      },
+      { path: '/simulations/:simulationId/play', element: <LegacyPlayRedirect /> },
+      {
+        path: '/',
+        element: <CreatorLayout />,
+        errorElement: <RouteErrorPage />,
+        children: [
+          { index: true, element: <OverviewPage /> },
+          { path: 'simulations', element: <SimulationsPage /> },
+          { path: 'knowledge', element: <KnowledgeBasesPage /> },
+          { path: 'workshops', element: <WorkshopsPage /> },
+          { path: 'analytics', element: <AnalyticsPage /> },
+          { path: 'providers', element: <ProvidersPage /> },
+          { path: 'settings', element: <SettingsPage /> },
+          { path: 'design-system', element: <DesignSystemPage /> },
+          { path: '*', element: <NotFoundPage /> },
+        ],
+      },
     ],
   },
 ];

@@ -1,6 +1,6 @@
 {
   "name": "ngg-simulation-studio",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "NGG Simulation Studio - no-code platform for AI-powered conversational learning simulations",
   "type": "module",
@@ -9,7 +9,8 @@
   },
   "workspaces": [
     "packages/*",
-    "apps/*"
+    "apps/*",
+    "supabase"
   ],
   "scripts": {
     "dev": "concurrently --kill-others-on-fail --names api,web --prefix-colors blue,green \"npm run dev -w @ngg/api\" \"npm run dev -w @ngg/web\"",
@@ -24,7 +25,10 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "check": "npm run typecheck && npm run lint && npm run format:check && npm run test && npm run build"
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm run lint:migrations && npm run test && npm run build",
+    "lint:migrations": "npm run lint:migrations -w @ngg/supabase",
+    "db:bundle": "npm run bundle -w @ngg/supabase",
+    "test:db:postgres": "vitest run --project db"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

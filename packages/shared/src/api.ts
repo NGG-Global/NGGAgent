@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ProviderIdSchema, ProviderStatusSchema } from './ai';
+import { AuthModeSchema } from './auth';
 
 /** `demo` runs on fixtures and the deterministic mock provider. `live` is reserved for later phases. */
 export const AppModeSchema = z.enum(['demo', 'live']);
@@ -15,6 +16,9 @@ export const HealthResponseSchema = z.strictObject({
   mode: AppModeSchema,
   environment: DeploymentEnvironmentSchema,
   demoRoutesEnabled: z.boolean(),
+  /** How creators sign in. The database is never contacted by the health check. */
+  auth: AuthModeSchema,
+  database: z.enum(['not_configured', 'configured']),
   timestamp: z.iso.datetime(),
   /** Effective routing order: the providers the gateway would try, in order. */
   providerOrder: z.array(ProviderIdSchema),
@@ -41,6 +45,13 @@ export const ApiErrorCodeSchema = z.enum([
   'ai_unavailable',
   'not_implemented',
   'internal_error',
+  'unauthenticated',
+  'invalid_credentials',
+  'no_app_access',
+  'auth_unavailable',
+  'database_unavailable',
+  'conflict',
+  'capacity_exceeded',
 ]);
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
 

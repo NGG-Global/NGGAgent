@@ -13,5 +13,15 @@
     "APP_ENV": "development",
     "CORS_ALLOWED_ORIGINS": "http://localhost:5173,http://localhost:4173",
     "AI_PROVIDER_ORDER": "mock",
+    // demo | supabase. Supabase mode also needs SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY and a
+    // database connection for the ngg_simulation_api role (docs/SUPABASE_INTEGRATION.md).
+    "AUTH_MODE": "demo",
   },
+  // Database connection, when approved (docs/SUPABASE_INTEGRATION.md, step 6). Either set the
+  // NGG_DATABASE_URL secret, or create a Hyperdrive configuration and bind it here:
+  // "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<hyperdrive-config-id>" }],
+  //
+  // Daily data retention (transcripts, usage and audit rows). Uses one of the account's
+  // Cron Triggers (5 on the Workers Free plan); enable when deploying with Supabase mode:
+  // "triggers": { "crons": ["17 2 * * *"] },
 }

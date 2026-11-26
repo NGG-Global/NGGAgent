@@ -118,3 +118,17 @@ Authentication, persistence, real AI providers, authoring, knowledge base, publi
 - Sample data is used only where no backend exists, and it is labelled.
 - Playwright screenshots at three sizes were reviewed and the problems found were corrected.
 - Typecheck, lint, format, unit and integration tests, build and end-to-end tests (including axe-core scans) pass.
+
+## 13. Phase 3 scope and acceptance criteria (shared Supabase integration)
+
+Scope, as redefined by the product owner on 2026-11-26: integrate with an existing Supabase project that serves other applications, without affecting them.
+
+- Dedicated schema `ngg_simulation` with application profiles, organisations, memberships, simulations and versions, character configurations, behavioural rules, knowledge bases and documents, evaluation rubrics, participant access links, workshops, sessions, messages, evaluation results, AI provider metadata, quota counters, usage events and audit events.
+- Reuse of `auth.users`; application access separate from authentication; administrator-provisioned creators; no automatic access for existing users.
+- Strict RLS and least-privilege grants; backend-only access (schema not exposed); no project-wide privileged key.
+- Private buckets `ngg-simulation-knowledge` and `ngg-simulation-assets` with organisation-level policies; existing buckets and policies untouched.
+- Anonymous participants through hashed, scoped link and session tokens.
+- Configurable limits for database growth, documents, transcript retention, storage, request frequency and concurrent sessions.
+- Additive, reviewed migrations with a migration plan, rollback plan and manual instructions; nothing applied automatically.
+
+Acceptance: automated tests cover cross-application access, cross-organisation access, unauthorised signed-in users, anonymous participants, private documents, hidden prompts and storage isolation; a catalog fingerprint proves other applications' objects unchanged after migration and rollback; demo mode is preserved; `npm run check` and the end-to-end tests pass.

@@ -11,6 +11,7 @@ import { LanguageSwitcher } from './LanguageSwitcher';
 import { PageSuspense } from './PageSuspense';
 import { RailNav } from './RailNav';
 import { SkipLink } from './SkipLink';
+import { UserMenu } from './UserMenu';
 import { Wordmark } from './Wordmark';
 
 /** Creator workspace: plum navigation field, white top bar, canvas content area. */
@@ -43,15 +44,7 @@ export function CreatorLayout() {
               <ConnectionStatus />
             </div>
             <LanguageSwitcher />
-            <span className="hidden items-center gap-2 border-s border-rule ps-3 text-sm text-ink-muted md:flex">
-              <span
-                aria-hidden="true"
-                className="grid size-7 place-items-center rounded-full bg-plum-100 text-[11px] font-semibold text-plum-700"
-              >
-                NGG
-              </span>
-              {t('app.userMenu')}
-            </span>
+            <UserMenu />
           </div>
         </header>
         <DemoBar />

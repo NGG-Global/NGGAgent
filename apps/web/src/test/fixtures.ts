@@ -11,10 +11,12 @@ import type {
 export const healthDemo: HealthResponse = {
   status: 'ok',
   service: 'ngg-simulation-studio-api',
-  version: '0.2.0',
+  version: '0.3.0',
   mode: 'demo',
   environment: 'development',
   demoRoutesEnabled: true,
+  auth: 'demo',
+  database: 'not_configured',
   timestamp: '2026-11-26T10:00:00.000Z',
   providerOrder: ['mock'],
   providers: [

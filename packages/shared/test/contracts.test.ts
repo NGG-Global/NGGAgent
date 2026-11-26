@@ -6,6 +6,8 @@ import {
   SlugSchema,
   TurnRequestSchema,
   textDirection,
+  SessionResponseSchema,
+  SignInRequestSchema,
 } from '../src';
 
 describe('textDirection', () => {
@@ -81,6 +83,8 @@ describe('HealthResponseSchema', () => {
       mode: 'demo',
       environment: 'development',
       demoRoutesEnabled: true,
+      auth: 'demo',
+      database: 'not_configured',
       timestamp: new Date().toISOString(),
       providerOrder: ['mock'],
       providers: [
@@ -95,5 +99,47 @@ describe('HealthResponseSchema', () => {
       ],
     };
     expect(HealthResponseSchema.safeParse(payload).success).toBe(true);
+  });
+});
+
+describe('authentication contracts', () => {
+  const session = {
+    user: {
+      id: '00000000-0000-4000-8000-000000000001',
+      email: 'creator@example.test',
+      displayName: 'Creator',
+      isPlatformAdmin: false,
+    },
+    memberships: [
+      {
+        organizationId: '00000000-0000-4000-8000-0000000000aa',
+        slug: 'client-a',
+        name: 'Client A',
+        role: 'creator',
+      },
+    ],
+    expiresAt: '2026-11-26T12:00:00.000Z',
+  };
+
+  it('accepts a session and refuses one that carries a token', () => {
+    expect(SessionResponseSchema.safeParse(session).success).toBe(true);
+    expect(SessionResponseSchema.safeParse({ ...session, access_token: 'x' }).success).toBe(false);
+  });
+
+  it('accepts only the three organisation roles', () => {
+    const owner = { ...session, memberships: [{ ...session.memberships[0], role: 'owner' }] };
+    expect(SessionResponseSchema.safeParse(owner).success).toBe(false);
+  });
+
+  it('validates sign-in input', () => {
+    expect(SignInRequestSchema.safeParse({ email: 'a@example.test', password: 'x' }).success).toBe(
+      true,
+    );
+    expect(SignInRequestSchema.safeParse({ email: 'not-an-email', password: 'x' }).success).toBe(
+      false,
+    );
+    expect(SignInRequestSchema.safeParse({ email: 'a@example.test', password: '' }).success).toBe(
+      false,
+    );
   });
 });

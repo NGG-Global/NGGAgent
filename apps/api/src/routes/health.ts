@@ -16,6 +16,8 @@ export const healthRoutes = new Hono<AppEnv>().get('/health', (c) => {
     mode: config.mode,
     environment: config.environment,
     demoRoutesEnabled: config.demoRoutesEnabled,
+    auth: config.auth.mode,
+    database: config.databaseConfigured ? 'configured' : 'not_configured',
     timestamp: new Date().toISOString(),
     providerOrder: effectiveProviderOrder(config, IMPLEMENTED_PROVIDERS),
     providers: describeProviders(config, IMPLEMENTED_PROVIDERS),

@@ -1,4 +1,41 @@
-import { createApp } from './app';
+import { createApp, databaseConnector } from './app';
+import { parseConfig } from './config';
+import type { Bindings } from './config';
 
-/** Cloudflare Worker entry point. */
-export default createApp();
+const app = createApp();
+
+/** Minimal shapes of the Workers scheduled-event arguments used here. */
+interface ScheduledContext {
+  waitUntil(promise: Promise<unknown>): void;
+}
+
+/**
+ * Cloudflare Worker entry point.
+ * `scheduled` runs the data-retention job when a Cron Trigger is configured
+ * (see wrangler.jsonc); it does nothing in demo mode or without a database.
+ */
+export default {
+  fetch: app.fetch,
+  scheduled(_event: unknown, env: Bindings, ctx: ScheduledContext) {
+    const config = parseConfig(env);
+    if (config.auth.mode !== 'supabase' || !config.databaseConfigured) return;
+    ctx.waitUntil(runRetention(env));
+  },
+};
+
+async function runRetention(env: Bindings): Promise<void> {
+  const connect = databaseConnector(env);
+  try {
+    const connection = await connect();
+    try {
+      const [row] = await connection.query<{ result: Record<string, number> }>(
+        'select ngg_simulation.apply_retention() as result',
+      );
+      console.warn(JSON.stringify({ event: 'retention_completed', ...row?.result }));
+    } finally {
+      await connection.close();
+    }
+  } catch {
+    console.error(JSON.stringify({ event: 'retention_failed' }));
+  }
+}

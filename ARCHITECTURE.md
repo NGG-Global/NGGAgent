@@ -142,31 +142,35 @@ Location: `apps/api/src/engines/evaluation.ts`.
 - Labelling: response header `X-NGG-Demo-Mode: true`, `generation.simulated: true`, banner, conversation and evaluation notices.
 - Off by default when `APP_ENV=production`.
 
-## 7. Data and tenancy model (Planned, Phase 3)
+## 7. Data, tenancy and authentication (Phase 3: implemented, not yet applied to the shared project)
 
-- Supabase PostgreSQL. Every tenant-owned table carries `organization_id`.
-- Row Level Security on every table, with policies based on the caller's membership (`auth.uid()` → `memberships` → role). No table without RLS.
-- The browser uses only the Supabase **publishable** key. The Worker forwards the user's JWT for user-scoped queries so RLS applies, and uses the **secret** key only for narrowly scoped server tasks. Supabase is deprecating the legacy `anon` and `service_role` keys in early 2027, so new code uses the publishable and secret keys from the start.
-- Published simulations are immutable versions. Sessions store transcripts server-side (replacing ADR-008's stateless demo approach).
-- Public learner links: at least 128 bits of randomness, stored only as a hash, with expiry, revocation and rate limiting.
-- RLS policies will be tested with pgTAP or SQL tests against a local Supabase stack (requires Docker; see docs/MANUAL_ACTIONS.md).
+Full design, procedure and risks: [docs/SUPABASE_INTEGRATION.md](docs/SUPABASE_INTEGRATION.md).
+
+- **Shared Supabase project.** NGG uses an existing project that serves other applications. Everything NGG owns is in schema `ngg_simulation`, role `ngg_simulation_api`, buckets `ngg-simulation-knowledge` and `ngg-simulation-assets`, and policies named `ngg_simulation_*`. Other applications' objects are proven unchanged by a catalog fingerprint in the tests.
+- **Backend-only database access.** The Worker connects with node-postgres (TCP sockets; optional Hyperdrive) as `ngg_simulation_api`: privileges in one schema only, no RLS bypass, 10 connections, statement timeout 8 s. The schema is not exposed through the Data API. The Supabase secret / `service_role` key is never used.
+- **Authentication vs application access.** Supabase Auth (email and password) proves identity; an NGG profile and organisation memberships, created only by administrators, grant access. Tokens live in HttpOnly, SameSite=Strict cookies set by the Worker; access tokens are verified against the project's JWKS, or by Supabase Auth for legacy shared-secret projects.
+- **Request actor.** Each transaction starts with `begin_user_request` or `begin_participant_request`, which records the actor for the policies, checks access and applies the rate limit in one round trip (`apps/api/src/db/database.ts`).
+- **RLS on all 23 tables**, composite `(id, organization_id)` keys, column-level grants, immutable published versions, append-only audit events, hashed link and session tokens, separated runtime contexts for the character and the evaluator.
+- **Limits** in `ngg_simulation.app_limits` (database size, storage, documents, retention, concurrency, rates) keep NGG within its share of the free tier.
+- **Migrations** in `supabase/migrations/` are additive, linted (`npm run lint:migrations`), bundled into one transaction (`npm run db:bundle`) and applied manually after review; rollback in `supabase/rollback/`.
+- **Tests:** `supabase/tests/` runs the migrations on a Supabase-like stub with another application installed (PGlite by default, or a real PostgreSQL server), and `apps/api/test/auth.test.ts` runs sign-in end to end against it with real ES256 tokens.
 
 ## 8. Security and privacy controls
 
-| Control                     | Status      | Where                                                                                                                                                             |
-| --------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Backend-only AI credentials | Implemented | Worker bindings only; health reports presence as booleans; Vite refuses secret-like `VITE_` names                                                                 |
-| Input validation            | Implemented | Strict Zod schemas; JSON content type required; 64 KiB body limit; slug-validated IDs                                                                             |
-| CORS allowlist              | Implemented | `CORS_ALLOWED_ORIGINS`, exact origins only                                                                                                                        |
-| Security headers            | Implemented | API: `default-src 'none'`, `frame-ancestors 'none'`, nosniff, no-referrer. Web: `public/_headers` CSP                                                             |
-| Generic errors              | Implemented | Clients get error codes and a request ID; stack traces and internals stay in logs                                                                                 |
-| Prompt-injection defences   | Implemented | Text normalisation (zero-width and bidi controls removed), signal detection, learner text as dialogue/JSON, canary leak check, stance unaffected by flagged input |
-| Data-class routing          | Implemented | Gateway policy plus per-provider approvals                                                                                                                        |
-| Log minimisation            | Implemented | Event names, IDs and counts only; no learner text                                                                                                                 |
-| Tenant isolation (RLS)      | Planned     | Phase 3                                                                                                                                                           |
-| Authentication              | Planned     | Phase 3 (Supabase Auth)                                                                                                                                           |
-| Rate limiting per client    | Planned     | Before any public deployment                                                                                                                                      |
-| Secure public links         | Planned     | Phase 5                                                                                                                                                           |
+| Control                     | Status      | Where                                                                                                                                                               |
+| --------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Backend-only AI credentials | Implemented | Worker bindings only; health reports presence as booleans; Vite refuses secret-like `VITE_` names                                                                   |
+| Input validation            | Implemented | Strict Zod schemas; JSON content type required; 64 KiB body limit; slug-validated IDs                                                                               |
+| CORS allowlist              | Implemented | `CORS_ALLOWED_ORIGINS`, exact origins only                                                                                                                          |
+| Security headers            | Implemented | API: `default-src 'none'`, `frame-ancestors 'none'`, nosniff, no-referrer. Web: `public/_headers` CSP                                                               |
+| Generic errors              | Implemented | Clients get error codes and a request ID; stack traces and internals stay in logs                                                                                   |
+| Prompt-injection defences   | Implemented | Text normalisation (zero-width and bidi controls removed), signal detection, learner text as dialogue/JSON, canary leak check, stance unaffected by flagged input   |
+| Data-class routing          | Implemented | Gateway policy plus per-provider approvals                                                                                                                          |
+| Log minimisation            | Implemented | Event names, IDs and counts only; no learner text                                                                                                                   |
+| Tenant isolation (RLS)      | Implemented | Schema `ngg_simulation`: RLS on every table, composite keys, column grants; 95 database tests (docs/SUPABASE_INTEGRATION.md). Not yet applied to the shared project |
+| Authentication              | Implemented | Supabase Auth through the Worker; HttpOnly cookies; JWKS verification; application access separate from identity                                                    |
+| Rate limiting per client    | Partial     | Database-backed per user, per session and per link; sign-in throttle per address. Per-IP limits for anonymous demo routes before any public deployment              |
+| Secure public links         | Partial     | Database side implemented (hashed tokens, expiry, revocation, limits); API endpoints in the publishing phase                                                        |
 
 ## 9. Internationalisation and RTL
 
@@ -188,13 +192,14 @@ The web build is a static SPA (`apps/web/dist`) and can be hosted on Cloudflare 
 
 ## 11. Testing strategy
 
-| Layer         | Tool                             | Scope                                                                                                        |
-| ------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Contracts     | Vitest                           | Schema acceptance and rejection, limits, strictness                                                          |
-| API           | Vitest (Node) + `app.request`    | Config, gateway policies, engines, guardrails, routes, headers, CORS, error shapes                           |
-| Web           | Vitest + jsdom + Testing Library | Shell, RTL/LTR switching, i18n parity, API client, demo player flow                                          |
-| End to end    | Playwright (Chromium)            | Real Worker + production build; desktop, tablet and mobile; axe-core WCAG 2.1 AA scan; determinism; overflow |
-| Runtime smoke | `wrangler dev` + HTTP probe      | Confirms the bundle runs in `workerd`                                                                        |
+| Layer         | Tool                             | Scope                                                                                                                                            |
+| ------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Contracts     | Vitest                           | Schema acceptance and rejection, limits, strictness                                                                                              |
+| Database      | Vitest + PGlite or PostgreSQL    | Migrations on a Supabase-like stub with another application: isolation, tenancy, participants, storage, limits, retention, rollback, fingerprint |
+| API           | Vitest (Node) + `app.request`    | Config, gateway policies, engines, guardrails, routes, headers, CORS, error shapes                                                               |
+| Web           | Vitest + jsdom + Testing Library | Shell, RTL/LTR switching, i18n parity, API client, demo player flow                                                                              |
+| End to end    | Playwright (Chromium)            | Real Worker + production build; desktop, tablet and mobile; axe-core WCAG 2.1 AA scan; determinism; overflow                                     |
+| Runtime smoke | `wrangler dev` + HTTP probe      | Confirms the bundle runs in `workerd`                                                                                                            |
 
 ## 12. Web application and design system
 
@@ -263,3 +268,11 @@ Every read and write is wrapped so that blocked storage (private windows, cleare
 **ADR-014 Evidence citations as utterance numbers.** Citing utterance numbers instead of quoting free text lets the server verify every citation and lets the report link feedback to the exact turn. This is the product's signature interaction.
 
 **ADR-015 Visual direction "Evidence sheet".** Chosen by the product owner on 2026-11-26 from the design-direction round: the product reads like an assessment-centre observation sheet, with numbered turns, ruled registers instead of card grids, and magenta used like a highlighter. Recorded in `apps/web/.impeccable/surfaces/src.md` and `apps/web/DESIGN.md`.
+
+**ADR-016 Shared Supabase project, isolated by schema, role and naming.** The product owner requires reuse of an existing project that serves other applications. Isolation is by a dedicated schema, a dedicated login role, dedicated buckets and `ngg_simulation_*` policy names; the migrations touch nothing else except a cascading foreign key to `auth.users` and three bucket-scoped Storage policies (docs/SUPABASE_INTEGRATION.md, section 2).
+
+**ADR-017 Backend-only database access with a dedicated role, not the Data API or the secret key.** Exposing the schema through the Data API is a project-wide setting and would let every user of every application call it directly; the secret key bypasses RLS for the whole project and cannot be scoped. A dedicated role with privileges in one schema and no RLS bypass limits the effect of a leaked credential to NGG data. Trade-off: the Worker asserts the actor (as PostgREST does), so RLS guards against query bugs rather than against a compromised Worker. Open risk: custom roles through Supabase's shared pooler must be verified on the real project (procedure step 7).
+
+**ADR-018 Worker-mediated sign-in with HttpOnly cookies.** The browser never holds Supabase tokens or talks to Supabase, consistent with "web talks only to `/api`". Requires the SPA and API on one origin (ADR-010's recommendation) or the Vite proxy locally.
+
+**ADR-019 Database tests on PGlite with a Supabase-like stub.** Docker is not available everywhere, so the security suite runs in-process with PGlite (PostgreSQL 19) and, when `NGG_TEST_DATABASE_URL` is set, on a real PostgreSQL server (verified on 16.15). It is not a substitute for checks on the real project, which the manual procedure includes.

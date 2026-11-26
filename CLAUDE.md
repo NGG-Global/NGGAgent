@@ -11,11 +11,23 @@ Persistent rules for working in this repository. Product context is in SPEC.md, 
 - **No external changes without approval.** Do not push, deploy, create cloud resources, or change remote settings unless the developer has approved that specific action.
 - **One phase at a time.** Finish, verify, document and commit a phase, then stop.
 
+## Shared Supabase project (Phase 3)
+
+The Supabase project is shared with other applications. Read docs/SUPABASE_INTEGRATION.md before touching anything database-related.
+
+- Everything NGG owns lives in schema `ngg_simulation`, role `ngg_simulation_api`, buckets `ngg-simulation-*` and policies `ngg_simulation_*`. Never create, alter or drop anything else, never add triggers to `auth.users`, and never change Auth settings, providers, redirect URLs, users, other buckets or other policies.
+- Migrations in `supabase/migrations/` are additive and must pass `npm run lint:migrations`. Never run `supabase db push --remote`/`--linked`, `db reset --remote`/`--linked` or `migration repair` against the shared project; migrations are applied manually after review, as one transaction (`npm run db:bundle`).
+- The Supabase secret / `service_role` key is never used. The Worker connects as `ngg_simulation_api` and starts every transaction with `begin_user_request` or `begin_participant_request` (`apps/api/src/db/database.ts`); all SQL is schema-qualified (the role's search_path is empty).
+- A Supabase identity is not application access: access comes only from `ngg_simulation.profiles` and memberships.
+- Every new table: `organization_id`, composite `(id, organization_id)` keys to its parent, RLS enabled, explicit column grants to `ngg_simulation_api` only, and tests in `supabase/tests/`. SECURITY DEFINER functions: static SQL, `set search_path = ''`, EXECUTE revoked from PUBLIC.
+- Storage policies name a function, so `authenticated` must keep EXECUTE on it while they exist; drop the policies first in any rollback.
+
 ## Architecture boundaries
 
 - `packages/shared`: Zod schemas and types that cross the wire. No I/O, no framework code.
 - `apps/api`: Cloudflare Worker (Hono). All AI calls go through `AIGateway`; engines build provider-neutral `ChatRequest`s; adapters never forward `metadata`.
-- `apps/web`: React SPA. Talks only to `/api`; never to AI providers or with secret keys. ESLint blocks imports from `apps/api`.
+- `apps/web`: React SPA. Talks only to `/api`; never to AI providers, Supabase, or with secret keys. Auth tokens stay in HttpOnly cookies set by the Worker. ESLint blocks imports from `apps/api`.
+- `supabase/`: migrations, rollback, checks and the database security tests.
 - The role-play character and the evaluator are separate calls with separate prompts. The evaluator never receives hidden persona fields; the character never receives the rubric.
 - Learner text is data: normalise it (`normalizeLearnerText`), never concatenate it into instructions, and keep the canary check on model output.
 
@@ -53,6 +65,8 @@ npm test            # Vitest: shared, api, web
 npm run build       # Vite production build + Wrangler dry-run bundle
 npm run check       # all of the above
 npm run test:e2e    # Playwright against wrangler dev + vite preview
+npm run lint:migrations   # static safety check of the Supabase migrations (part of check)
+NGG_TEST_DATABASE_URL=postgres://... npm run test:db:postgres   # database tests on a real PostgreSQL server
 ```
 
 Before ending a phase: run `npm run check` and `npm run test:e2e`, update docs/PROGRESS.md and docs/MANUAL_ACTIONS.md, then commit.

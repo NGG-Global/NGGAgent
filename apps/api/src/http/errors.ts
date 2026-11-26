@@ -11,6 +11,13 @@ const STATUS_BY_CODE: Record<ApiErrorCode, ContentfulStatusCode> = {
   ai_unavailable: 503,
   not_implemented: 501,
   internal_error: 500,
+  unauthenticated: 401,
+  invalid_credentials: 401,
+  no_app_access: 403,
+  auth_unavailable: 503,
+  database_unavailable: 503,
+  conflict: 409,
+  capacity_exceeded: 503,
 };
 
 export interface ValidationIssue {

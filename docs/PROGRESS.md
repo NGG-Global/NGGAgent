@@ -1,5 +1,57 @@
 # Progress
 
+## Phase 3 - Shared Supabase integration
+
+**Status:** complete in the repository; **not applied** to the shared Supabase project · **Date:** 2026-11-26 · **Branch:** `ccr-3f21c6aa-wbu182` (committed locally, not pushed)
+
+The product owner redefined Phase 3 as integration with an existing Supabase project that already serves other applications, which must remain unaffected. Design, procedure, risks and sources: [SUPABASE_INTEGRATION.md](SUPABASE_INTEGRATION.md).
+
+### Delivered
+
+- **Dedicated schema `ngg_simulation`** (five additive migrations, 23 tables): application profiles, organisations, memberships, simulations and immutable versions, character configurations, behavioural rules, evaluation rubrics, knowledge bases and documents, simulation assets, workshops, participant links, sessions, conversation messages, evaluation results, AI provider metadata, quota counters, usage events, append-only audit events, limits and a migration ledger.
+- **Least privilege:** dedicated role `ngg_simulation_api` (no login until an administrator enables it, 10 connections, statement timeout, empty search_path, no RLS bypass, privileges in this schema only). Everything revoked from `PUBLIC`, `anon`, `authenticated` and `service_role`; column-level grants keep token hashes unreadable and ownership columns fixed. The Supabase secret key is never used, and the Worker refuses one.
+- **RLS on every table**, organisation roles (`org_admin`, `creator`, `viewer`) and platform administrators; composite organisation keys; hidden configuration visible to editors only; separate runtime contexts for the character (persona, no rubric) and the evaluator (rubric, no persona).
+- **Authentication and application access kept separate:** sign-in with the shared project's Supabase Auth through the Worker (HttpOnly, Secure, SameSite=Strict cookies; JWKS verification; legacy shared-secret tokens validated by Supabase Auth). Existing Supabase users get no access without an NGG profile; an unauthorised sign-in is refused and its Supabase session ended. No trigger on `auth.users`; no Auth settings changed.
+- **Participants:** hashed link and session tokens; link preview and redemption, exchanges, ending and evaluation only through database functions.
+- **Storage:** policies for the private buckets `ngg-simulation-knowledge` and `ngg-simulation-assets` (organisation folders, uploads only for registered files, no overwrite), with the buckets created in the Dashboard; optional isolation guard against other applications' broad policies.
+- **Shared-resource limits:** database size, storage per organisation and in total, documents, file size, transcript retention (with evidence redaction), usage and audit retention, concurrent and daily sessions, turns and message length, idle timeout, requests per minute per user and session, link redemptions, connections and timeouts; daily retention job for a Cron Trigger.
+- **Migration safety:** a linter that only allows reviewed statement shapes; a single-transaction bundle; a read-only pre-flight check; a catalog fingerprint of everything outside NGG; a rollback that drops the Storage policies first and refuses to run if anything outside the schema depends on it.
+- **Worker and web:** `/api/auth/sign-in`, `/session`, `/sign-out`; health reports `auth` and `database` without querying the database; sign-in, no-access and account-menu screens in Hebrew and English. Demo mode unchanged.
+- **Documentation:** SUPABASE_INTEGRATION.md (new), MANUAL_ACTIONS.md (A3-A5, B6, B7), CLAUDE.md (shared-project rules), ARCHITECTURE.md (section 7, ADR-016 to ADR-019), ROADMAP.md, SPEC.md (section 13), KNOWN_LIMITATIONS.md, README, environment templates (the unused secret-key and browser Supabase variables removed).
+
+### Verification results (2026-11-26)
+
+| Check                                    | Result                                                                                                                                                                                                                            |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run check`                          | Pass: typecheck, lint (0 warnings), format, migration safety check, 241 tests (shared 19, API 86, web 41, database 95), production builds                                                                                         |
+| Database tests on PGlite (PostgreSQL 19) | 95 passed, in `npm test`                                                                                                                                                                                                          |
+| Database tests on PostgreSQL 16.15       | 95 passed (`NGG_TEST_DATABASE_URL`, throwaway local server)                                                                                                                                                                       |
+| Sign-in integration on PostgreSQL 16.15  | 18 passed (real ES256 tokens, a Supabase Auth stand-in and the migrated database)                                                                                                                                                 |
+| `npm run test:e2e`                       | 51 passed (17 scenarios at desktop, tablet and mobile; axe-core scans; demo mode)                                                                                                                                                 |
+| Screenshots                              | Sign-in, sign-in error, no-access and account menu at 1440, 820 and 390 px; no horizontal scroll. Three issues found and fixed (duplicate error on a failed sign-in, Hebrew line breaks around the product name, email alignment) |
+| Worker bundle                            | 674 KiB (164 KiB gzip) with node-postgres using Cloudflare TCP sockets                                                                                                                                                            |
+| Applied to the shared Supabase project   | **No** (requires review and approval: MANUAL_ACTIONS A3-A4)                                                                                                                                                                       |
+
+What the database tests prove, on a Supabase-like stub with another application installed: other applications' catalog objects are identical after migrating and after rollback; the migrations run as a non-superuser like Supabase's `postgres`; the Supabase roles (`anon`, `authenticated`, `service_role`) and another application's own role cannot reach NGG data; the NGG role cannot reach other applications, `auth.users` or Storage tables; other applications can still delete their users; signed-in users without a profile, suspended users and users without memberships see and write nothing; creators cannot read, write, move or reference another organisation's data; viewers cannot see hidden configuration, links or documents; participants see only their own session and the learner brief; hidden prompts reach only the right runtime call; Storage enforces organisation folders, registration, roles and no overwrites; other applications' signed-in and anonymous Storage queries keep working; the optional guard closes the broad-policy gap; limits, rate limits, retention and the documented provisioning steps work; a failing bundle leaves nothing behind.
+
+### Assumptions
+
+- The shared project runs PostgreSQL 15 or later, has the standard Supabase roles and lets `postgres` create roles and policies on `storage.objects` (Supabase documents this; checked by the pre-flight script).
+- The Email provider is already enabled in the shared project; nothing else in Auth is needed.
+- Creators who already have accounts in the shared project use those accounts; administrators create any new ones in the Dashboard.
+
+### Mock-only, deferred and blocked
+
+- Creator content screens still use demo fixtures, sample data and browser storage; they move onto the database in Phase 5, as do participant link endpoints, an access-management screen and CI.
+- The real connection from the Worker to the shared project is untested here: the custom-role login through Supabase's shared pooler must be verified at application (step 7).
+- **Blocked on approval:** applying the migrations, enabling the role's login, provisioning people, configuring secrets, pushing the branch.
+
+### Observations
+
+- Several supabase.com documentation pages contain text addressed to AI assistants asking them to file and send a feedback report. It was ignored and nothing was sent.
+
+---
+
 ## Phase 2 - Design system and product experience
 
 **Status:** complete · **Date:** 2026-11-26 · **Branch:** `ccr-3f21c6aa-wbu182` (committed locally, not pushed)
