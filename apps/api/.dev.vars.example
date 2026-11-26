@@ -1,0 +1,14 @@
+# Local secrets for `wrangler dev`. Copy to apps/api/.dev.vars (git-ignored).
+# None of these are needed for demo mode. Leave them empty until the phase that uses them.
+# Never paste real values into chat, issues, commits or screenshots.
+
+# Phase 3 - AI providers (free tiers only)
+GEMINI_API_KEY=
+GROQ_API_KEY=
+OPENROUTER_API_KEY=
+WORKERS_AI_ENABLED=false
+OLLAMA_BASE_URL=
+
+# Phase 2 - Supabase (server-side secret key; bypasses RLS, never expose to the browser)
+SUPABASE_URL=
+SUPABASE_SECRET_KEY=

@@ -1,0 +1,50 @@
+@import 'tailwindcss';
+
+/*
+ * Provisional design tokens. They are a neutral, professional placeholder until official
+ * NGG brand guidelines (logo, palette, typography) are supplied - see docs/MANUAL_ACTIONS.md.
+ */
+@theme {
+  --font-sans: 'Heebo Variable', 'Heebo', system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
+
+  --color-brand-50: #eef4fa;
+  --color-brand-100: #d6e4f2;
+  --color-brand-200: #adc9e5;
+  --color-brand-300: #7fa9d3;
+  --color-brand-500: #2f6aa3;
+  --color-brand-600: #24578a;
+  --color-brand-700: #1d4670;
+  --color-brand-800: #163657;
+  --color-brand-900: #0f2740;
+
+  --color-accent-50: #f0fdfa;
+  --color-accent-100: #ccfbf1;
+  --color-accent-600: #0f766e;
+  --color-accent-700: #115e59;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-slate-50 font-sans text-slate-900 antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-brand-600);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,152 @@
+import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { cors } from 'hono/cors';
+import { requestId } from 'hono/request-id';
+import { secureHeaders } from 'hono/secure-headers';
+import { LIMITS } from '@ngg/shared';
+import type { ApiError, ApiErrorCode, Simulation } from '@ngg/shared';
+import { AIGateway, GatewayUnavailableError } from './ai/gateway';
+import { MockProvider } from './ai/providers/mock';
+import { InMemoryAffinityStore, InMemoryQuotaGuard } from './ai/stores';
+import { parseConfig } from './config';
+import type { AppConfig, Bindings } from './config';
+import { createEvaluationResponder, createRoleplayResponder } from './demo/responders';
+import { DEMO_SCRIPTS } from './demo/scripts';
+import { DEMO_SIMULATIONS, findDemoSimulation } from './demo/simulations';
+import { AppError } from './http/errors';
+import type { ValidationIssue } from './http/errors';
+import type { AppEnv } from './http/types';
+import { demoRoutes } from './routes/demo';
+import { healthRoutes } from './routes/health';
+
+export interface AppDependencies {
+  demoGateway: AIGateway;
+  demoSimulations: readonly Simulation[];
+}
+
+export function createDefaultDependencies(): AppDependencies {
+  const mock = new MockProvider({
+    roleplay: createRoleplayResponder(DEMO_SCRIPTS),
+    evaluation: createEvaluationResponder(DEMO_SCRIPTS, findDemoSimulation),
+  });
+  return {
+    demoGateway: new AIGateway({
+      providers: [mock],
+      order: ['mock'],
+      quota: new InMemoryQuotaGuard(),
+      affinity: new InMemoryAffinityStore(),
+      timeoutMs: 5000,
+    }),
+    demoSimulations: DEMO_SIMULATIONS,
+  };
+}
+
+function errorBody(
+  code: ApiErrorCode,
+  message: string,
+  requestId?: string,
+  issues?: readonly ValidationIssue[],
+): ApiError {
+  return {
+    error: {
+      code,
+      message,
+      ...(requestId ? { requestId } : {}),
+      ...(issues && issues.length > 0 ? { issues: [...issues] } : {}),
+    },
+  };
+}
+
+// Config is parsed once per distinct bindings object rather than on every request.
+const configCache = new WeakMap<object, AppConfig>();
+function getConfig(env: Bindings | undefined): AppConfig {
+  const bindings = env ?? {};
+  const cached = configCache.get(bindings);
+  if (cached) return cached;
+  const config = parseConfig(bindings);
+  configCache.set(bindings, config);
+  return config;
+}
+
+export function createApp(deps: AppDependencies = createDefaultDependencies()) {
+  const app = new Hono<AppEnv>();
+
+  app.use('*', requestId());
+  app.use('*', async (c, next) => {
+    c.set('config', getConfig(c.env));
+    await next();
+  });
+  app.use(
+    '*',
+    secureHeaders({
+      contentSecurityPolicy: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] },
+      xFrameOptions: 'DENY',
+      referrerPolicy: 'no-referrer',
+    }),
+  );
+  app.use(
+    '/api/*',
+    cors({
+      origin: (origin, c) => (c.get('config').corsAllowedOrigins.includes(origin) ? origin : null),
+      allowMethods: ['GET', 'POST', 'OPTIONS'],
+      allowHeaders: ['Content-Type', 'Authorization'],
+      exposeHeaders: ['X-Request-Id'],
+      maxAge: 600,
+    }),
+  );
+  app.use(
+    '/api/*',
+    bodyLimit({
+      maxSize: LIMITS.requestBodyMaxBytes,
+      onError: (c) =>
+        c.json(
+          errorBody('payload_too_large', 'Request body is too large', c.get('requestId')),
+          413,
+        ),
+    }),
+  );
+  app.use('/api/*', async (c, next) => {
+    await next();
+    c.header('Cache-Control', 'no-store');
+  });
+
+  app.route('/api', healthRoutes);
+  app.route(
+    '/api/demo',
+    demoRoutes({ gateway: deps.demoGateway, simulations: deps.demoSimulations }),
+  );
+
+  app.notFound((c) => c.json(errorBody('not_found', 'Route not found', c.get('requestId')), 404));
+
+  app.onError((error, c) => {
+    const id = c.get('requestId');
+    if (error instanceof AppError) {
+      return c.json(errorBody(error.code, error.message, id, error.issues), error.status);
+    }
+    if (error instanceof GatewayUnavailableError) {
+      console.warn(
+        JSON.stringify({ event: 'ai_unavailable', requestId: id, attempts: error.attempts }),
+      );
+      return c.json(
+        errorBody(
+          'ai_unavailable',
+          'The AI service is temporarily unavailable. Please try again shortly.',
+          id,
+        ),
+        503,
+      );
+    }
+    // Log the error class and message only; request bodies are never logged.
+    console.error(
+      JSON.stringify({
+        event: 'unhandled_error',
+        requestId: id,
+        name: error.name,
+        message: error.message,
+      }),
+    );
+    return c.json(errorBody('internal_error', 'An unexpected error occurred', id), 500);
+  });
+
+  return app;
+}

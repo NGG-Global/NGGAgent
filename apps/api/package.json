@@ -1,0 +1,20 @@
+{
+  "name": "@ngg/api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "NGG Simulation Studio API - Cloudflare Worker",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --ip 127.0.0.1 --port 8787",
+    "build": "wrangler deploy --dry-run --outdir dist",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@ngg/shared": "0.1.0",
+    "hono": "4.13.22",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "wrangler": "4.168.0"
+  }
+}
