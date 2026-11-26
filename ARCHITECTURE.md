@@ -182,13 +182,13 @@ Full design, procedure and risks: [docs/SUPABASE_INTEGRATION.md](docs/SUPABASE_I
 
 ## 10. Hosting and environments
 
-| Environment | Web                                      | API                              | Notes                                      |
-| ----------- | ---------------------------------------- | -------------------------------- | ------------------------------------------ |
-| Local       | Vite dev server (5173) or preview (4173) | `wrangler dev` on 127.0.0.1:8787 | Vite proxies `/api`; no credentials needed |
-| Preview     | Planned                                  | Planned                          | Requires approval before any deployment    |
-| Production  | Planned                                  | Planned                          | Requires approval before any deployment    |
+| Environment | Web and API                                                                                                                                                                                | Notes                                                                                |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| Local       | Vite dev server (5173) or preview (4173) proxying `/api` to `wrangler dev` (8787); or `npm run preview:combined` (one Worker on 8788)                                                      | No credentials needed                                                                |
+| Preview     | One Worker, `ngg-simulation-studio-preview` on workers.dev: Workers Static Assets for the SPA (`not_found_handling: single-page-application`), `/api/*` to the Worker (`run_worker_first`) | Prepared and verified locally; deployed by the developer (docs/MANUAL_ACTIONS.md A0) |
+| Production  | Planned, same shape                                                                                                                                                                        | Requires approval                                                                    |
 
-The web build is a static SPA (`apps/web/dist`) and can be hosted on Cloudflare Pages, as specified, or on Workers Static Assets. See ADR-010.
+The web build is a static SPA (`apps/web/dist`) served by the same Worker as the API (ADR-010). Source maps stay local (`apps/web/public/.assetsignore`). Security headers for the SPA come from `apps/web/public/_headers`; API responses set their own.
 
 ## 11. Testing strategy
 
@@ -257,7 +257,7 @@ Every read and write is wrapped so that blocked storage (private windows, cleare
 - `eslint-plugin-jsx-a11y` is not used: its peer range stops at ESLint 9. Accessibility is checked with axe-core in the browser instead.
 - Node.js **22.22+**: required by React Router 8 and Wrangler 4.
 
-**ADR-010 Frontend hosting: decision pending.** The brief specifies Cloudflare Pages. Cloudflare's current Pages documentation says: "Workers supports most Pages use cases and offers a broader feature set. It is Cloudflare's primary platform for building applications. Start new projects with Workers." With Workers Static Assets, static asset requests are free and do not count against the Workers request limit, and the SPA and API could share one origin, which removes CORS and simplifies CSP. **Recommendation:** serve the SPA from Workers Static Assets with `not_found_handling: "single-page-application"` and route `/api/*` to the Worker. The build is host-agnostic, so this choice can be made at the first deployment. Recorded in docs/MANUAL_ACTIONS.md.
+**ADR-010 Frontend hosting: decided 2026-11-26, Workers Static Assets.** The brief specifies Cloudflare Pages. Cloudflare's current Pages documentation says: "Workers supports most Pages use cases and offers a broader feature set. It is Cloudflare's primary platform for building applications. Start new projects with Workers." With Workers Static Assets, static asset requests are free and do not count against the Workers request limit, and the SPA and API could share one origin, which removes CORS and simplifies CSP. **Recommendation:** serve the SPA from Workers Static Assets with `not_found_handling: "single-page-application"` and route `/api/*` to the Worker. Decided by the product owner on 2026-11-26. Vercel's free Hobby plan is restricted to personal or non-commercial use, and GitHub Pages hosts static files only, so neither fits. Configuration: `env.preview` in `apps/api/wrangler.jsonc`.
 
 **ADR-011 Self-hosted font and no third-party runtime calls from the browser.** Keeps the CSP tight (`connect-src 'self'`) and avoids sending visitor data to third parties.
 

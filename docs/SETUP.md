@@ -52,6 +52,12 @@ NGG_DATABASE_URL=postgresql://ngg_simulation_api.<project-ref>:<password>@<poole
 
 `npm run dev`, then open http://localhost:5173: you are taken to `/sign-in`. The Worker refuses Supabase secret keys and never needs one.
 
+## Running the app as deployed (one Worker)
+
+`npm run preview:combined` builds the web app and starts one local Worker on http://127.0.0.1:8788 that serves the app and `/api` exactly as the deployed preview does (`env.preview` in `apps/api/wrangler.jsonc`). To run the end-to-end tests against it, or against the deployed preview: `E2E_BASE_URL=http://127.0.0.1:8788 npm run test:e2e`.
+
+Deploying (`npm run deploy:preview`) needs a Cloudflare login and approval; the steps are in [MANUAL_ACTIONS.md](MANUAL_ACTIONS.md), A0.
+
 ## Tests and checks
 
 ```bash

@@ -8,16 +8,32 @@ Rules for every item below:
 - Do not enable billing or add a payment method on any service for this project.
 - Dashboard menu names change over time. Where a navigation path is given, treat the labels as a guide and confirm against the linked official documentation.
 
-## A. Required now (Phase 3 review)
+## A. Required now (deployment and Phase 3 review)
 
-### A1. Approve or perform the push
+### A0. Deploy the demo preview to Cloudflare Workers (approved 2026-11-26: Cloudflare Workers, you deploy)
 
-Three commits are on branch `ccr-3f21c6aa-wbu182` locally and have **not** been pushed: "Phase 2: design system, creator workspace and participant experience", "Apply the NGG logo supplied by the product owner" and "Phase 3: shared Supabase integration". (Phase 1 was pushed with your approval.)
+One Worker serves the web app and the API from one address, in demo mode (fictional content, no Supabase, no AI provider). Everything is prepared in the repository; these steps are yours to run on your machine, because they log in to your Cloudflare account.
 
-- To have Claude Code push them: reply with explicit approval to push that branch.
-- To push them yourself from a clone that contains the commits: `git push origin ccr-3f21c6aa-wbu182`
+1. **Cloudflare account (free).** If NGG has none: https://dash.cloudflare.com/sign-up, sign up with an NGG email address, verify it. Stay on the Free plan and **do not add a payment method**. If NGG already has an account, use a member login that may deploy Workers.
+2. **Get the code** (after the deployment commit is pushed): `git fetch origin ccr-3f21c6aa-wbu182 && git switch ccr-3f21c6aa-wbu182 && git pull`, then `npm ci`.
+3. **Log Wrangler in:** `npx wrangler login` opens the browser; approve the request. **Verify:** `npx wrangler whoami` shows the account.
+4. **Deploy:** `npm run deploy:preview`. It runs every check first, then deploys the Worker `ngg-simulation-studio-preview` and prints its address, `https://ngg-simulation-studio-preview.<your-subdomain>.workers.dev`. If Wrangler asks which account to use, choose NGG's. If it reports that the account has no workers.dev subdomain, set one in the Cloudflare dashboard (Workers & Pages; "Your subdomain"; the name appears in the address), then run the command again.
+5. **Verify:**
+   - Open the address: the overview opens in Hebrew with the demo banner.
+   - Open `<address>/api/health`: it shows `"environment":"preview"`, `"auth":"demo"`, `"database":"not_configured"`.
+   - Optional, more thorough: `npx playwright install chromium` once, then `E2E_BASE_URL=<address> npm run test:e2e` (51 tests against the live preview, a few hundred requests).
+6. **Tell me** the address and the health result. The address is not a secret; never send tokens or passwords.
 
-**Verify:** on GitHub, open `ngg-global/nggagent`, switch to the branch, and check that the latest commit is "Phase 3: shared Supabase integration".
+Points to know:
+
+- **Who can open it:** the address is public. Anyone who has it can use the demo and its open demo endpoints (fictional data only). Share it internally only. To require a login in front of it, Cloudflare Access is an option; check its current free-plan terms before relying on it, as its user limit could not be confirmed on Cloudflare's pages on 2026-11-26.
+- **Cost:** Workers Free plan, 100,000 API requests a day; requests for the web app's files are free and not counted. Without a payment method nothing can be charged; when the daily limit is reached, the API stops answering until 00:00 UTC.
+- **Undo:** Dashboard → Workers & Pages → `ngg-simulation-studio-preview` → Deployments → the three-dot menu on an earlier version → Rollback; or `npx wrangler rollback --env preview`. To remove the preview completely: `npx wrangler delete --env preview` (deletes the Worker).
+- **Supabase** is connected later, after A3 and A4, by adding the settings and the database secret to this Worker (C2). No other hosting change is needed.
+
+### A1. Push: done
+
+Phases 1 to 3 and the logo were pushed with your approval on 2026-11-26. Each later push still needs your explicit approval.
 
 ### A2. Verify on your own machine
 
@@ -70,16 +86,9 @@ Creators sign in with email and password. In Dashboard → Authentication → Si
 
 ## B. Decisions still open
 
-### B1. Frontend hosting (ARCHITECTURE.md, ADR-010)
+### B1. Frontend hosting: decided
 
-Choose one:
-
-1. **Cloudflare Workers Static Assets** (recommended): one Worker serves the SPA and the API from one origin, static requests are free and do not count toward the daily Workers request limit, and there is no CORS to manage.
-2. **Cloudflare Pages** (as in the brief): supported by Cloudflare, but Cloudflare's documentation directs new projects to Workers.
-
-Source: https://developers.cloudflare.com/pages/ (callout "Start new projects with Workers", checked 2026-11-26).
-
-No action in a dashboard is needed yet. Record the decision; it is applied at the first deployment, which will again require your approval.
+Decided on 2026-11-26: Cloudflare Workers, with the web app served as Workers Static Assets from the same Worker as the API (one origin, which the cookie sign-in requires). Vercel's free Hobby plan is limited to "personal or non-commercial use" (Vercel Terms of Service, section 4), and GitHub Pages serves static files only and publishes sites publicly even from private repositories. Deployment: A0.
 
 ### B2. NGG logo (raster received 2026-11-26, now in use)
 
@@ -137,11 +146,10 @@ The Free plan pauses a project after one week of inactivity, which stops every a
 - **Docker Desktop:** its pricing page (https://www.docker.com/pricing/, checked 2026-11-26) shows a free Personal plan for one user and paid plans for teams, and does not state the conditions for free commercial use. Confirm with NGG's procurement or legal owner before installing it for company work.
 - **No-cost alternatives** that Supabase lists as compatible: Podman, Rancher Desktop and colima. Check each tool's licence the same way.
 
-### C2. Cloudflare account and deployment settings
+### C2. Connecting the deployed preview to Supabase (after A3 and A4)
 
-Not needed until the first deployment, which needs your separate approval. At that point:
+After the migrations are applied and verified, and with your approval for each step:
 
-- Worker secrets: `npx wrangler secret put NGG_DATABASE_URL` (in `apps/api`); non-secret `AUTH_MODE`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` as vars.
 - Optionally a Hyperdrive configuration for the `ngg_simulation_api` connection string (Workers Free plan: 100,000 queries a day), bound as `HYPERDRIVE`.
 - The daily retention Cron Trigger in `apps/api/wrangler.jsonc` (one of the account's five on the Free plan).
-- Cookie sign-in needs the web app and the API on one origin, which supports the Workers Static Assets option in B1.
+- The preview Worker (A0) already serves the web app and the API on one origin, as the cookie sign-in requires. For Supabase mode, set `AUTH_MODE`, `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in `env.preview.vars` in `apps/api/wrangler.jsonc`, and the secret with `npx wrangler secret put NGG_DATABASE_URL --env preview` (in `apps/api`).

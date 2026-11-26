@@ -21,19 +21,21 @@ Full instructions, including tests and troubleshooting, are in [docs/SETUP.md](d
 
 ## Commands
 
-| Command                   | What it does                                                       |
-| ------------------------- | ------------------------------------------------------------------ |
-| `npm run dev`             | Starts the API Worker (`wrangler dev`) and the web app (Vite)      |
-| `npm run preview`         | Starts the API Worker and serves the production web build          |
-| `npm run typecheck`       | Type-checks every workspace                                        |
-| `npm run lint:migrations` | Static safety check of the Supabase migrations                     |
-| `npm run db:bundle`       | Writes the migrations as one transaction for manual application    |
-| `npm run lint`            | ESLint with zero warnings allowed                                  |
-| `npm run format`          | Formats the codebase with Prettier                                 |
-| `npm test`                | Unit and integration tests (Vitest)                                |
-| `npm run build`           | Production web build and a Wrangler dry-run bundle of the Worker   |
-| `npm run check`           | Typecheck, lint, format check, tests and build                     |
-| `npm run test:e2e`        | Browser tests (Playwright) on desktop, tablet and mobile viewports |
+| Command                    | What it does                                                                                                                      |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`              | Starts the API Worker (`wrangler dev`) and the web app (Vite)                                                                     |
+| `npm run preview`          | Starts the API Worker and serves the production web build                                                                         |
+| `npm run typecheck`        | Type-checks every workspace                                                                                                       |
+| `npm run preview:combined` | Builds the web app and runs it with the API in one local Worker, as deployed (port 8788)                                          |
+| `npm run deploy:preview`   | Runs every check, then deploys the demo preview to Cloudflare Workers (needs `npx wrangler login`; see docs/MANUAL_ACTIONS.md A0) |
+| `npm run lint:migrations`  | Static safety check of the Supabase migrations                                                                                    |
+| `npm run db:bundle`        | Writes the migrations as one transaction for manual application                                                                   |
+| `npm run lint`             | ESLint with zero warnings allowed                                                                                                 |
+| `npm run format`           | Formats the codebase with Prettier                                                                                                |
+| `npm test`                 | Unit and integration tests (Vitest)                                                                                               |
+| `npm run build`            | Production web build and a Wrangler dry-run bundle of the Worker                                                                  |
+| `npm run check`            | Typecheck, lint, format check, tests and build                                                                                    |
+| `npm run test:e2e`         | Browser tests (Playwright) on desktop, tablet and mobile viewports                                                                |
 
 ## Repository layout
 

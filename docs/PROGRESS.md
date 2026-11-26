@@ -1,5 +1,26 @@
 # Progress
 
+## Deployment preparation (after Phase 3)
+
+**Date:** 2026-11-26 · **Decision:** Cloudflare Workers, deployed by the developer (product owner, 2026-11-26). Vercel's free Hobby plan is for personal or non-commercial use only, and GitHub Pages hosts static files only and publishes sites publicly.
+
+- `env.preview` in `apps/api/wrangler.jsonc`: one Worker, `ngg-simulation-studio-preview` on workers.dev, serves the web build as static assets (single-page-app fallback) and runs the API for `/api/*` only; demo mode; no per-version preview URLs.
+- Source maps excluded from the upload (`apps/web/public/.assetsignore`).
+- Scripts: `npm run deploy:preview` (runs every check, then deploys), `npm run preview:combined` (the same Worker locally); the end-to-end suite can target any running deployment with `E2E_BASE_URL`.
+- Steps for the developer: docs/MANUAL_ACTIONS.md, A0.
+
+Verification (local; nothing deployed):
+
+| Check                                          | Result                                                                                                                                                                                                       |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `wrangler deploy --env preview --dry-run`      | Valid configuration; bundle 674 KiB (164 KiB gzip); preview variables as intended                                                                                                                            |
+| Combined Worker (`wrangler dev --env preview`) | Health reports `preview`/`demo`; deep links return the app; `_headers` security headers on pages; immutable caching on built files; source maps not served; unknown `/api` paths return the API's JSON error |
+| `npm run test:e2e` against the combined Worker | 51 passed (desktop, tablet, mobile; axe-core scans with the production headers)                                                                                                                              |
+| `npm run check`                                | Pass (see Phase 3 counts)                                                                                                                                                                                    |
+| Deployed                                       | **No**: the developer runs `npx wrangler login` and `npm run deploy:preview` (A0)                                                                                                                            |
+
+---
+
 ## Phase 3 - Shared Supabase integration
 
 **Status:** complete in the repository; **not applied** to the shared Supabase project · **Date:** 2026-11-26 · **Branch:** `ccr-3f21c6aa-wbu182` (committed locally, not pushed)

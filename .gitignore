@@ -32,3 +32,6 @@ Thumbs.db
 
 # Generated migration bundle (npm run db:bundle)
 supabase/.bundle/
+
+# Wrangler dry-run output for the preview environment
+apps/api/dist-preview/

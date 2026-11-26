@@ -66,6 +66,8 @@ npm run build       # Vite production build + Wrangler dry-run bundle
 npm run check       # all of the above
 npm run test:e2e    # Playwright against wrangler dev + vite preview
 npm run lint:migrations   # static safety check of the Supabase migrations (part of check)
+npm run preview:combined  # web app + API in one local Worker on 8788, as deployed; E2E_BASE_URL=... npm run test:e2e targets it
+# npm run deploy:preview deploys to Cloudflare: only the developer runs it, after approval
 NGG_TEST_DATABASE_URL=postgres://... npm run test:db:postgres   # database tests on a real PostgreSQL server
 ```
 

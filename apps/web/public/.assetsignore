@@ -1,0 +1,3 @@
+# Not uploaded to Cloudflare by `wrangler deploy` (Workers Static Assets).
+# Source maps stay local: published, they would expose the readable source.
+*.map
