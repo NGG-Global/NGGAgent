@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import type { HealthResponse, ProviderId } from '@ngg/shared';
-import { describeProviders } from '../ai/catalog';
+import { describeProviders, effectiveProviderOrder } from '../ai/catalog';
 import type { AppEnv } from '../http/types';
 import { API_VERSION } from '../version';
 
@@ -17,6 +17,7 @@ export const healthRoutes = new Hono<AppEnv>().get('/health', (c) => {
     environment: config.environment,
     demoRoutesEnabled: config.demoRoutesEnabled,
     timestamp: new Date().toISOString(),
+    providerOrder: effectiveProviderOrder(config, IMPLEMENTED_PROVIDERS),
     providers: describeProviders(config, IMPLEMENTED_PROVIDERS),
   };
   return c.json(body);

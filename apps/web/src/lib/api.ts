@@ -4,7 +4,9 @@ import {
   EvaluationResponseSchema,
   HealthResponseSchema,
   PublicSimulationSchema,
+  SimulationSchema,
   SimulationSummarySchema,
+  StudioSimulationSummarySchema,
   TurnResponseSchema,
 } from '@ngg/shared';
 import type { ApiErrorCode, EvaluationRequest, TurnRequest } from '@ngg/shared';
@@ -63,6 +65,7 @@ async function request<T>(path: string, schema: z.ZodType<T>, init: RequestInit 
 }
 
 const SimulationListSchema = z.object({ simulations: z.array(SimulationSummarySchema) });
+const StudioListSchema = z.object({ simulations: z.array(StudioSimulationSummarySchema) });
 
 const post = (body: unknown, signal?: AbortSignal): RequestInit => ({
   method: 'POST',
@@ -88,6 +91,16 @@ export const api = {
       `/api/demo/simulations/${encodeURIComponent(id)}/turns`,
       TurnResponseSchema,
       post(body, signal),
+    ),
+  listStudioSimulations: (signal?: AbortSignal) =>
+    request('/api/demo/studio/simulations', StudioListSchema, signal ? { signal } : {}).then(
+      (r) => r.simulations,
+    ),
+  getStudioSimulation: (id: string, signal?: AbortSignal) =>
+    request(
+      `/api/demo/studio/simulations/${encodeURIComponent(id)}`,
+      SimulationSchema,
+      signal ? { signal } : {},
     ),
   evaluateDemo: (id: string, body: EvaluationRequest, signal?: AbortSignal) =>
     request(

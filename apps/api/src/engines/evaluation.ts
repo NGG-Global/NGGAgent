@@ -38,8 +38,9 @@ export function buildEvaluatorSystemPrompt(simulation: Simulation, canary: strin
     '',
     '## Output',
     'Return only a JSON object, without markdown, in this shape:',
-    '{"criteria":[{"criterionId":string,"score":integer 0-100,"evidence":string,"suggestion":string}],"summary":string,"strengths":string[],"improvements":string[]}',
+    '{"criteria":[{"criterionId":string,"score":integer 0-100,"evidence":string,"evidenceRefs":integer[],"suggestion":string}],"summary":string,"strengths":string[],"improvements":string[]}',
     'Include exactly one entry per rubric criterion with the same criterionId values. At most five strengths and five improvements.',
+    'evidenceRefs lists the "n" values of the learner utterances the score rests on (at most three; empty when nothing in the transcript supports the criterion). evidence quotes or paraphrases those utterances.',
     `Write evidence, suggestion, summary, strengths and improvements in ${simulation.locale === 'he' ? 'Hebrew' : 'English'}.`,
     '',
     '## Rules',
@@ -53,7 +54,8 @@ export function buildEvaluationRequest(
   transcript: readonly ConversationMessage[],
   canary: string,
 ): ChatRequest {
-  const data = transcript.map((message) => ({
+  const data = transcript.map((message, index) => ({
+    n: index + 1,
     speaker: message.role,
     text: message.role === 'learner' ? normalizeLearnerText(message.content) : message.content,
   }));
@@ -71,8 +73,26 @@ export function buildEvaluationRequest(
   };
 }
 
-/** Parses and strictly validates model output against the schema and the rubric's criterion IDs. */
-export function parseEvaluatorOutput(text: string, rubric: Rubric): EvaluatorOutput | null {
+/** Utterance numbers (1-based) of the learner's messages in a transcript. */
+export function learnerUtteranceNumbers(transcript: readonly ConversationMessage[]): Set<number> {
+  const numbers = new Set<number>();
+  transcript.forEach((message, index) => {
+    if (message.role === 'learner') numbers.add(index + 1);
+  });
+  return numbers;
+}
+
+const MAX_EVIDENCE_REFS = 3;
+
+/**
+ * Parses and strictly validates model output against the schema and the rubric's criterion IDs.
+ * Evidence references that do not point at a learner utterance are dropped rather than trusted.
+ */
+export function parseEvaluatorOutput(
+  text: string,
+  rubric: Rubric,
+  learnerRefs: ReadonlySet<number> = new Set(),
+): EvaluatorOutput | null {
   const stripped = text.trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
   let json: unknown;
   try {
@@ -94,9 +114,15 @@ export function parseEvaluatorOutput(text: string, rubric: Rubric): EvaluatorOut
   const order = new Map(expected.map((id, index) => [id, index]));
   return {
     ...result.data,
-    criteria: [...result.data.criteria].sort(
-      (a, b) => (order.get(a.criterionId) ?? 0) - (order.get(b.criterionId) ?? 0),
-    ),
+    criteria: [...result.data.criteria]
+      .sort((a, b) => (order.get(a.criterionId) ?? 0) - (order.get(b.criterionId) ?? 0))
+      .map((criterion) => ({
+        ...criterion,
+        evidenceRefs: [...new Set(criterion.evidenceRefs)]
+          .filter((ref) => learnerRefs.has(ref))
+          .sort((a, b) => a - b)
+          .slice(0, MAX_EVIDENCE_REFS),
+      })),
   };
 }
 
@@ -124,15 +150,16 @@ export async function runEvaluation(
   }
 
   const canary = createCanary();
+  const learnerRefs = learnerUtteranceNumbers(transcript);
   let parsed: EvaluatorOutput | null = null;
   const result = await gateway.generate(buildEvaluationRequest(simulation, transcript, canary), {
     accept: (text) => {
       if (containsCanary(text, canary)) return false;
-      parsed = parseEvaluatorOutput(text, simulation.rubric);
+      parsed = parseEvaluatorOutput(text, simulation.rubric, learnerRefs);
       return parsed !== null;
     },
   });
-  const output = parseEvaluatorOutput(result.text, simulation.rubric) ?? parsed;
+  const output = parseEvaluatorOutput(result.text, simulation.rubric, learnerRefs) ?? parsed;
   if (output === null)
     throw new AppError('ai_unavailable', 'The evaluation could not be completed');
 

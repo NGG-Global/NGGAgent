@@ -4,7 +4,7 @@ A no-code platform for building, testing, publishing and running AI-powered conv
 
 The interface is Hebrew-first with native right-to-left layout, and is ready for further languages.
 
-> **Status: Phase 1 (Foundation) complete.** The application shell, the API, the AI gateway core and a deterministic demo mode work locally. No real AI provider is connected yet, and all demo content is fictional. See [docs/PROGRESS.md](docs/PROGRESS.md).
+> **Status: Phase 2 (design system and product experience) complete.** The creator workspace, the participant workspace and the design system work locally in demo mode. No real AI provider, database or deployment is connected yet. Demo content and sample data are fictional and labelled. See [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Quick start
 
@@ -15,7 +15,7 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:5173. The API Worker runs on http://127.0.0.1:8787 and the web dev server proxies `/api` to it. No credentials or accounts are needed for demo mode.
+Open http://localhost:5173 for the creator workspace, http://localhost:5173/p/feedback-missed-deadlines for the participant experience, and http://localhost:5173/design-system for the visual documentation. The API Worker runs on http://127.0.0.1:8787 and the web dev server proxies `/api` to it. No credentials or accounts are needed for demo mode.
 
 Full instructions, including tests and troubleshooting, are in [docs/SETUP.md](docs/SETUP.md).
 
@@ -38,7 +38,7 @@ Full instructions, including tests and troubleshooting, are in [docs/SETUP.md](d
 ```
 apps/
   api/        Cloudflare Worker (Hono): AI gateway, role-play and evaluation engines, demo routes
-  web/        React + Vite + Tailwind SPA: Hebrew-first RTL shell and demo player
+  web/        React + Vite + Tailwind SPA: creator workspace, participant workspace, design system
 packages/
   shared/     Zod schemas and types shared by web and API
 e2e/          Playwright end-to-end tests

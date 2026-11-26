@@ -1,5 +1,71 @@
 # Progress
 
+## Phase 2 - Design system and product experience
+
+**Status:** complete · **Date:** 2026-11-26 · **Branch:** `ccr-3f21c6aa-wbu182` (committed locally, not pushed)
+
+The product owner redefined Phase 2 as the design system and product experience; later phases moved down by one (see ROADMAP.md).
+
+### Decisions taken with the product owner
+
+| Question                       | Answer (2026-11-26)                                                                                                 |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| Who uses the creator workspace | NGG's learning team, building simulations for client organisations                                                  |
+| Participant branding           | NGG brand only                                                                                                      |
+| Logo                           | None approved yet: typographic wordmark, no logo mark imitated                                                      |
+| Visual direction               | "Evidence sheet": an assessment-centre observation form (numbered turns, ruled registers, magenta as a highlighter) |
+
+### Delivered
+
+- **Design tokens** from the supplied colours, with derived steps only where a brand value fails WCAG AA for a job (for example text and filled buttons use #C4006F because #EC008C is 4.25:1 on white). Heebo Variable, self-hosted, SIL OFL 1.1. Themed selection, caret, focus ring, scrollbars and tabular numerals.
+- **Component library:** navigation rail and drawer, buttons, icon buttons, fields (text, text area, select, search, character count), switch, checkbox, segmented control, dialog, confirm dialog, side panel, tabs, badges, sample tags with explanations, reference codes, notices, empty, loading (skeleton) and error states, file upload with type/size/count validation, ruled tables, action menu, toasts, avatar; numbered transcript, typing row and composer; meter list, trend line, column chart and summary line, each with a table view.
+- **Creator workspace:** overview, my simulations (filters, search, reference codes, row actions), full-screen simulation editor (details, character, scenario, evaluation, knowledge, test console, publish checklist; validation after a field is left; unsaved-changes guard; drafts saved in this browser), knowledge bases, workshops (with the free-tier capacity warning), results and analytics, settings, AI provider management, and the `/design-system` documentation page.
+- **Participant workspace:** a separate layout with no creator controls: introduction and character profile, numbered conversation, end confirmation, and a personal feedback report whose criteria cite turn numbers; selecting a citation highlights the turn.
+- **API:** evaluations cite utterance numbers (`evidenceRefs`, validated server-side to learner turns only); creator (studio) demo routes; a draft fixture; routing order in `/api/health`; version 0.2.0.
+- **Performance:** screens load on demand (React.lazy), so participants do not download the creator workspace.
+- **Documentation:** apps/web/DESIGN.md and `.impeccable/design.json` (design system), apps/web/PRODUCT.md, ARCHITECTURE.md section 12 and ADR-012 to ADR-015, SPEC.md sections 11 and 12, updated ROADMAP, MANUAL_ACTIONS and KNOWN_LIMITATIONS.
+
+### Verification results (2026-11-26)
+
+| Check                      | Result                                                                                                                                                                                  |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run typecheck`        | Pass                                                                                                                                                                                    |
+| `npm run lint`             | Pass, 0 warnings                                                                                                                                                                        |
+| `npm run format:check`     | Pass                                                                                                                                                                                    |
+| `npm test`                 | Pass: 113 tests in 11 files (shared 16, api 68, web 29)                                                                                                                                 |
+| `npm run build`            | Pass. Web core chunk 585 kB (183 kB gzip) plus per-screen chunks of 1.5 to 7 kB gzip. Worker 548 KiB (123 KiB gzip)                                                                     |
+| `npm run test:e2e`         | Pass: 51 tests (17 scenarios × desktop, tablet, mobile), including axe-core WCAG 2.1 A/AA scans on every screen with zero serious or critical violations, and no horizontal page scroll |
+| Playwright screenshots     | Every screen captured at 1440×900, 820×1180 and 390×844 and reviewed                                                                                                                    |
+| Independent design review  | Full review returned "fix" with eight findings; all eight and two follow-ups resolved; final disposition "ship"                                                                         |
+| Mechanical design detector | No findings                                                                                                                                                                             |
+
+Problems found through screenshots and review, and fixed:
+
+- Reference codes wrapped at the hyphen; registers and charts forced sideways scrolling on phones (grid items without `min-w-0`; table overlays escaping their scroll region); a responsive `hidden` class lost to a component's own display class; the editor back link wrapped.
+- The participant's message appeared only after the reply arrived; sending is now optimistic, with the text restored to the composer if sending fails.
+- Analytics read as a KPI-card dashboard; it is now one ruled sheet. Trend labels collided with the target label; week axis showed bare numbers instead of dates.
+- Citations on phones jumped 1,500 px to the transcript; the cited turn now appears in place below 1024 px.
+- Signed values rendered as "9+" in Hebrew text; they are now isolated left to right.
+- Demo and sample disclosures were repeated up to three times per page; each page now carries one tag plus the global banner.
+- Motion beyond the 150–200 ms contract, a decorative pulse, a blurred header, an eyebrow label above the character name, decorative magenta bullets, and clipped mobile tabs.
+
+### Mock-only and sample functionality
+
+- Character replies and evaluations come from the deterministic mock (unchanged from Phase 1), labelled as simulated.
+- Knowledge bases, workshops and analytics show fictional sample data, labelled "נתוני דוגמה"; uploads are validated in the browser and never sent.
+- Simulation drafts and team settings are saved in this browser only, labelled in the editor and settings.
+- Publishing and duplication are shown but disabled, with the phase that enables them.
+
+### Blockers
+
+None for Phase 2. Open decisions are in [MANUAL_ACTIONS.md](MANUAL_ACTIONS.md): hosting, logo file, provider data-protection review, workshop capacity, CI allowance.
+
+### Open design options (not blocking)
+
+From the design review: behaviour anchors on each criterion (what 50, 70 and 90 look like); highlighting the quoted span inside a cited turn; observation-form column headings on the report; a printed-sheet header (reference, pseudonym, date, version); completion state per editor tab. Tracked in ROADMAP Phase 7.
+
+---
+
 ## Phase 1 - Foundation
 
 **Status:** complete · **Date:** 2026-11-26 · **Branch:** `ccr-3f21c6aa-wbu182` (committed locally, not pushed)

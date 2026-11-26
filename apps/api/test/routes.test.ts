@@ -7,6 +7,8 @@ import {
   PublicSimulationSchema,
   TurnResponseSchema,
 } from '@ngg/shared';
+import { z } from 'zod';
+import { SimulationSchema, StudioSimulationSummarySchema } from '@ngg/shared';
 import { createApp } from '../src/app';
 import type { Bindings } from '../src/config';
 
@@ -183,6 +185,41 @@ describe('demo routes', () => {
   it('is disabled by default in production', async () => {
     const response = await get('/api/demo/simulations', { APP_ENV: 'production' });
     expect(response.status).toBe(404);
+  });
+});
+
+describe('studio (creator) demo routes', () => {
+  it('lists every status, newest first, with creator metadata', async () => {
+    const response = await get('/api/demo/studio/simulations');
+    expect(response.status).toBe(200);
+    const body = z
+      .object({ simulations: z.array(StudioSimulationSummarySchema) })
+      .parse(await response.json());
+    expect(body.simulations.map((s) => s.status)).toContain('draft');
+    const dates = body.simulations.map((s) => s.updatedAt);
+    expect(dates).toEqual([...dates].sort().reverse());
+    expect(body.simulations[0]?.reference).toMatch(/^SIM-\d{3}$/);
+  });
+
+  it('returns the full authoring model, including drafts', async () => {
+    const response = await get('/api/demo/studio/simulations/conflict-shared-resources');
+    expect(response.status).toBe(200);
+    const body = SimulationSchema.parse(await response.json());
+    expect(body.status).toBe('draft');
+    expect(body.persona.hiddenMotivation.length).toBeGreaterThan(0);
+  });
+
+  it('keeps drafts out of the participant routes', async () => {
+    expect((await get('/api/demo/simulations/conflict-shared-resources')).status).toBe(404);
+    const list = (await (await get('/api/demo/simulations')).json()) as {
+      simulations: { id: string }[];
+    };
+    expect(list.simulations.map((s) => s.id)).not.toContain('conflict-shared-resources');
+  });
+
+  it('keeps client names out of the participant view', async () => {
+    const text = await (await get('/api/demo/simulations/feedback-missed-deadlines')).text();
+    expect(text).not.toContain('לקוח הדגמה');
   });
 });
 

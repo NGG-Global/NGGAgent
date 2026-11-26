@@ -10,6 +10,7 @@ import { DEMO_SCRIPTS } from '../src/demo/scripts';
 import { DEMO_SIMULATIONS, findDemoSimulation } from '../src/demo/simulations';
 import {
   buildEvaluationRequest,
+  learnerUtteranceNumbers,
   parseEvaluatorOutput,
   runEvaluation,
   weightedScore,
@@ -28,8 +29,8 @@ describe('demo fixtures', () => {
     },
   );
 
-  it('has a script with a focus for every rubric criterion', () => {
-    for (const fixture of DEMO_SIMULATIONS) {
+  it('has a script with a focus for every rubric criterion of every playable fixture', () => {
+    for (const fixture of DEMO_SIMULATIONS.filter((s) => s.status === 'published')) {
       const script = DEMO_SCRIPTS[fixture.id];
       expect(script).toBeDefined();
       for (const criterion of fixture.rubric.criteria)
@@ -213,6 +214,7 @@ describe('evaluation engine', () => {
       criterionId,
       score: 80,
       evidence: '',
+      evidenceRefs: [],
       suggestion: '',
     });
     const base = { summary: '', strengths: [], improvements: [] };
@@ -253,13 +255,72 @@ describe('evaluation engine', () => {
     ).not.toBeNull();
   });
 
+  it('keeps only evidence references that point at learner utterances', () => {
+    const ids = simulation.rubric.criteria.map((c) => c.id);
+    const output = {
+      criteria: ids.map((criterionId) => ({
+        criterionId,
+        score: 70,
+        evidence: '',
+        evidenceRefs: [9, 2, 1, 4, 2, 6, 8],
+        suggestion: '',
+      })),
+      summary: '',
+      strengths: [],
+      improvements: [],
+    };
+    const parsed = parseEvaluatorOutput(
+      JSON.stringify(output),
+      simulation.rubric,
+      new Set([2, 4, 6, 8]),
+    );
+    // 1 is the character, 9 does not exist, duplicates collapse, at most three are kept.
+    expect(parsed?.criteria[0]?.evidenceRefs).toEqual([2, 4, 6]);
+  });
+
+  it('cites the learner utterances the mock evaluator relied on', async () => {
+    const result = await runEvaluation(demo(), simulation, strongTranscript, { mode: 'demo' });
+    const learnerNumbers = learnerUtteranceNumbers(strongTranscript);
+    const listening = result.criteria.find((c) => c.criterionId === 'active-listening');
+    expect(listening?.evidenceRefs.length).toBeGreaterThan(0);
+    for (const criterion of result.criteria) {
+      for (const ref of criterion.evidenceRefs) expect(learnerNumbers.has(ref)).toBe(true);
+    }
+  });
+
+  it('numbers transcript utterances in the evaluator request', () => {
+    const request = buildEvaluationRequest(simulation, strongTranscript, 'canary');
+    const payload = JSON.parse(request.messages[1]?.content ?? '{}') as {
+      transcript: { n: number }[];
+    };
+    expect(payload.transcript.map((u) => u.n)).toEqual(strongTranscript.map((_, i) => i + 1));
+  });
+
   it('computes the weighted overall score on the server', () => {
     const output = {
       criteria: [
-        { criterionId: 'specific-feedback', score: 100, evidence: '', suggestion: '' },
-        { criterionId: 'active-listening', score: 0, evidence: '', suggestion: '' },
-        { criterionId: 'open-questions', score: 50, evidence: '', suggestion: '' },
-        { criterionId: 'next-steps', score: 50, evidence: '', suggestion: '' },
+        {
+          criterionId: 'specific-feedback',
+          score: 100,
+          evidence: '',
+          evidenceRefs: [],
+          suggestion: '',
+        },
+        {
+          criterionId: 'active-listening',
+          score: 0,
+          evidence: '',
+          evidenceRefs: [],
+          suggestion: '',
+        },
+        {
+          criterionId: 'open-questions',
+          score: 50,
+          evidence: '',
+          evidenceRefs: [],
+          suggestion: '',
+        },
+        { criterionId: 'next-steps', score: 50, evidence: '', evidenceRefs: [], suggestion: '' },
       ],
       summary: '',
       strengths: [],

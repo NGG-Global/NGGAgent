@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
-/** Follows a main-navigation link, opening the mobile drawer first when the sidebar is hidden. */
+/** Follows a creator navigation link, opening the drawer first when the rail is hidden. */
 export async function navigateTo(page: Page, name: string | RegExp): Promise<void> {
   const menuButton = page.getByRole('button', { name: 'פתיחת התפריט' });
   if (await menuButton.isVisible()) await menuButton.click();

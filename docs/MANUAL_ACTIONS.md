@@ -1,6 +1,6 @@
 # Manual actions for the developer
 
-Last updated: 2026-11-26, end of Phase 1.
+Last updated: 2026-11-26, end of Phase 2.
 
 Rules for every item below:
 
@@ -8,16 +8,16 @@ Rules for every item below:
 - Do not enable billing or add a payment method on any service for this project.
 - Dashboard menu names change over time. Where a navigation path is given, treat the labels as a guide and confirm against the linked official documentation.
 
-## A. Required now (Phase 1 review)
+## A. Required now (Phase 2 review)
 
 ### A1. Approve or perform the push
 
-The Phase 1 work is committed locally on branch `ccr-3f21c6aa-wbu182` and has **not** been pushed.
+The Phase 2 work is committed locally on branch `ccr-3f21c6aa-wbu182` and has **not** been pushed. (Phase 1 was pushed with your approval.)
 
 - To have Claude Code push it: reply with explicit approval to push that branch.
-- To push it yourself from a clone that contains the commit: `git push -u origin ccr-3f21c6aa-wbu182`
+- To push it yourself from a clone that contains the commit: `git push origin ccr-3f21c6aa-wbu182`
 
-**Verify:** on GitHub, open `ngg-global/nggagent`, switch to the branch, and check that the latest commit is "Phase 1: foundation, navigation shell and deterministic demo mode".
+**Verify:** on GitHub, open `ngg-global/nggagent`, switch to the branch, and check that the latest commit is "Phase 2: design system, creator workspace and participant experience".
 
 ### A2. Verify on your own machine
 
@@ -26,16 +26,29 @@ git fetch origin ccr-3f21c6aa-wbu182 && git switch ccr-3f21c6aa-wbu182
 nvm use            # or install Node.js 22.22+
 npm ci
 npm run check
-npx playwright install chromium
+npx playwright install chromium   # once
 npm run test:e2e
 npm run dev
 ```
 
-**Expected:** `npm run check` and `npm run test:e2e` finish without failures (94 unit and integration tests, 33 browser tests). http://localhost:5173 opens in Hebrew with the yellow demo banner. Under Simulations, "שיחת משוב: עמידה בלוחות זמנים" runs a conversation and shows an evaluation marked as simulated.
+**Expected:** `npm run check` and `npm run test:e2e` finish without failures (see docs/PROGRESS.md for the counts). Then open http://localhost:5173.
 
-Please report any difference, including the operating system and the output of `node --version`.
+### A3. Review the design (about 15 minutes)
 
-## B. Decisions needed before or during Phase 2
+Please look at these on a desktop and on a phone, and note anything that does not fit NGG. For a phone on the same network, run the API and the web app in two terminals, `npm run dev:api` and `npm run dev -w @ngg/web -- --host`, then open the "Network" address Vite prints (the API stays on your machine; Vite forwards `/api` to it). Browser developer tools in device mode are a quicker alternative.
+
+| Where                                             | What to check                                                                       |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| http://localhost:5173/design-system               | Colours, contrast ratios, type scale and components in one place                    |
+| http://localhost:5173/                            | Creator overview: plum navigation, register of simulations, attention column        |
+| http://localhost:5173/simulations                 | Filters, search, reference codes, row actions                                       |
+| "שיחת משוב: עמידה בלוחות זמנים" → editor          | Tabs, validation after leaving a field, "לא מוצג למשתתפים" marks, publish checklist |
+| http://localhost:5173/p/feedback-missed-deadlines | Participant flow: briefing, numbered conversation, end, feedback report             |
+| In the report                                     | Select a "תור N" citation: the turn is highlighted in the transcript                |
+
+Hebrew copy was written to be gender-neutral and professional; corrections from a native-speaking reviewer at NGG are welcome.
+
+## B. Decisions still open
 
 ### B1. Frontend hosting (ARCHITECTURE.md, ADR-010)
 
@@ -48,20 +61,22 @@ Source: https://developers.cloudflare.com/pages/ (callout "Start new projects wi
 
 No action in a dashboard is needed yet. Record the decision; it is applied at the first deployment, which will again require your approval.
 
-### B2. NGG brand assets
+### B2. NGG logo (brand colours received)
 
-The interface uses provisional, neutral colours and a text-only "NGG" mark. Please provide, or point to the approved internal location of:
+The brand colours and typography direction you supplied are applied (see `/design-system` and `apps/web/DESIGN.md`). Still missing: **an approved logo file**. Until then the interface uses a typographic "NGG Simulation Studio" wordmark and no logo mark is imitated.
 
-- Logo as SVG (full and compact versions), and permitted usage on light and dark backgrounds.
-- Colour palette with hex values (primary, secondary, accent, neutrals).
-- Typography (font family and licence). The current font is Heebo (SIL Open Font License).
-- Any brand guideline document.
+Please provide, or point to the approved internal location of:
 
-Share them through NGG's internal channels and tell me the location. If any asset is not cleared for a repository, say so and it will be kept out of version control.
+- the logo as SVG (full and compact versions), with permitted use on light and on the deep plum (#241C35) background;
+- any brand guideline document that should constrain the product UI.
+
+If an asset is not cleared for a repository, say so and it will be kept out of version control.
+
+Note on the supplied primary colour: #EC008C has a contrast ratio of 4.25:1 on white, below the 4.5:1 WCAG AA minimum for normal-size text. It is used for focus rings, highlights and large marks; text and filled buttons use a slightly darker step, #C4006F (5.87:1). If NGG's brand guidelines define an official darker magenta, it can replace #C4006F.
 
 ### B3. Data-protection review of AI providers
 
-Until NGG approves otherwise, every external provider is limited in code to **fictional** content. Before Phase 3, NGG's privacy or legal owner should review each provider's free-tier data terms (summarised with sources in KNOWN_LIMITATIONS.md, section 3) and decide which data classes (`fictional`, `internal`, `personal`) each may receive. Gemini's unpaid-tier terms, for example, allow human review of prompts and ask users not to submit sensitive or personal information.
+Until NGG approves otherwise, every external provider is limited in code to **fictional** content. Before Phase 4 (live AI), NGG's privacy or legal owner should review each provider's free-tier data terms (summarised with sources in KNOWN_LIMITATIONS.md, section 3) and decide which data classes (`fictional`, `internal`, `personal`) each may receive. Gemini's unpaid-tier terms, for example, allow human review of prompts and ask users not to submit sensitive or personal information.
 
 **Output needed:** a short written decision per provider. It will be applied as a reviewed code change in `apps/api/src/ai/catalog.ts`.
 
@@ -74,7 +89,7 @@ Free-tier limits allow small, staggered pilot groups but not concurrent workshop
 
 No change is made without your decision. The zero-budget rule stays in force.
 
-### B5. GitHub Actions allowance (for CI in Phase 2)
+### B5. GitHub Actions allowance (for CI in Phase 3)
 
 CI has not been added, to avoid consuming GitHub Actions usage without confirmation. GitHub now expresses the included Actions usage for private repositories as a monetary amount that depends on the plan, and states that without a valid payment method on file, usage is blocked once the included amount is used (source: https://docs.github.com/en/billing/managing-billing-for-your-products/managing-billing-for-github-actions/about-billing-for-github-actions, checked 2026-11-26).
 
@@ -82,7 +97,7 @@ CI has not been added, to avoid consuming GitHub Actions usage without confirmat
 
 **Output needed:** "CI approved within the free allowance, overage blocked" or "no CI".
 
-## C. Phase 2 preparation (not needed yet; do at Phase 2 start)
+## C. Phase 3 preparation (not needed yet; do at Phase 3 start)
 
 ### C1. Container runtime for local Supabase
 
@@ -95,7 +110,7 @@ CI has not been added, to avoid consuming GitHub Actions usage without confirmat
 
 ### C2. Supabase project (free plan)
 
-Only when Phase 2 starts, and only on the Free plan.
+Only when Phase 3 starts, and only on the Free plan.
 
 1. Go to https://supabase.com/dashboard and sign in with an NGG account.
 2. Create (or select) an organisation on the **Free** plan.
@@ -112,7 +127,7 @@ Only when Phase 2 starts, and only on the Free plan.
 
 Free-plan behaviour to expect: up to 2 active projects, and projects pause after 1 week of inactivity (https://supabase.com/pricing).
 
-**Verify:** tell me only that the values are in place. Phase 2 adds a health check that reports whether the database is reachable, without revealing any value.
+**Verify:** tell me only that the values are in place. Phase 3 adds a health check that reports whether the database is reachable, without revealing any value.
 
 ### C3. Cloudflare account
 

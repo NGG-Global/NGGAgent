@@ -63,13 +63,22 @@ const SIGNAL_FOR_FOCUS: Record<Exclude<EvaluationFocus, 'respect'>, Conversation
   'next-steps': 'next-steps',
 };
 
-function readLearnerMessages(request: ChatRequest): string[] {
+interface LearnerUtterance {
+  n: number;
+  text: string;
+}
+
+function readLearnerUtterances(request: ChatRequest): LearnerUtterance[] {
   const payload = [...request.messages].reverse().find((m) => m.role === 'user')?.content ?? '{}';
   try {
-    const parsed = JSON.parse(payload) as { transcript?: { speaker?: unknown; text?: unknown }[] };
-    return (parsed.transcript ?? [])
-      .filter((entry) => entry.speaker === 'learner' && typeof entry.text === 'string')
-      .map((entry) => entry.text as string);
+    const parsed = JSON.parse(payload) as {
+      transcript?: { n?: unknown; speaker?: unknown; text?: unknown }[];
+    };
+    return (parsed.transcript ?? []).flatMap((entry) =>
+      entry.speaker === 'learner' && typeof entry.text === 'string' && typeof entry.n === 'number'
+        ? [{ n: entry.n, text: entry.text }]
+        : [],
+    );
   } catch {
     throw new ProviderError('invalid_response', 'Mock evaluator could not read the transcript');
   }
@@ -91,10 +100,10 @@ export function createEvaluationResponder(
     const simulation = findSimulation(String(request.metadata?.simulationId));
     if (!simulation) throw new ProviderError('rejected', 'Unknown simulation');
 
-    const messages = readLearnerMessages(request);
-    const signalsPerMessage = messages.map((message) => ({
-      message,
-      signals: detectSignals(message),
+    const signalsPerMessage = readLearnerUtterances(request).map(({ n, text }) => ({
+      n,
+      message: text,
+      signals: detectSignals(text),
     }));
     const count = (signal: ConversationSignal) =>
       signalsPerMessage.filter((m) => m.signals.has(signal)).length;
@@ -117,17 +126,18 @@ export function createEvaluationResponder(
       }
     };
 
-    const evidenceFor = (focus: EvaluationFocus): string => {
+    const evidenceFor = (focus: EvaluationFocus): { evidence: string; evidenceRefs: number[] } => {
       if (focus === 'respect') {
         const blaming = signalsPerMessage.find((m) => m.signals.has('blame'));
         return blaming
-          ? `ציטוט: ${quote(blaming.message)}`
-          : 'לא נמצאו בתמליל ניסוחים מאשימים או מכלילים.';
+          ? { evidence: quote(blaming.message), evidenceRefs: [blaming.n] }
+          : { evidence: 'לא נמצאו בתמליל ניסוחים מאשימים או מכלילים.', evidenceRefs: [] };
       }
-      const match = signalsPerMessage.find((m) => m.signals.has(SIGNAL_FOR_FOCUS[focus]));
-      return match
-        ? `ציטוט: ${quote(match.message)}`
-        : 'לא נמצאה בתמליל אמירה שממחישה את הקריטריון.';
+      const matches = signalsPerMessage.filter((m) => m.signals.has(SIGNAL_FOR_FOCUS[focus]));
+      const first = matches[0];
+      return first
+        ? { evidence: quote(first.message), evidenceRefs: matches.slice(0, 3).map((m) => m.n) }
+        : { evidence: 'לא נמצאה בתמליל אמירה שממחישה את הקריטריון.', evidenceRefs: [] };
     };
 
     const criteria = simulation.rubric.criteria.map((criterion) => {
@@ -136,7 +146,7 @@ export function createEvaluationResponder(
         criterionId: criterion.id,
         label: criterion.label,
         score: scoreFor(focus),
-        evidence: evidenceFor(focus),
+        ...evidenceFor(focus),
         suggestion: SUGGESTIONS[focus],
       };
     });
@@ -150,10 +160,11 @@ export function createEvaluationResponder(
           : 'השיחה לא השיגה את רוב היעדים. מומלץ לחזור עליה ולהתמקד בהקשבה ובשאלות פתוחות.';
 
     const output: EvaluatorOutput = {
-      criteria: criteria.map(({ criterionId, score, evidence, suggestion }) => ({
+      criteria: criteria.map(({ criterionId, score, evidence, evidenceRefs, suggestion }) => ({
         criterionId,
         score,
         evidence,
+        evidenceRefs,
         suggestion,
       })),
       summary,

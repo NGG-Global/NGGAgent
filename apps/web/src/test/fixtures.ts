@@ -2,6 +2,8 @@ import type {
   EvaluationResponse,
   HealthResponse,
   PublicSimulation,
+  Simulation,
+  StudioSimulationSummary,
   SimulationSummary,
   TurnResponse,
 } from '@ngg/shared';
@@ -9,11 +11,12 @@ import type {
 export const healthDemo: HealthResponse = {
   status: 'ok',
   service: 'ngg-simulation-studio-api',
-  version: '0.1.0',
+  version: '0.2.0',
   mode: 'demo',
   environment: 'development',
   demoRoutesEnabled: true,
   timestamp: '2026-11-26T10:00:00.000Z',
+  providerOrder: ['mock'],
   providers: [
     {
       id: 'mock',
@@ -43,6 +46,65 @@ export const summary: SimulationSummary = {
   summary: 'שיחת משוב עם מפתח בכיר.',
   estimatedMinutes: 10,
 };
+
+export const fullSimulation: Simulation = {
+  ...summary,
+  reference: 'SIM-001',
+  version: 3,
+  clientName: 'לקוח הדגמה א׳ (תעשייה)',
+  updatedAt: '2026-11-24T09:30:00.000Z',
+  dataClassification: 'fictional',
+  persona: {
+    name: 'יואב כהן',
+    role: 'מפתח תוכנה בכיר',
+    background: 'רקע לדוגמה.',
+    personality: 'אישיות לדוגמה.',
+    hiddenMotivation: 'מניע נסתר לדוגמה.',
+    speakingStyle: 'סגנון לדוגמה.',
+    openingLine: 'היי, ראיתי שנקבעה לנו פגישה. הכול בסדר?',
+  },
+  scenario: {
+    learnerRole: 'ראש צוות הפיתוח',
+    learnerBriefing: 'תדריך לדוגמה.',
+    objectives: ['להקשיב ולברר את הסיבות'],
+    maxTurns: 2,
+  },
+  rubric: {
+    passingScore: 70,
+    criteria: [
+      { id: 'active-listening', label: 'הקשבה ואמפתיה', description: 'תיאור.', weight: 3 },
+    ],
+  },
+};
+
+export const studioRows: StudioSimulationSummary[] = [
+  {
+    ...summary,
+    reference: 'SIM-001',
+    version: 3,
+    clientName: 'לקוח הדגמה א׳ (תעשייה)',
+    updatedAt: '2026-11-24T09:30:00.000Z',
+    maxTurns: 2,
+    criteriaCount: 1,
+    dataClassification: 'fictional',
+  },
+  {
+    id: 'conflict-shared-resources',
+    status: 'draft',
+    category: 'conflict-management',
+    locale: 'he',
+    title: 'ניהול קונפליקט: משאבי בדיקות משותפים',
+    summary: 'טיוטה לדוגמה.',
+    estimatedMinutes: 12,
+    reference: 'SIM-003',
+    version: 1,
+    clientName: 'לקוח הדגמה א׳ (תעשייה)',
+    updatedAt: '2026-11-25T16:40:00.000Z',
+    maxTurns: 8,
+    criteriaCount: 3,
+    dataClassification: 'fictional',
+  },
+];
 
 export const publicSimulation: PublicSimulation = {
   id: 'feedback-missed-deadlines',
@@ -81,7 +143,8 @@ export const evaluation: EvaluationResponse = {
     {
       criterionId: 'active-listening',
       score: 75,
-      evidence: 'ציטוט: "אני מבין"',
+      evidence: '"אני מבין"',
+      evidenceRefs: [2],
       suggestion: 'כדאי לשקף רגשות.',
     },
   ],

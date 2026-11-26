@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { createBrowserRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { routes } from './app/routes';
+import { ToastProvider } from './components/ui/ToastProvider';
 import { I18nProvider } from './i18n/I18nProvider';
 import { HealthProvider } from './lib/HealthProvider';
 
@@ -17,7 +18,9 @@ createRoot(container).render(
   <StrictMode>
     <I18nProvider>
       <HealthProvider>
-        <RouterProvider router={router} />
+        <ToastProvider>
+          <RouterProvider router={router} />
+        </ToastProvider>
       </HealthProvider>
     </I18nProvider>
   </StrictMode>,

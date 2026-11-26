@@ -1,6 +1,6 @@
 # NGG Simulation Studio - Product Specification
 
-Version 0.1 · 2026-11-26 · Status: baseline for Phase 1
+Version 0.2 · 2026-11-26 · Status: updated at the end of Phase 2
 
 ## 1. Purpose
 
@@ -19,24 +19,26 @@ The first use case is **managerial feedback conversations**. The platform must a
 | Learner                | Practises conversations                               | Complete simulations, read feedback                           |
 | Analyst (read-only)    | Reviews outcomes                                      | View analytics and export reports                             |
 
-Learners may also join through a secure public link without an account (Phase 6), subject to the organisation's policy.
+Learners may also join through a secure public link without an account (Phase 5), subject to the organisation's policy.
+
+During the pilot the creator workspace is used by NGG's own learning team, who build simulations for client organisations. Clients receive participant links and results. The participant workspace carries NGG branding only. (Confirmed by the product owner, 2026-11-26.)
 
 ## 3. Modules
 
 | #   | Module                              | Scope                                                                                                       | Phase              |
 | --- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------ |
-| 1   | Creator workspace                   | List, organise, version and duplicate simulations; templates                                                | 1 (demo list), 4   |
-| 2   | Organisation and access management  | Organisations, memberships, roles, invitations, strict tenant isolation in the database                     | 2                  |
-| 3   | No-code agent builder               | Visual editors for persona, scenario, objectives and rubric; validation; test console                       | 4                  |
-| 4   | Knowledge base management           | Upload and manage background documents; link to simulations; retrieval during conversations                 | 5                  |
-| 5   | Multi-provider AI gateway           | Provider adapters, routing, fallback, session affinity, quota management, scheduling, zero-cost enforcement | 1 (core + mock), 3 |
-| 6   | Dynamic role-play engine            | Character prompting, stance tracking, context window management, guardrails                                 | 1 (demo), 3        |
-| 7   | Independent evaluation engine       | Rubric-based assessment with evidence, server-side scoring, strict output validation                        | 1 (demo), 3        |
-| 8   | Simulation publishing               | Publish immutable versions; secure, expiring, revocable learner links                                       | 6                  |
-| 9   | Workshop orchestration              | Cohorts, scheduling under provider quotas, live facilitator view                                            | 7                  |
-| 10  | Learning analytics                  | Scores by criterion over time, group comparisons, exports                                                   | 8                  |
-| 11  | Voice interaction (optional)        | Browser speech input and output as an alternative to typing                                                 | 9                  |
-| 12  | Administration and usage management | System status, provider status, usage and quota monitoring                                                  | 1 (status), 8      |
+| 1   | Creator workspace                   | Overview, simulation register with filters and search, reference codes, statuses                            | 2 (UI), 3, 7       |
+| 2   | Organisation and access management  | Organisations, memberships, roles, invitations, strict tenant isolation in the database                     | 3                  |
+| 3   | No-code agent builder               | Full-screen editor: details, character, scenario, rubric, knowledge, test console, publish checklist        | 2 (shell), 3, 4    |
+| 4   | Knowledge base management           | Upload and manage background documents; link to simulations; retrieval during conversations                 | 2 (UI), 6          |
+| 5   | Multi-provider AI gateway           | Provider adapters, routing, fallback, session affinity, quota management, scheduling, zero-cost enforcement | 1 (core + mock), 4 |
+| 6   | Dynamic role-play engine            | Character prompting, stance tracking, context window management, guardrails                                 | 1 (demo), 4        |
+| 7   | Independent evaluation engine       | Rubric-based assessment with cited evidence, server-side scoring, strict output validation                  | 1 (demo), 2, 4     |
+| 8   | Simulation publishing               | Publish immutable versions; secure, expiring, revocable participant links                                   | 5                  |
+| 9   | Workshop orchestration              | Cohorts, scheduling under provider quotas, live facilitator view                                            | 2 (UI), 8          |
+| 10  | Learning analytics                  | Scores by criterion over time, group comparisons, exports                                                   | 2 (UI), 9          |
+| 11  | Voice interaction (optional)        | Browser speech input and output as an alternative to typing                                                 | 10                 |
+| 12  | Administration and usage management | System status, AI provider status and routing, settings, usage and quota monitoring                         | 2, 9               |
 
 ## 4. Core concepts
 
@@ -51,7 +53,7 @@ Learners may also join through a secure public link without an account (Phase 6)
 
 ## 5. Functional requirements (platform-wide)
 
-1. A non-technical designer can create a complete simulation without code (Phase 4).
+1. A non-technical designer can create a complete simulation without code (editor in Phase 2; server storage in Phase 3; publishing in Phase 5).
 2. A learner can complete a simulation in Hebrew on desktop, tablet or mobile.
 3. The character stays in role, adapts its stance to the learner's conduct, and resists attempts to change its instructions.
 4. The evaluation is produced independently of the character and cites evidence from the conversation.
@@ -99,3 +101,20 @@ Demo mode lets anyone run the platform without credentials, accounts or network 
 ## 10. Out of scope for Phase 1
 
 Authentication, persistence, real AI providers, authoring, knowledge base, publishing, workshops, analytics, voice, deployment and CI.
+
+## 11. Experience principles (Phase 2)
+
+- **Premium, restrained enterprise product.** No generic AI-dashboard look: no KPI-tile grids, card grids, decorative gradients or oversized headings.
+- **Native Hebrew.** Designed right-to-left from the start (logical layout, direction-aware icons, gender-neutral copy), not a mirrored English screen.
+- **Two distinct workspaces.** Creators get density and control; participants get a focused, quiet flow and never see creator controls or hidden instructions.
+- **Evidence first.** Turns are numbered and feedback cites them; the citation is the signature interaction.
+- **Honest labelling.** Demo output, sample data and features arriving in later phases are labelled where they appear.
+- **Accessible by default.** WCAG 2.1 AA contrast, full keyboard operation, visible focus, no horizontal scrolling at 390 px.
+
+## 12. Phase 2 acceptance criteria
+
+- Design tokens and components are documented visually (`/design-system`, `apps/web/DESIGN.md`).
+- Every listed creator and participant screen exists and works in demo mode, at desktop, tablet and mobile sizes.
+- Sample data is used only where no backend exists, and it is labelled.
+- Playwright screenshots at three sizes were reviewed and the problems found were corrected.
+- Typecheck, lint, format, unit and integration tests, build and end-to-end tests (including axe-core scans) pass.

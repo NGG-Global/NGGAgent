@@ -1,32 +1,37 @@
 # Known limitations
 
-Last updated: 2026-11-26, end of Phase 1.
+Last updated: 2026-11-26, end of Phase 2.
 
-## 1. Functional limitations (Phase 1)
+## 1. Functional limitations
 
-| Limitation                                                     | Impact                                                                                                   | Planned resolution           |
-| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| No real AI provider is connected                               | Character replies are scripted; evaluations are heuristic and not a valid assessment                     | Phase 3                      |
-| Stance and mock evaluation use keyword heuristics              | Hebrew prefixes, inflections and phrasing variants are easily missed; scores can mislead if read as real | Phase 3 benchmark            |
-| Demo sessions are stateless (client sends the transcript)      | A client could alter earlier messages. Acceptable only for fictional demo content                        | Phase 2                      |
-| No authentication, tenancy or persistence                      | Anyone who can reach the API can use the demo routes                                                     | Phase 2                      |
-| No per-client rate limiting                                    | A public deployment of demo routes could consume the Workers daily request allowance                     | Before any public deployment |
-| Gateway quota and affinity state is held in memory per isolate | Cooldowns and affinity are not shared across Cloudflare isolates                                         | Phase 3 (Durable Object)     |
-| Provisional branding                                           | Colours and mark are placeholders                                                                        | On receipt of brand assets   |
+| Limitation                                                                                          | Impact                                                                                                   | Planned resolution           |
+| --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| No real AI provider is connected                                                                    | Character replies are scripted; evaluations are heuristic and not a valid assessment                     | Phase 4                      |
+| Stance and mock evaluation use keyword heuristics                                                   | Hebrew prefixes, inflections and phrasing variants are easily missed; scores can mislead if read as real | Phase 4 benchmark            |
+| Simulation drafts and team settings are saved in this browser only (`localStorage`)                 | Not shared with the team; lost if site data is cleared; labelled in the editor and settings              | Phase 3                      |
+| Publishing and duplication are not available                                                        | The publish button is disabled with an explanation; participant links exist only for the demo fixtures   | Phases 3 and 5               |
+| Knowledge bases, workshops and analytics show sample data                                           | Fictional records, labelled "Sample data"; selected files are never uploaded                             | Phases 6, 8, 9               |
+| The editor's test console runs published demo simulations only                                      | Unsaved drafts cannot be rehearsed until a live model is connected                                       | Phase 4                      |
+| Creator (studio) demo routes are unauthenticated                                                    | Anyone who can reach the API can read the fictional fixtures, including hidden character fields          | Phase 3 (roles)              |
+| Participant attempts live in the browser tab (`sessionStorage`) and the client sends the transcript | A participant could alter earlier messages; acceptable only for fictional demo content                   | Phase 5                      |
+| No authentication, tenancy or persistence                                                           | Anyone who can reach the API can use the demo routes                                                     | Phase 3                      |
+| No per-client rate limiting                                                                         | A public deployment of demo routes could consume the Workers daily request allowance                     | Before any public deployment |
+| Gateway quota and affinity state is held in memory per isolate                                      | Cooldowns and affinity are not shared across Cloudflare isolates                                         | Phase 4 (Durable Object)     |
+| No approved logo                                                                                    | A typographic wordmark is used; no logo mark is imitated                                                 | On receipt of the logo       |
 
 ## 2. Technical limitations
 
-| Item                                    | Detail                                                                                                                                                                                 |
-| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| TypeScript pinned to 6.0.3              | `typescript-eslint` 8.74.0 supports `typescript <6.1.0`. Upgrade when it supports TypeScript 7                                                                                         |
-| Worker tests run in Node, not `workerd` | `@cloudflare/vitest-pool-workers` 0.23.0 requires Vitest 4; the project uses Vitest 5. Mitigated by a `wrangler dev` smoke test. Needed before Durable Object work in Phase 3          |
-| No JSX accessibility lint rules         | `eslint-plugin-jsx-a11y` does not support ESLint 10. Covered by axe-core scans in E2E                                                                                                  |
-| Browser coverage                        | E2E runs on Chromium only (desktop, tablet and mobile viewports). Safari/WebKit and Firefox are not yet tested, which matters for iPads                                                |
-| Bundle sizes                            | Web JS 157 kB gzip in one chunk (Vite warns above 500 kB minified). Worker 122 KiB gzip. Zod 4 is a large share of both. Options: route-level code splitting; `zod/mini` on the client |
-| CSP `connect-src 'self'`                | If the API is deployed on a different origin from the web app, that origin must be added to `apps/web/public/_headers` at deployment                                                   |
-| `_headers` file                         | Confirmed for Cloudflare Pages. Support and syntax on Workers Static Assets to be confirmed against current docs at deployment                                                         |
-| Vite source maps                        | Generated as `hidden` (not referenced from bundles). Decide at deployment whether to upload them anywhere                                                                              |
-| Voice (Phase 9)                         | Hebrew support in browser speech APIs varies by browser and OS; not validated                                                                                                          |
+| Item                                    | Detail                                                                                                                                                                                                                                                                                                                                                         |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| TypeScript pinned to 6.0.3              | `typescript-eslint` 8.74.0 supports `typescript <6.1.0`. Upgrade when it supports TypeScript 7                                                                                                                                                                                                                                                                 |
+| Worker tests run in Node, not `workerd` | `@cloudflare/vitest-pool-workers` 0.23.0 requires Vitest 4; the project uses Vitest 5. Mitigated by a `wrangler dev` smoke test. Needed before Durable Object work in Phase 3                                                                                                                                                                                  |
+| No JSX accessibility lint rules         | `eslint-plugin-jsx-a11y` does not support ESLint 10. Covered by axe-core scans in E2E                                                                                                                                                                                                                                                                          |
+| Browser coverage                        | E2E runs on Chromium only (desktop, tablet and mobile viewports). Safari/WebKit and Firefox are not yet tested, which matters for iPads                                                                                                                                                                                                                        |
+| Bundle sizes                            | Web: core chunk 584 kB minified (183 kB gzip) with every screen loaded on demand (1.5 to 7 kB gzip each); Vite still warns above 500 kB. The core holds React DOM, the router, Zod, Radix overlays and both message catalogues. Next steps if needed: load the inactive language catalogue on demand; `zod/mini` on the client. Worker: 548 KiB (123 KiB gzip) |
+| CSP `connect-src 'self'`                | If the API is deployed on a different origin from the web app, that origin must be added to `apps/web/public/_headers` at deployment                                                                                                                                                                                                                           |
+| `_headers` file                         | Confirmed for Cloudflare Pages. Support and syntax on Workers Static Assets to be confirmed against current docs at deployment                                                                                                                                                                                                                                 |
+| Vite source maps                        | Generated as `hidden` (not referenced from bundles). Decide at deployment whether to upload them anywhere                                                                                                                                                                                                                                                      |
+| Voice (Phase 10)                        | Hebrew support in browser speech APIs varies by browser and OS; not validated                                                                                                                                                                                                                                                                                  |
 
 ## 3. Free-tier constraints
 
@@ -58,6 +63,6 @@ All figures were read from official provider pages on 2026-11-26. Providers chan
 
 1. **No availability guarantee.** None of the free tiers above carries an SLA. The platform must degrade visibly and must not be positioned to clients as a production service on this footing.
 2. **Capacity.** Estimates in ARCHITECTURE.md (section 3) indicate free tiers support development and small, staggered pilots, not concurrent workshops of meaningful size. Decision B4 in MANUAL_ACTIONS.md.
-3. **Hebrew quality is unproven.** No provider officially documents Hebrew quality for the models above. Phase 3 includes a Hebrew benchmark reviewed by NGG before any model is used with learners.
+3. **Hebrew quality is unproven.** No provider officially documents Hebrew quality for the models above. Phase 4 includes a Hebrew benchmark reviewed by NGG before any model is used with learners.
 4. **Terms can change.** Free tiers, model lists and data terms change frequently. Recheck before each phase that depends on them.
 5. **Data terms.** Free tiers differ widely in how they use prompts. Fictional-only routing is enforced in code until decision B3 is made.

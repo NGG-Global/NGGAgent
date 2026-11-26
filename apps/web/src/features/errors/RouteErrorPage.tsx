@@ -1,5 +1,5 @@
-import { useRouteError } from 'react-router';
 import { useEffect } from 'react';
+import { useRouteError } from 'react-router';
 import { Button } from '../../components/ui/Button';
 import { useI18n } from '../../i18n/context';
 
@@ -14,9 +14,11 @@ export function RouteErrorPage() {
 
   return (
     <main className="mx-auto max-w-xl px-6 py-16 text-center">
-      <h1 className="mb-2 text-2xl font-bold">{t('routeError.title')}</h1>
-      <p className="mb-6 text-slate-600">{t('routeError.body')}</p>
-      <Button onClick={() => window.location.reload()}>{t('routeError.reload')}</Button>
+      <h1 className="mb-2 text-xl font-semibold">{t('routeError.title')}</h1>
+      <p className="mb-6 text-ink-muted">{t('routeError.body')}</p>
+      <Button variant="primary" onClick={() => window.location.reload()}>
+        {t('routeError.reload')}
+      </Button>
     </main>
   );
 }

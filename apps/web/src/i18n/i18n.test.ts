@@ -41,7 +41,7 @@ describe('message catalogues', () => {
 
 describe('translate', () => {
   it('interpolates parameters and leaves unknown placeholders intact', () => {
-    expect(translate(he, 'availability.planned', { phase: 4 })).toBe('שלב 4');
-    expect(translate(en, 'player.characterCount', { count: 3 })).toBe('3 of {max} characters');
+    expect(translate(he, 'common.phase', { phase: 4 })).toBe('שלב 4');
+    expect(translate(en, 'workshops.capacity', { enrolled: 3 })).toBe('3 of {capacity}');
   });
 });

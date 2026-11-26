@@ -44,6 +44,10 @@ export type EvaluationRequest = z.infer<typeof EvaluationRequestSchema>;
 /**
  * Exactly what the evaluation model must return. The server validates it and computes
  * the weighted overall score itself rather than trusting model arithmetic.
+ *
+ * `evidenceRefs` cite utterance numbers: 1-based positions in the transcript as sent,
+ * the character's opening line being 1. The server keeps only references to learner
+ * utterances that exist.
  */
 export const EvaluatorOutputSchema = z.strictObject({
   criteria: z
@@ -52,6 +56,7 @@ export const EvaluatorOutputSchema = z.strictObject({
         criterionId: SlugSchema,
         score: z.number().int().min(0).max(100),
         evidence: z.string().max(1000),
+        evidenceRefs: z.array(z.number().int().min(1)).max(10),
         suggestion: z.string().max(1000),
       }),
     )

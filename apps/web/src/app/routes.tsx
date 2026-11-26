@@ -1,29 +1,66 @@
 import type { RouteObject } from 'react-router';
-import { DashboardPage } from '../features/dashboard/DashboardPage';
 import { NotFoundPage } from '../features/errors/NotFoundPage';
 import { RouteErrorPage } from '../features/errors/RouteErrorPage';
-import { ModulePlaceholderPage } from '../features/modules/ModulePlaceholderPage';
-import { DemoPlayerPage } from '../features/player/DemoPlayerPage';
-import { SimulationsPage } from '../features/simulations/SimulationsPage';
-import { SystemPage } from '../features/system/SystemPage';
-import { AppShell } from './AppShell';
+import { ParticipantLayout } from '../features/participant/ParticipantLayout';
+import { CreatorLayout } from './CreatorLayout';
+import { LegacyPlayRedirect } from './LegacyPlayRedirect';
+import {
+  OverviewPage,
+  SimulationsPage,
+  EditorPage,
+  KnowledgeBasesPage,
+  WorkshopsPage,
+  AnalyticsPage,
+  ProvidersPage,
+  SettingsPage,
+  DesignSystemPage,
+  IntroPage,
+  ConversationPage,
+  ReportPage,
+} from './lazy-pages';
+import { PageSuspense } from './PageSuspense';
 
 /** Route table shared by the browser router and tests. */
 export const routes: RouteObject[] = [
   {
-    path: '/',
-    element: <AppShell />,
+    // Participant workspace: separate layout, no creator navigation or controls.
+    path: '/p/:simulationId',
+    element: <ParticipantLayout />,
     errorElement: <RouteErrorPage />,
     children: [
-      { index: true, element: <DashboardPage /> },
+      { index: true, element: <IntroPage /> },
+      { path: 'conversation', element: <ConversationPage /> },
+      { path: 'report', element: <ReportPage /> },
+    ],
+  },
+  {
+    path: '/simulations/new',
+    element: (
+      <PageSuspense>
+        <EditorPage isNew />
+      </PageSuspense>
+    ),
+    errorElement: <RouteErrorPage />,
+  },
+  {
+    path: '/simulations/:simulationId/edit',
+    element: <EditorPage />,
+    errorElement: <RouteErrorPage />,
+  },
+  { path: '/simulations/:simulationId/play', element: <LegacyPlayRedirect /> },
+  {
+    path: '/',
+    element: <CreatorLayout />,
+    errorElement: <RouteErrorPage />,
+    children: [
+      { index: true, element: <OverviewPage /> },
       { path: 'simulations', element: <SimulationsPage /> },
-      { path: 'simulations/:simulationId/play', element: <DemoPlayerPage /> },
-      { path: 'agents', element: <ModulePlaceholderPage module="agents" phase={4} /> },
-      { path: 'knowledge', element: <ModulePlaceholderPage module="knowledge" phase={5} /> },
-      { path: 'workshops', element: <ModulePlaceholderPage module="workshops" phase={7} /> },
-      { path: 'analytics', element: <ModulePlaceholderPage module="analytics" phase={8} /> },
-      { path: 'organization', element: <ModulePlaceholderPage module="organization" phase={2} /> },
-      { path: 'system', element: <SystemPage /> },
+      { path: 'knowledge', element: <KnowledgeBasesPage /> },
+      { path: 'workshops', element: <WorkshopsPage /> },
+      { path: 'analytics', element: <AnalyticsPage /> },
+      { path: 'providers', element: <ProvidersPage /> },
+      { path: 'settings', element: <SettingsPage /> },
+      { path: 'design-system', element: <DesignSystemPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

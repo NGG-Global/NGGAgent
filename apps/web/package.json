@@ -1,6 +1,6 @@
 {
   "name": "@ngg/web",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "NGG Simulation Studio web application - Cloudflare Pages",
   "type": "module",
@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@fontsource-variable/heebo": "5.3.0",
-    "@ngg/shared": "0.1.0",
+    "@ngg/shared": "0.2.0",
     "clsx": "2.1.1",
     "lucide-react": "1.81.0",
     "radix-ui": "1.8.1",

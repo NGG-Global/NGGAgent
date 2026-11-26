@@ -61,7 +61,9 @@ describe('TurnRequestSchema', () => {
 describe('EvaluatorOutputSchema', () => {
   it('rejects scores outside 0-100', () => {
     const output = {
-      criteria: [{ criterionId: 'empathy', score: 140, evidence: '', suggestion: '' }],
+      criteria: [
+        { criterionId: 'empathy', score: 140, evidence: '', evidenceRefs: [], suggestion: '' },
+      ],
       summary: '',
       strengths: [],
       improvements: [],
@@ -80,6 +82,7 @@ describe('HealthResponseSchema', () => {
       environment: 'development',
       demoRoutesEnabled: true,
       timestamp: new Date().toISOString(),
+      providerOrder: ['mock'],
       providers: [
         {
           id: 'mock',

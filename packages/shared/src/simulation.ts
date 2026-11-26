@@ -65,10 +65,17 @@ export const RubricSchema = z.strictObject({
 });
 export type Rubric = z.infer<typeof RubricSchema>;
 
-/** Full authoring model of a simulation. Server-side only. */
+/** Human-readable reference code shown to creators, e.g. SIM-001. */
+export const SimulationReferenceSchema = z.string().regex(/^SIM-\d{3,}$/, 'Use the form SIM-001');
+
+/** Full authoring model of a simulation. Creators only; never sent to participants. */
 export const SimulationSchema = z.strictObject({
   id: SlugSchema,
+  reference: SimulationReferenceSchema,
   version: z.number().int().min(1),
+  /** The NGG client organisation the simulation is built for. Never shown to participants. */
+  clientName: text(120),
+  updatedAt: z.iso.datetime(),
   status: SimulationStatusSchema,
   category: SimulationCategorySchema,
   locale: LocaleSchema,
@@ -92,6 +99,19 @@ export const SimulationSummarySchema = SimulationSchema.pick({
   estimatedMinutes: true,
 });
 export type SimulationSummary = z.infer<typeof SimulationSummarySchema>;
+
+/** Register row for the creator workspace. */
+export const StudioSimulationSummarySchema = z.strictObject({
+  ...SimulationSummarySchema.shape,
+  reference: SimulationReferenceSchema,
+  version: z.number().int().min(1),
+  clientName: z.string(),
+  updatedAt: z.iso.datetime(),
+  maxTurns: z.number().int(),
+  criteriaCount: z.number().int(),
+  dataClassification: DataClassificationSchema,
+});
+export type StudioSimulationSummary = z.infer<typeof StudioSimulationSummarySchema>;
 
 /** What a learner is allowed to see before and during a session. No hidden persona or rubric instructions. */
 export const PublicSimulationSchema = z.strictObject({

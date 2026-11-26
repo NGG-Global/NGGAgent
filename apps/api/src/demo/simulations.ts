@@ -7,7 +7,10 @@ import type { Simulation } from '@ngg/shared';
 export const DEMO_SIMULATIONS = [
   {
     id: 'feedback-missed-deadlines',
-    version: 1,
+    reference: 'SIM-001',
+    version: 3,
+    clientName: 'לקוח הדגמה א׳ (תעשייה)',
+    updatedAt: '2026-11-24T09:30:00.000Z',
     status: 'published',
     category: 'managerial-feedback',
     locale: 'he',
@@ -75,7 +78,10 @@ export const DEMO_SIMULATIONS = [
   },
   {
     id: 'service-delayed-order',
-    version: 1,
+    reference: 'SIM-002',
+    version: 2,
+    clientName: 'לקוח הדגמה ב׳ (שירותים)',
+    updatedAt: '2026-11-19T14:05:00.000Z',
     status: 'published',
     category: 'customer-service',
     locale: 'he',
@@ -129,6 +135,67 @@ export const DEMO_SIMULATIONS = [
           label: 'פתרון ומחויבות',
           description: 'האם הוצע פתרון מעשי עם מועד מחייב, מעקב ואיש קשר?',
           weight: 3,
+        },
+      ],
+    },
+  },
+  {
+    id: 'conflict-shared-resources',
+    reference: 'SIM-003',
+    version: 1,
+    clientName: 'לקוח הדגמה א׳ (תעשייה)',
+    updatedAt: '2026-11-25T16:40:00.000Z',
+    status: 'draft',
+    category: 'conflict-management',
+    locale: 'he',
+    title: 'ניהול קונפליקט: משאבי בדיקות משותפים',
+    summary:
+      'שיחה בין שני ראשי צוותים על חלוקת צוות הבדיקות המשותף לקראת שחרור גרסה. המטרה: להבין את האינטרסים של הצד השני ולהגיע לחלוקה מוסכמת.',
+    estimatedMinutes: 12,
+    dataClassification: 'fictional',
+    persona: {
+      name: 'רונית שגיא',
+      role: 'ראש צוות מוצר, אחראית על שחרור הגרסה הקרובה',
+      background:
+        'הצוות שלה נמצא שבועיים לפני שחרור גרסה ללקוח מרכזי, וזקוק לרוב זמן הבדיקות. בפעם הקודמת שוויתרה על משאבים, השחרור נדחה.',
+      personality: 'ממוקדת מטרה ונחרצת, מעריכה הצעות קונקרטיות ומתקשה עם דיון כללי.',
+      hiddenMotivation:
+        'היא חוששת שדחייה נוספת תפגע במעמדה מול ההנהלה. היא תסכים לחלוקה הדרגתית אם תקבל עדיפות ביומיים הקריטיים לפני השחרור.',
+      speakingStyle: 'ישירה ומהירה, נוטה לקטוע כשהיא מרגישה שלא מקשיבים לה.',
+      openingLine: 'אני מקווה שזה לא עוד ניסיון לקחת לנו את הבודקים. אנחנו שבועיים לפני שחרור.',
+    },
+    scenario: {
+      learnerRole: 'ראש צוות פלטפורמה',
+      learnerBriefing:
+        'הצוות שלך צריך את צוות הבדיקות המשותף לבדיקת תשתית שמתוכננת לאותו שבוע. רונית מובילה שחרור גרסה ללקוח מרכזי. ההנהלה ביקשה שתגיעו להסכמה ביניכם.',
+      objectives: [
+        'להבין את האינטרסים והלחצים של הצד השני',
+        'להציג את הצרכים של הצוות שלך באופן ענייני',
+        'להציע חלופות ולבחון אותן יחד',
+        'להגיע לחלוקה מוסכמת עם נקודת בדיקה',
+      ],
+      maxTurns: 8,
+    },
+    rubric: {
+      passingScore: 70,
+      criteria: [
+        {
+          id: 'interests',
+          label: 'בירור אינטרסים',
+          description: 'האם נשאלו שאלות שחשפו את הצרכים והלחצים של הצד השני, מעבר לעמדה המוצהרת?',
+          weight: 3,
+        },
+        {
+          id: 'options',
+          label: 'יצירת חלופות',
+          description: 'האם הוצעו כמה חלופות ונבחנו יחד, במקום עמידה על פתרון אחד?',
+          weight: 3,
+        },
+        {
+          id: 'agreement',
+          label: 'הסכמה ומעקב',
+          description: 'האם השיחה הסתיימה בחלוקה מוגדרת ובנקודת בדיקה מוסכמת?',
+          weight: 2,
         },
       ],
     },

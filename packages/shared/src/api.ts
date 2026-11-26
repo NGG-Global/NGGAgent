@@ -16,6 +16,8 @@ export const HealthResponseSchema = z.strictObject({
   environment: DeploymentEnvironmentSchema,
   demoRoutesEnabled: z.boolean(),
   timestamp: z.iso.datetime(),
+  /** Effective routing order: the providers the gateway would try, in order. */
+  providerOrder: z.array(ProviderIdSchema),
   providers: z.array(ProviderStatusSchema),
 });
 export type HealthResponse = z.infer<typeof HealthResponseSchema>;

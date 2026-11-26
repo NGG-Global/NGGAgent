@@ -1,6 +1,6 @@
 {
   "name": "@ngg/api",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "NGG Simulation Studio API - Cloudflare Worker",
   "type": "module",
@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
-    "@ngg/shared": "0.1.0",
+    "@ngg/shared": "0.2.0",
     "hono": "4.13.22",
     "zod": "4.6.7"
   },

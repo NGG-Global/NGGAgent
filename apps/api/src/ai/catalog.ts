@@ -50,3 +50,12 @@ export function describeProviders(
     };
   });
 }
+
+/** Providers the gateway would actually try, in order: demo mode uses the mock provider only. */
+export function effectiveProviderOrder(
+  config: AppConfig,
+  implemented: ReadonlySet<ProviderId>,
+): ProviderId[] {
+  if (config.mode === 'demo') return ['mock'];
+  return config.providerOrder.filter((id) => implemented.has(id) && config.credentialsPresent[id]);
+}

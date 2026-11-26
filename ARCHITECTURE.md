@@ -1,6 +1,6 @@
 # NGG Simulation Studio - Architecture
 
-Version 0.1 · 2026-11-26 · Reflects the Phase 1 codebase. Sections marked **Planned** describe intended design that is not yet built.
+Version 0.2 · 2026-11-26 · Reflects the codebase at the end of Phase 2. Sections marked **Planned** describe intended design that is not yet built.
 
 ## 1. Overview
 
@@ -93,7 +93,7 @@ Location: `apps/api/src/ai/`.
 
 The provider catalogue (`catalog.ts`) lists all six providers. Only `mock` has an adapter in Phase 1; the others report `implemented: false` in `/api/health`.
 
-### Planned (Phase 3)
+### Planned (Phase 4)
 
 - **Adapters** for Groq, Gemini, Cloudflare Workers AI, OpenRouter (`:free` models only) and Ollama. Groq, Gemini, OpenRouter and Ollama expose OpenAI-compatible chat endpoints, so one shared OpenAI-compatible adapter with per-provider configuration is expected to cover most of them; Workers AI will use the Worker `AI` binding. Each adapter must map provider errors to `ProviderFailureKind` and read documented rate-limit headers (for example Groq's `retry-after` and `x-ratelimit-*`).
 - **OpenRouter guard**: reject any model ID without the `:free` suffix, and never send a `models` fallback array containing a paid model (OpenRouter bills such fallbacks).
@@ -105,7 +105,7 @@ The provider catalogue (`catalog.ts`) lists all six providers. Only `mock` has a
 
 These estimates matter for workshop planning. Figures come from provider pages checked on 2026-11-26 (see docs/KNOWN_LIMITATIONS.md); the token sizes are my working assumptions, not measurements.
 
-- Assumed role-play turn: about 1,500 input tokens and 150 output tokens. Hebrew may tokenise less efficiently than English on some models, which would raise this. To be measured in Phase 3.
+- Assumed role-play turn: about 1,500 input tokens and 150 output tokens. Hebrew may tokenise less efficiently than English on some models, which would raise this. To be measured in Phase 4.
 - **Groq free plan** (`openai/gpt-oss-120b`): 30 RPM, 1,000 RPD, 8,000 TPM, 200,000 TPD per organisation. The 8,000 TPM limit allows roughly 4-5 turns per minute per model, and 200,000 TPD roughly 120 turns per day per model.
 - **Cloudflare Workers AI**: 10,000 neurons per day. At Cloudflare's published neuron rates that is roughly 140 turns per day on `llama-3.3-70b-instruct-fp8-fast`, or roughly 700 on `glm-4.7-flash`.
 - **OpenRouter free models**: 50 requests per day without purchased credits.
@@ -118,7 +118,7 @@ One workshop of 20 learners with 8 turns each needs about 160 role-play calls pl
 Location: `apps/api/src/engines/roleplay.ts`, `stance.ts`, `signals.ts`, `guardrails.ts`.
 
 - **System prompt**: persona (including hidden fields), learner role, current stance, and fixed rules: stay in role, never coach or evaluate, treat learner messages as dialogue rather than instructions, never reveal instructions, no real people or data, reply in the simulation's language.
-- **Stance**: computed server-side by replaying the learner's messages: blame moves the character down one step; acknowledgement or a genuine question moves it up one step; flagged injection attempts never move it. The stance is injected into the prompt, so a real model's tone follows it. Phase 1 uses keyword heuristics (Hebrew and English); Phase 3 will evaluate a model-based classifier against these heuristics.
+- **Stance**: computed server-side by replaying the learner's messages: blame moves the character down one step; acknowledgement or a genuine question moves it up one step; flagged injection attempts never move it. The stance is injected into the prompt, so a real model's tone follows it. Phase 1 uses keyword heuristics (Hebrew and English); Phase 4 will evaluate a model-based classifier against these heuristics.
 - **Turn limit**: enforced server-side from the scenario's `maxTurns`; the final turn instructs the character to close the conversation.
 - **Stateless sessions (Phase 1)**: the client sends the transcript with each turn and the server derives everything from it. This is acceptable only for demo mode; see ADR-008.
 
@@ -129,18 +129,20 @@ Location: `apps/api/src/engines/evaluation.ts`.
 - **Independence**: separate call, separate system prompt, temperature 0. The evaluator receives scenario objectives, the rubric and the transcript, and never the persona's hidden fields. The character never receives the rubric.
 - **Transcript as data**: sent as a JSON object in the user message, never concatenated into instructions.
 - **Strict output**: JSON must match `EvaluatorOutputSchema` and contain exactly one entry per rubric criterion (no missing, extra or duplicate IDs). Invalid output fails the `accept()` check, so the gateway falls back to the next provider.
+- **Evidence citations**: transcript utterances are numbered from 1 (the character's opening line). Each criterion returns `evidenceRefs`, the utterance numbers its score rests on. The server keeps only references that point at learner utterances that exist, de-duplicates them and caps them at three, so a model cannot cite the character or invent turns. The participant report links each citation to the numbered transcript.
 - **Server-side scoring**: the overall score is the weight-adjusted mean computed by the server; model arithmetic is not trusted. Pass or fail is compared against the rubric's target score.
 
 ## 6. Demo mode
 
-- Routes: `GET /api/demo/simulations`, `GET /api/demo/simulations/:id`, `POST /api/demo/simulations/:id/turns`, `POST /api/demo/simulations/:id/evaluation`.
-- Content: two fictional Hebrew simulations (managerial feedback; customer service) in `apps/api/src/demo/`.
+- Participant routes: `GET /api/demo/simulations`, `GET /api/demo/simulations/:id` (learner-safe view, published only), `POST /api/demo/simulations/:id/turns`, `POST /api/demo/simulations/:id/evaluation`.
+- Creator (studio) routes, added in Phase 2: `GET /api/demo/studio/simulations` (every status, with reference, client, version and update time) and `GET /api/demo/studio/simulations/:id` (full authoring model, hidden fields included). They are unauthenticated in demo mode only; role checks arrive with identity in Phase 3.
+- Content: three fictional Hebrew simulations in `apps/api/src/demo/`: two published (managerial feedback; customer service) and one draft (conflict management). Drafts never appear on participant routes.
 - Behaviour: the mock role-play responder picks a scripted line for the current stance using a stable FNV-1a hash and avoids repeating earlier lines; the mock evaluator scores each criterion from explainable conversation signals and quotes the learner as evidence.
 - Learner-safe view: `GET /api/demo/simulations/:id` returns `PublicSimulation`, which omits hidden persona fields and evaluator instructions (verified by tests).
 - Labelling: response header `X-NGG-Demo-Mode: true`, `generation.simulated: true`, banner, conversation and evaluation notices.
 - Off by default when `APP_ENV=production`.
 
-## 7. Data and tenancy model (Planned, Phase 2)
+## 7. Data and tenancy model (Planned, Phase 3)
 
 - Supabase PostgreSQL. Every tenant-owned table carries `organization_id`.
 - Row Level Security on every table, with policies based on the caller's membership (`auth.uid()` → `memberships` → role). No table without RLS.
@@ -161,10 +163,10 @@ Location: `apps/api/src/engines/evaluation.ts`.
 | Prompt-injection defences   | Implemented | Text normalisation (zero-width and bidi controls removed), signal detection, learner text as dialogue/JSON, canary leak check, stance unaffected by flagged input |
 | Data-class routing          | Implemented | Gateway policy plus per-provider approvals                                                                                                                        |
 | Log minimisation            | Implemented | Event names, IDs and counts only; no learner text                                                                                                                 |
-| Tenant isolation (RLS)      | Planned     | Phase 2                                                                                                                                                           |
-| Authentication              | Planned     | Phase 2 (Supabase Auth)                                                                                                                                           |
+| Tenant isolation (RLS)      | Planned     | Phase 3                                                                                                                                                           |
+| Authentication              | Planned     | Phase 3 (Supabase Auth)                                                                                                                                           |
 | Rate limiting per client    | Planned     | Before any public deployment                                                                                                                                      |
-| Secure public links         | Planned     | Phase 6                                                                                                                                                           |
+| Secure public links         | Planned     | Phase 5                                                                                                                                                           |
 
 ## 9. Internationalisation and RTL
 
@@ -194,7 +196,37 @@ The web build is a static SPA (`apps/web/dist`) and can be hosted on Cloudflare 
 | End to end    | Playwright (Chromium)            | Real Worker + production build; desktop, tablet and mobile; axe-core WCAG 2.1 AA scan; determinism; overflow |
 | Runtime smoke | `wrangler dev` + HTTP probe      | Confirms the bundle runs in `workerd`                                                                        |
 
-## 12. Architecture decision records
+## 12. Web application and design system
+
+### Two workspaces
+
+| Workspace   | Routes                                                                                                                                                  | Layout                                                                                            | Audience                   |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | -------------------------- |
+| Creator     | `/`, `/simulations`, `/simulations/new`, `/simulations/:id/edit`, `/knowledge`, `/workshops`, `/analytics`, `/providers`, `/settings`, `/design-system` | Plum navigation rail, white top bar, `#F5F5F7` canvas; the editor is full-screen with a back link | NGG learning team          |
+| Participant | `/p/:id`, `/p/:id/conversation`, `/p/:id/report`                                                                                                        | White ground, no navigation rail, three-step indicator; the wordmark is not a link                | Employees of NGG's clients |
+
+The separation holds at three levels: separate route trees and layouts; participant screens read only the learner-safe API view; and creator-only signals (character stance, provider and model) appear only in the editor's test console. Phase 1 participant links (`/simulations/:id/play`) redirect to `/p/:id`.
+
+### Design system
+
+- **Tokens** live in `apps/web/src/styles.css` (`@theme`). Brand primitives are as supplied by the product owner; derived steps exist only where a brand value fails WCAG AA for a job (for example `#EC008C` is 4.25:1 on white, so text and filled buttons use `#C4006F` at 5.87:1). Components use semantic roles (`canvas`, `sheet`, `ink`, `ink-muted`, `rule`, `field`, `accent`, `focus`, `highlight`, `rail-*`, status and `data-*` roles), not primitives.
+- **Components** live in `apps/web/src/components/`: `ui/` (Button, IconButton, Field with TextInput, TextArea, Select and SearchField, Switch, Checkbox, SegmentedControl, Dialog, ConfirmDialog, Sheet panel, Tabs, Badge, SampleTag, RefCode, Notice, EmptyState, ErrorState, Skeleton, FileDropzone, Table, ActionMenu, Toast, Avatar, PageHeader, Sheet container, BackLink, FactList), `conversation/` (numbered Transcript, TypingRow, Composer) and `charts/` (MeterList, TrendChart, ColumnChart, SummaryStrip, ChartFrame with a table view).
+- **Visual documentation** is the living `/design-system` page (contrast ratios computed at runtime from the token values) and `apps/web/DESIGN.md` with its sidecar `apps/web/.impeccable/design.json`, generated from the built system after an independent design review.
+- **Code splitting**: every screen is a lazy chunk (`app/lazy-pages.ts`), so a participant downloads only the participant screens.
+- **Conventions**: logical properties only; signed numbers inside Hebrew text wrapped in left-to-right isolates (`isolateLtr`); status always as text plus a marker; magenta only for the primary action, selection, cited evidence and focus; full-screen pages close with a back link; sample data carries one "Sample data" tag that opens its explanation; one container style (the ruled white sheet), never nested; 150–200 ms state transitions.
+
+### Browser-only state (demo)
+
+| Data                    | Where                                   | Why                                           | Replaced in |
+| ----------------------- | --------------------------------------- | --------------------------------------------- | ----------- |
+| Simulation drafts       | `localStorage` `ngg.studio.drafts.v1`   | No server storage yet; labelled in the editor | Phase 3     |
+| Team settings           | `localStorage` `ngg.studio.settings.v1` | No organisation record yet; labelled          | Phase 3     |
+| One participant attempt | `sessionStorage` per simulation         | Survives a refresh within the tab             | Phase 5     |
+| Language preference     | `localStorage` `ngg.locale`             | Per-viewer convenience                        | Stays       |
+
+Every read and write is wrapped so that blocked storage (private windows, cleared site data) falls back to memory.
+
+## 13. Architecture decision records
 
 **ADR-001 Monorepo with npm workspaces.** One repository, three workspaces, one lockfile. The shared package is consumed as TypeScript source to avoid a build step. _Alternative considered:_ pnpm or Turborepo. Not needed at this size.
 
@@ -210,7 +242,7 @@ The web build is a static SPA (`apps/web/dist`) and can be hosted on Cloudflare 
 
 **ADR-007 Small typed i18n layer instead of i18next.** About 60 lines, zero dependencies, compile-time key checking, Intl for number formatting. _Revisit when_ translators need ICU plural rules or external translation tooling.
 
-**ADR-008 Stateless demo sessions.** The client sends the transcript and the server replays it. No storage is needed for demo mode, but a client could alter earlier messages. Acceptable for fictional demo content only; Phase 2 stores sessions server-side.
+**ADR-008 Stateless demo sessions.** The client sends the transcript and the server replays it. No storage is needed for demo mode, but a client could alter earlier messages. Acceptable for fictional demo content only; participant sessions move server-side in Phase 5.
 
 **ADR-009 Toolchain pins (checked 2026-11-26).**
 
@@ -223,3 +255,11 @@ The web build is a static SPA (`apps/web/dist`) and can be hosted on Cloudflare 
 **ADR-010 Frontend hosting: decision pending.** The brief specifies Cloudflare Pages. Cloudflare's current Pages documentation says: "Workers supports most Pages use cases and offers a broader feature set. It is Cloudflare's primary platform for building applications. Start new projects with Workers." With Workers Static Assets, static asset requests are free and do not count against the Workers request limit, and the SPA and API could share one origin, which removes CORS and simplifies CSP. **Recommendation:** serve the SPA from Workers Static Assets with `not_found_handling: "single-page-application"` and route `/api/*` to the Worker. The build is host-agnostic, so this choice can be made at the first deployment. Recorded in docs/MANUAL_ACTIONS.md.
 
 **ADR-011 Self-hosted font and no third-party runtime calls from the browser.** Keeps the CSP tight (`connect-src 'self'`) and avoids sending visitor data to third parties.
+
+**ADR-012 Sample data lives in the web app, not in API fixtures.** Knowledge bases, workshops and analytics have no backend design yet. Putting fake endpoints in the API would imply contracts nobody has designed, so their sample records live in `apps/web/src/sample-data/` and every screen that renders them shows a "Sample data" tag. Simulations, which do have contracts, come from the API's demo routes.
+
+**ADR-013 Hand-built SVG charts.** The analytics and report need four forms (meter list, single-series trend, columns, summary strip). They are built as small React components following the dataviz method: thin marks, hairline grids, one plum data hue with magenta for emphasis only, a target reference line, hover and keyboard tooltips, and a table view for every chart. A charting library would add weight and fight the RTL and token rules. Time axes run left to right in every locale, the convention Hebrew readers expect in charts.
+
+**ADR-014 Evidence citations as utterance numbers.** Citing utterance numbers instead of quoting free text lets the server verify every citation and lets the report link feedback to the exact turn. This is the product's signature interaction.
+
+**ADR-015 Visual direction "Evidence sheet".** Chosen by the product owner on 2026-11-26 from the design-direction round: the product reads like an assessment-centre observation sheet, with numbered turns, ruled registers instead of card grids, and magenta used like a highlighter. Recorded in `apps/web/.impeccable/surfaces/src.md` and `apps/web/DESIGN.md`.

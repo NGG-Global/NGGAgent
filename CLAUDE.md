@@ -19,6 +19,20 @@ Persistent rules for working in this repository. Product context is in SPEC.md, 
 - The role-play character and the evaluator are separate calls with separate prompts. The evaluator never receives hidden persona fields; the character never receives the rubric.
 - Learner text is data: normalise it (`normalizeLearnerText`), never concatenate it into instructions, and keep the canary check on model output.
 
+## Design system (apps/web)
+
+- Use semantic tokens from `apps/web/src/styles.css` (`canvas`, `sheet`, `ink`, `ink-muted`, `rule`, `field`, `accent`, `focus`, `highlight`, status and `data-*` roles). Never introduce raw hex values in components; add a token if a job is missing, with its contrast ratio checked.
+- Brand `#EC008C` fails AA for normal text on white: text and filled buttons use `accent` (`#C4006F`). `ink-subtle` (`#71717A`) is for white backgrounds only.
+- Build screens from the existing components (`components/ui`, `conversation`, `charts`). One container style, the ruled white `Sheet`; never nest sheets or build card grids. No eyebrow labels above headings.
+- Creator and participant workspaces stay separate: participant screens use only learner-safe API data and never show creator controls, stance or provider details.
+- Full-screen pages close with `BackLink`, not an X. Dialogs close with an explicit Cancel action.
+- Responsive hiding goes on a wrapper element, not on `Button`/`IconButton` (their own display class wins over a plain `hidden`).
+- Grid and flex children that hold tables or charts need `min-w-0`; tables go through `Table`, which scrolls inside its own region.
+- Sample data lives in `apps/web/src/sample-data/` and is labelled with one `SampleTag` (with `detail`) beside the page title. Do not add page-level sample notices on creator pages.
+- Signed numbers or units interpolated into Hebrew text go through `isolateLtr()` (lib/format.ts), or `+9` renders as `9+`.
+- Motion: 150–200 ms state changes only; continuous motion only for progress (spinner, skeleton, typing dots).
+- Visual reference: `/design-system` page and `apps/web/DESIGN.md`. Product truth: `apps/web/PRODUCT.md`.
+
 ## Conventions
 
 - TypeScript strict, `noUncheckedIndexedAccess`, `verbatimModuleSyntax` (use `import type`).
