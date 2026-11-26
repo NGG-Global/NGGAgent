@@ -19,7 +19,8 @@ Verification (local; nothing deployed):
 | Combined Worker (`wrangler dev --env preview`) | Health reports `preview`/`demo`; deep links return the app; `_headers` security headers on pages; immutable caching on built files; source maps not served; unknown `/api` paths return the API's JSON error |
 | `npm run test:e2e` against the combined Worker | 51 passed (desktop, tablet, mobile; axe-core scans with the production headers)                                                                                                                              |
 | `npm run check`                                | Pass (see Phase 3 counts)                                                                                                                                                                                    |
-| Deployed                                       | **No**: the developer runs `npx wrangler login` and `npm run deploy:preview` (A0)                                                                                                                            |
+| Deployed                                       | **Yes, 2026-11-26:** https://ngg-simulation-studio-preview.dor-va.workers.dev, by GitHub Actions run 45896912407 (checks passed, deploy, live health check)                                                  |
+| `npm run test:e2e` against the live preview    | 51 passed, after making the participant test wait for the reply itself: over real network latency it had counted the typing row as the reply                                                                 |
 
 ---
 

@@ -20,9 +20,13 @@ test.describe('participant workspace (deterministic mock, real Worker)', () => {
 
     await input.fill('רציתי לדבר על הגרסה שהתעכבה בשבוע שעבר וההשפעה שלה על הלקוח.');
     await input.press('Enter');
+    // Wait for the character's reply itself (utterance 3): while it is on its way, the typing
+    // row is also a list item, and over a real network that takes a moment.
+    await expect(page.locator('#utterance-3')).toBeVisible();
     await expect(transcript.getByRole('listitem')).toHaveCount(3);
     await input.fill('אני מבין שזה לא פשוט. מה קורה אצלך בתקופה האחרונה?');
     await input.press('Enter');
+    await expect(page.locator('#utterance-5')).toBeVisible();
     await expect(transcript.getByRole('listitem')).toHaveCount(5);
     await expect(page.getByText(/עמדת הדמות/)).toHaveCount(0);
     await expectNoHorizontalScroll(page);

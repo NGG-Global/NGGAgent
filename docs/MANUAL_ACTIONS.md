@@ -10,13 +10,17 @@ Rules for every item below:
 
 ## A. Required now (deployment and Phase 3 review)
 
-### A0. Deploy the demo preview to Cloudflare Workers (approved 2026-11-26)
+### A0. Demo preview on Cloudflare Workers: deployed 2026-11-26
+
+**Live:** https://ngg-simulation-studio-preview.dor-va.workers.dev (demo mode, fictional content). Deployed by GitHub Actions after all checks; 51 end-to-end tests pass against the live address.
+
+How it was set up (for reference and token renewal):
 
 Decisions (product owner, 2026-11-26): Cloudflare Workers; deployment through GitHub Actions, so everything can be done from a tablet. One Worker serves the web app and the API from one address, in demo mode (fictional content, no Supabase, no AI provider). Address: `https://ngg-simulation-studio-preview.<account subdomain>.workers.dev` (for the current account, `https://ngg-simulation-studio-preview.dor-va.workers.dev`).
 
 Done: Cloudflare account on the Free plan (no payment method); API token `ngg-simulation-preview-deploy` from the "Edit Cloudflare Workers" template, limited to the account, expiring after 30 days.
 
-Remaining steps, all in a browser:
+Steps, all in a browser (done):
 
 1. **Store the token in GitHub.** Open https://github.com/NGG-Global/NGGAgent/settings/secrets/actions (or the repository's **Settings** → **Secrets and variables** → **Actions**), select **New repository secret**, Name `CLOUDFLARE_API_TOKEN`, paste the token as the value, **Add secret**. Never paste it into chat, issues or commits. If the token is no longer at hand, create a new one the same way (My Profile → API Tokens) and delete the old one.
 2. **Confirm GitHub Actions cannot cost money (B5).** For a private repository, GitHub includes a monthly amount of Actions usage and, without a payment method, blocks usage once it is used up. Open the organisation's billing page (https://github.com/organizations/NGG-Global/settings/billing, or organisation **Settings** → billing) and check that no payment method is on file, or that the Actions budget is set to stop at zero. One deploy takes roughly 5 minutes of runner time.
