@@ -10,26 +10,29 @@ Rules for every item below:
 
 ## A. Required now (deployment and Phase 3 review)
 
-### A0. Deploy the demo preview to Cloudflare Workers (approved 2026-11-26: Cloudflare Workers, you deploy)
+### A0. Deploy the demo preview to Cloudflare Workers (approved 2026-11-26)
 
-One Worker serves the web app and the API from one address, in demo mode (fictional content, no Supabase, no AI provider). Everything is prepared in the repository; these steps are yours to run on your machine, because they log in to your Cloudflare account.
+Decisions (product owner, 2026-11-26): Cloudflare Workers; deployment through GitHub Actions, so everything can be done from a tablet. One Worker serves the web app and the API from one address, in demo mode (fictional content, no Supabase, no AI provider). Address: `https://ngg-simulation-studio-preview.<account subdomain>.workers.dev` (for the current account, `https://ngg-simulation-studio-preview.dor-va.workers.dev`).
 
-1. **Cloudflare account (free).** If NGG has none: https://dash.cloudflare.com/sign-up, sign up with an NGG email address, verify it. Stay on the Free plan and **do not add a payment method**. If NGG already has an account, use a member login that may deploy Workers.
-2. **Get the code** (after the deployment commit is pushed): `git fetch origin ccr-3f21c6aa-wbu182 && git switch ccr-3f21c6aa-wbu182 && git pull`, then `npm ci`.
-3. **Log Wrangler in:** `npx wrangler login` opens the browser; approve the request. **Verify:** `npx wrangler whoami` shows the account.
-4. **Deploy:** `npm run deploy:preview`. It runs every check first, then deploys the Worker `ngg-simulation-studio-preview` and prints its address, `https://ngg-simulation-studio-preview.<your-subdomain>.workers.dev`. If Wrangler asks which account to use, choose NGG's. If it reports that the account has no workers.dev subdomain, set one in the Cloudflare dashboard (Workers & Pages; "Your subdomain"; the name appears in the address), then run the command again.
-5. **Verify:**
-   - Open the address: the overview opens in Hebrew with the demo banner.
-   - Open `<address>/api/health`: it shows `"environment":"preview"`, `"auth":"demo"`, `"database":"not_configured"`.
-   - Optional, more thorough: `npx playwright install chromium` once, then `E2E_BASE_URL=<address> npm run test:e2e` (51 tests against the live preview, a few hundred requests).
-6. **Tell me** the address and the health result. The address is not a secret; never send tokens or passwords.
+Done: Cloudflare account on the Free plan (no payment method); API token `ngg-simulation-preview-deploy` from the "Edit Cloudflare Workers" template, limited to the account, expiring after 30 days.
 
-Points to know:
+Remaining steps, all in a browser:
 
-- **Who can open it:** the address is public. Anyone who has it can use the demo and its open demo endpoints (fictional data only). Share it internally only. To require a login in front of it, Cloudflare Access is an option; check its current free-plan terms before relying on it, as its user limit could not be confirmed on Cloudflare's pages on 2026-11-26.
-- **Cost:** Workers Free plan, 100,000 API requests a day; requests for the web app's files are free and not counted. Without a payment method nothing can be charged; when the daily limit is reached, the API stops answering until 00:00 UTC.
-- **Undo:** Dashboard → Workers & Pages → `ngg-simulation-studio-preview` → Deployments → the three-dot menu on an earlier version → Rollback; or `npx wrangler rollback --env preview`. To remove the preview completely: `npx wrangler delete --env preview` (deletes the Worker).
-- **Supabase** is connected later, after A3 and A4, by adding the settings and the database secret to this Worker (C2). No other hosting change is needed.
+1. **Store the token in GitHub.** Open https://github.com/NGG-Global/NGGAgent/settings/secrets/actions (or the repository's **Settings** → **Secrets and variables** → **Actions**), select **New repository secret**, Name `CLOUDFLARE_API_TOKEN`, paste the token as the value, **Add secret**. Never paste it into chat, issues or commits. If the token is no longer at hand, create a new one the same way (My Profile → API Tokens) and delete the old one.
+2. **Confirm GitHub Actions cannot cost money (B5).** For a private repository, GitHub includes a monthly amount of Actions usage and, without a payment method, blocks usage once it is used up. Open the organisation's billing page (https://github.com/organizations/NGG-Global/settings/billing, or organisation **Settings** → billing) and check that no payment method is on file, or that the Actions budget is set to stop at zero. One deploy takes roughly 5 minutes of runner time.
+3. **Approve the push** of the workflow. The push starts the workflow `.github/workflows/deploy-preview.yml`, which runs every check and then deploys. Claude Code watches the run and reports the address.
+
+How it works afterwards:
+
+- **Each approved push to the development branch that changes application code deploys the preview.** Documentation-only pushes do not. When the work is merged into the default branch, **Actions** → **Deploy preview** → **Run workflow** is also available.
+- **Re-deploy without changes:** GitHub → **Actions** → the latest "Deploy preview" run → **Re-run all jobs**.
+- **Undo:** Cloudflare dashboard → **Workers & Pages** → `ngg-simulation-studio-preview` → **Deployments** → three-dot menu on an earlier version → **Rollback**. To remove the preview completely, delete the Worker in its **Settings**.
+- **Who can open it:** the address is public; share it internally only (fictional demo data). Cloudflare Access can add a login; check its free-plan terms first.
+- **Cost:** Workers Free plan; the account has no payment method, so nothing can be charged. Daily allowance: 100,000 API requests, shared by all Workers in the account; web-app files are free and not counted.
+- **Token renewal:** the token expires after 30 days. Then create a new one and replace the GitHub secret (step 1).
+- **Supabase** is connected later, after A3 and A4 (C2).
+- From a computer, `npx wrangler login` and `npm run deploy:preview` remain an alternative.
+- Not used: deploying from the Claude Code cloud session itself. Its credential relay replaces every authorisation header sent to Cloudflare, including the temporary pass Cloudflare issues for uploading the web app's files, so that upload is refused. The `api.cloudflare.com` network secret saved on the cloud environment is not needed and can be removed in the environment's settings.
 
 ### A1. Push: done
 
@@ -119,7 +122,7 @@ Free-tier limits allow small, staggered pilot groups but not concurrent workshop
 
 No change is made without your decision. The zero-budget rule stays in force.
 
-### B5. GitHub Actions allowance (for CI in Phase 5)
+### B5. GitHub Actions allowance (needed now for A0; CI in Phase 5)
 
 CI has not been added, to avoid consuming GitHub Actions usage without confirmation. GitHub now expresses the included Actions usage for private repositories as a monetary amount that depends on the plan, and states that without a valid payment method on file, usage is blocked once the included amount is used (source: https://docs.github.com/en/billing/managing-billing-for-your-products/managing-billing-for-github-actions/about-billing-for-github-actions, checked 2026-11-26).
 

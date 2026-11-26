@@ -8,6 +8,8 @@
 - Source maps excluded from the upload (`apps/web/public/.assetsignore`).
 - Scripts: `npm run deploy:preview` (runs every check, then deploys), `npm run preview:combined` (the same Worker locally); the end-to-end suite can target any running deployment with `E2E_BASE_URL`.
 - Steps for the developer: docs/MANUAL_ACTIONS.md, A0.
+- **Tablet-only workflow (product owner, 2026-11-26):** deployment through GitHub Actions, `.github/workflows/deploy-preview.yml`: runs `npm run check`, deploys `env.preview` with the `CLOUDFLARE_API_TOKEN` repository secret, then checks the live health endpoint. It runs on pushes to the development branch that change application code (each push is approved), and manually once the file is on the default branch. Actions are pinned to commit SHAs; the job has read-only repository permissions.
+- Tried and set aside: deploying from the Claude Code cloud session. The token worked (account and `workers.dev` subdomain read, all checks passed), but the session's credential relay replaces every authorisation header to `api.cloudflare.com`, including the temporary upload pass for static assets, so the asset upload was refused (401). Nothing was deployed; the account was unchanged.
 
 Verification (local; nothing deployed):
 
