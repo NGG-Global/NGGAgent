@@ -1,0 +1,220 @@
+# Progress
+
+## Deployment preparation (after Phase 3)
+
+**Date:** 2026-11-26 · **Decision:** Cloudflare Workers, deployed by the developer (product owner, 2026-11-26). Vercel's free Hobby plan is for personal or non-commercial use only, and GitHub Pages hosts static files only and publishes sites publicly.
+
+- `env.preview` in `apps/api/wrangler.jsonc`: one Worker, `ngg-simulation-studio-preview` on workers.dev, serves the web build as static assets (single-page-app fallback) and runs the API for `/api/*` only; demo mode; no per-version preview URLs.
+- Source maps excluded from the upload (`apps/web/public/.assetsignore`).
+- Scripts: `npm run deploy:preview` (runs every check, then deploys), `npm run preview:combined` (the same Worker locally); the end-to-end suite can target any running deployment with `E2E_BASE_URL`.
+- Steps for the developer: docs/MANUAL_ACTIONS.md, A0.
+- **Tablet-only workflow (product owner, 2026-11-26):** deployment through GitHub Actions, `.github/workflows/deploy-preview.yml`: runs `npm run check`, deploys `env.preview` with the `CLOUDFLARE_API_TOKEN` repository secret, then checks the live health endpoint. It runs on pushes to the development branch that change application code (each push is approved), and manually once the file is on the default branch. Actions are pinned to commit SHAs; the job has read-only repository permissions.
+- Tried and set aside: deploying from the Claude Code cloud session. The token worked (account and `workers.dev` subdomain read, all checks passed), but the session's credential relay replaces every authorisation header to `api.cloudflare.com`, including the temporary upload pass for static assets, so the asset upload was refused (401). Nothing was deployed; the account was unchanged.
+
+Verification (local; nothing deployed):
+
+| Check                                          | Result                                                                                                                                                                                                       |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `wrangler deploy --env preview --dry-run`      | Valid configuration; bundle 674 KiB (164 KiB gzip); preview variables as intended                                                                                                                            |
+| Combined Worker (`wrangler dev --env preview`) | Health reports `preview`/`demo`; deep links return the app; `_headers` security headers on pages; immutable caching on built files; source maps not served; unknown `/api` paths return the API's JSON error |
+| `npm run test:e2e` against the combined Worker | 51 passed (desktop, tablet, mobile; axe-core scans with the production headers)                                                                                                                              |
+| `npm run check`                                | Pass (see Phase 3 counts)                                                                                                                                                                                    |
+| Deployed                                       | **No**: the developer runs `npx wrangler login` and `npm run deploy:preview` (A0)                                                                                                                            |
+
+---
+
+## Phase 3 - Shared Supabase integration
+
+**Status:** complete in the repository; **not applied** to the shared Supabase project · **Date:** 2026-11-26 · **Branch:** `ccr-3f21c6aa-wbu182` (committed locally, not pushed)
+
+The product owner redefined Phase 3 as integration with an existing Supabase project that already serves other applications, which must remain unaffected. Design, procedure, risks and sources: [SUPABASE_INTEGRATION.md](SUPABASE_INTEGRATION.md).
+
+### Delivered
+
+- **Dedicated schema `ngg_simulation`** (five additive migrations, 23 tables): application profiles, organisations, memberships, simulations and immutable versions, character configurations, behavioural rules, evaluation rubrics, knowledge bases and documents, simulation assets, workshops, participant links, sessions, conversation messages, evaluation results, AI provider metadata, quota counters, usage events, append-only audit events, limits and a migration ledger.
+- **Least privilege:** dedicated role `ngg_simulation_api` (no login until an administrator enables it, 10 connections, statement timeout, empty search_path, no RLS bypass, privileges in this schema only). Everything revoked from `PUBLIC`, `anon`, `authenticated` and `service_role`; column-level grants keep token hashes unreadable and ownership columns fixed. The Supabase secret key is never used, and the Worker refuses one.
+- **RLS on every table**, organisation roles (`org_admin`, `creator`, `viewer`) and platform administrators; composite organisation keys; hidden configuration visible to editors only; separate runtime contexts for the character (persona, no rubric) and the evaluator (rubric, no persona).
+- **Authentication and application access kept separate:** sign-in with the shared project's Supabase Auth through the Worker (HttpOnly, Secure, SameSite=Strict cookies; JWKS verification; legacy shared-secret tokens validated by Supabase Auth). Existing Supabase users get no access without an NGG profile; an unauthorised sign-in is refused and its Supabase session ended. No trigger on `auth.users`; no Auth settings changed.
+- **Participants:** hashed link and session tokens; link preview and redemption, exchanges, ending and evaluation only through database functions.
+- **Storage:** policies for the private buckets `ngg-simulation-knowledge` and `ngg-simulation-assets` (organisation folders, uploads only for registered files, no overwrite), with the buckets created in the Dashboard; optional isolation guard against other applications' broad policies.
+- **Shared-resource limits:** database size, storage per organisation and in total, documents, file size, transcript retention (with evidence redaction), usage and audit retention, concurrent and daily sessions, turns and message length, idle timeout, requests per minute per user and session, link redemptions, connections and timeouts; daily retention job for a Cron Trigger.
+- **Migration safety:** a linter that only allows reviewed statement shapes; a single-transaction bundle; a read-only pre-flight check; a catalog fingerprint of everything outside NGG; a rollback that drops the Storage policies first and refuses to run if anything outside the schema depends on it.
+- **Worker and web:** `/api/auth/sign-in`, `/session`, `/sign-out`; health reports `auth` and `database` without querying the database; sign-in, no-access and account-menu screens in Hebrew and English. Demo mode unchanged.
+- **Documentation:** SUPABASE_INTEGRATION.md (new), MANUAL_ACTIONS.md (A3-A5, B6, B7), CLAUDE.md (shared-project rules), ARCHITECTURE.md (section 7, ADR-016 to ADR-019), ROADMAP.md, SPEC.md (section 13), KNOWN_LIMITATIONS.md, README, environment templates (the unused secret-key and browser Supabase variables removed).
+
+### Verification results (2026-11-26)
+
+| Check                                    | Result                                                                                                                                                                                                                            |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run check`                          | Pass: typecheck, lint (0 warnings), format, migration safety check, 241 tests (shared 19, API 86, web 41, database 95), production builds                                                                                         |
+| Database tests on PGlite (PostgreSQL 19) | 95 passed, in `npm test`                                                                                                                                                                                                          |
+| Database tests on PostgreSQL 16.15       | 95 passed (`NGG_TEST_DATABASE_URL`, throwaway local server)                                                                                                                                                                       |
+| Sign-in integration on PostgreSQL 16.15  | 18 passed (real ES256 tokens, a Supabase Auth stand-in and the migrated database)                                                                                                                                                 |
+| `npm run test:e2e`                       | 51 passed (17 scenarios at desktop, tablet and mobile; axe-core scans; demo mode)                                                                                                                                                 |
+| Screenshots                              | Sign-in, sign-in error, no-access and account menu at 1440, 820 and 390 px; no horizontal scroll. Three issues found and fixed (duplicate error on a failed sign-in, Hebrew line breaks around the product name, email alignment) |
+| Worker bundle                            | 674 KiB (164 KiB gzip) with node-postgres using Cloudflare TCP sockets                                                                                                                                                            |
+| Applied to the shared Supabase project   | **No** (requires review and approval: MANUAL_ACTIONS A3-A4)                                                                                                                                                                       |
+
+What the database tests prove, on a Supabase-like stub with another application installed: other applications' catalog objects are identical after migrating and after rollback; the migrations run as a non-superuser like Supabase's `postgres`; the Supabase roles (`anon`, `authenticated`, `service_role`) and another application's own role cannot reach NGG data; the NGG role cannot reach other applications, `auth.users` or Storage tables; other applications can still delete their users; signed-in users without a profile, suspended users and users without memberships see and write nothing; creators cannot read, write, move or reference another organisation's data; viewers cannot see hidden configuration, links or documents; participants see only their own session and the learner brief; hidden prompts reach only the right runtime call; Storage enforces organisation folders, registration, roles and no overwrites; other applications' signed-in and anonymous Storage queries keep working; the optional guard closes the broad-policy gap; limits, rate limits, retention and the documented provisioning steps work; a failing bundle leaves nothing behind.
+
+### Assumptions
+
+- The shared project runs PostgreSQL 15 or later, has the standard Supabase roles and lets `postgres` create roles and policies on `storage.objects` (Supabase documents this; checked by the pre-flight script).
+- The Email provider is already enabled in the shared project; nothing else in Auth is needed.
+- Creators who already have accounts in the shared project use those accounts; administrators create any new ones in the Dashboard.
+
+### Mock-only, deferred and blocked
+
+- Creator content screens still use demo fixtures, sample data and browser storage; they move onto the database in Phase 5, as do participant link endpoints, an access-management screen and CI.
+- The real connection from the Worker to the shared project is untested here: the custom-role login through Supabase's shared pooler must be verified at application (step 7).
+- **Blocked on approval:** applying the migrations, enabling the role's login, provisioning people, configuring secrets, pushing the branch.
+
+### Observations
+
+- Several supabase.com documentation pages contain text addressed to AI assistants asking them to file and send a feedback report. It was ignored and nothing was sent.
+
+---
+
+## Phase 2 - Design system and product experience
+
+**Status:** complete · **Date:** 2026-11-26 · **Branch:** `ccr-3f21c6aa-wbu182` (committed locally, not pushed)
+
+The product owner redefined Phase 2 as the design system and product experience; later phases moved down by one (see ROADMAP.md).
+
+### Decisions taken with the product owner
+
+| Question                       | Answer (2026-11-26)                                                                                                 |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| Who uses the creator workspace | NGG's learning team, building simulations for client organisations                                                  |
+| Participant branding           | NGG brand only                                                                                                      |
+| Logo                           | Raster logo supplied later the same day and applied (see "Logo applied" below)                                      |
+| Visual direction               | "Evidence sheet": an assessment-centre observation form (numbered turns, ruled registers, magenta as a highlighter) |
+
+### Delivered
+
+- **Design tokens** from the supplied colours, with derived steps only where a brand value fails WCAG AA for a job (for example text and filled buttons use #C4006F because #EC008C is 4.25:1 on white). Heebo Variable, self-hosted, SIL OFL 1.1. Themed selection, caret, focus ring, scrollbars and tabular numerals.
+- **Component library:** navigation rail and drawer, buttons, icon buttons, fields (text, text area, select, search, character count), switch, checkbox, segmented control, dialog, confirm dialog, side panel, tabs, badges, sample tags with explanations, reference codes, notices, empty, loading (skeleton) and error states, file upload with type/size/count validation, ruled tables, action menu, toasts, avatar; numbered transcript, typing row and composer; meter list, trend line, column chart and summary line, each with a table view.
+- **Creator workspace:** overview, my simulations (filters, search, reference codes, row actions), full-screen simulation editor (details, character, scenario, evaluation, knowledge, test console, publish checklist; validation after a field is left; unsaved-changes guard; drafts saved in this browser), knowledge bases, workshops (with the free-tier capacity warning), results and analytics, settings, AI provider management, and the `/design-system` documentation page.
+- **Participant workspace:** a separate layout with no creator controls: introduction and character profile, numbered conversation, end confirmation, and a personal feedback report whose criteria cite turn numbers; selecting a citation highlights the turn.
+- **API:** evaluations cite utterance numbers (`evidenceRefs`, validated server-side to learner turns only); creator (studio) demo routes; a draft fixture; routing order in `/api/health`; version 0.2.0.
+- **Performance:** screens load on demand (React.lazy), so participants do not download the creator workspace.
+- **Documentation:** apps/web/DESIGN.md and `.impeccable/design.json` (design system), apps/web/PRODUCT.md, ARCHITECTURE.md section 12 and ADR-012 to ADR-015, SPEC.md sections 11 and 12, updated ROADMAP, MANUAL_ACTIONS and KNOWN_LIMITATIONS.
+
+### Verification results (2026-11-26)
+
+| Check                      | Result                                                                                                                                                                                  |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run typecheck`        | Pass                                                                                                                                                                                    |
+| `npm run lint`             | Pass, 0 warnings                                                                                                                                                                        |
+| `npm run format:check`     | Pass                                                                                                                                                                                    |
+| `npm test`                 | Pass: 113 tests in 11 files (shared 16, api 68, web 29)                                                                                                                                 |
+| `npm run build`            | Pass. Web core chunk 585 kB (183 kB gzip) plus per-screen chunks of 1.5 to 7 kB gzip. Worker 548 KiB (123 KiB gzip)                                                                     |
+| `npm run test:e2e`         | Pass: 51 tests (17 scenarios × desktop, tablet, mobile), including axe-core WCAG 2.1 A/AA scans on every screen with zero serious or critical violations, and no horizontal page scroll |
+| Playwright screenshots     | Every screen captured at 1440×900, 820×1180 and 390×844 and reviewed                                                                                                                    |
+| Independent design review  | Full review returned "fix" with eight findings; all eight and two follow-ups resolved; final disposition "ship"                                                                         |
+| Mechanical design detector | No findings                                                                                                                                                                             |
+
+Problems found through screenshots and review, and fixed:
+
+- Reference codes wrapped at the hyphen; registers and charts forced sideways scrolling on phones (grid items without `min-w-0`; table overlays escaping their scroll region); a responsive `hidden` class lost to a component's own display class; the editor back link wrapped.
+- The participant's message appeared only after the reply arrived; sending is now optimistic, with the text restored to the composer if sending fails.
+- Analytics read as a KPI-card dashboard; it is now one ruled sheet. Trend labels collided with the target label; week axis showed bare numbers instead of dates.
+- Citations on phones jumped 1,500 px to the transcript; the cited turn now appears in place below 1024 px.
+- Signed values rendered as "9+" in Hebrew text; they are now isolated left to right.
+- Demo and sample disclosures were repeated up to three times per page; each page now carries one tag plus the global banner.
+- Motion beyond the 150–200 ms contract, a decorative pulse, a blurred header, an eyebrow label above the character name, decorative magenta bullets, and clipped mobile tabs.
+
+### Mock-only and sample functionality
+
+- Character replies and evaluations come from the deterministic mock (unchanged from Phase 1), labelled as simulated.
+- Knowledge bases, workshops and analytics show fictional sample data, labelled "נתוני דוגמה"; uploads are validated in the browser and never sent.
+- Simulation drafts and team settings are saved in this browser only, labelled in the editor and settings.
+- Publishing and duplication are shown but disabled, with the phase that enables them.
+
+### Blockers
+
+None for Phase 2. Open decisions are in [MANUAL_ACTIONS.md](MANUAL_ACTIONS.md): hosting, logo file, provider data-protection review, workshop capacity, CI allowance.
+
+### Logo applied (2026-11-26, after the Phase 2 commit)
+
+- The logo supplied by the product owner is used on the plum rail (40 px) and on a plum tile in the white creator and participant headers (28 px), and as favicon and home-screen icon. The off-brand blue icon and theme colour left from Phase 1 were replaced.
+- The source file is stored unchanged; web copies had near-invisible background-removal haze removed and were resized (details in `apps/web/brand/README.md`). The UI copy is 17 kB.
+- A "Logo" section on `/design-system` shows both treatments. DESIGN.md's typographic wordmark rule became the Logo Rule.
+- Verified with screenshots at 1440, 820 and 390 px (no horizontal scroll) and the full check and E2E suites; results in the commit message.
+- Open: vector master, light-background version, brand guideline and the exact magenta (MANUAL_ACTIONS B2).
+
+### Open design options (not blocking)
+
+From the design review: behaviour anchors on each criterion (what 50, 70 and 90 look like); highlighting the quoted span inside a cited turn; observation-form column headings on the report; a printed-sheet header (reference, pseudonym, date, version); completion state per editor tab. Tracked in ROADMAP Phase 7.
+
+---
+
+## Phase 1 - Foundation
+
+**Status:** complete · **Date:** 2026-11-26 · **Branch:** `ccr-3f21c6aa-wbu182` (committed locally, not pushed)
+
+### Delivered
+
+- npm workspaces monorepo: `apps/web`, `apps/api`, `packages/shared`, `e2e`.
+- Toolchain: TypeScript 6.0.3 (strict), ESLint 10 flat config (zero warnings), Prettier, Vitest 5.1.2, Playwright 1.65.1, Wrangler 4.168.0, Vite 8.4.0, Tailwind CSS 4.3.5, React 19.3.1, React Router 8.5.3, Hono 4.13.22, Zod 4.6.7.
+- Shared Zod contracts for simulations, learner-safe views, turns, evaluations, health and errors.
+- API Worker: configuration validation, request IDs, security headers, CORS allowlist, body limit, generic error handling, health endpoint, demo routes.
+- AI gateway core: zero-cost guard, data-class policy, ordered fallback, cooldowns after quota failures, session affinity, output acceptance check, token ceiling, timeouts. Catalogue of all six providers.
+- Deterministic mock provider with scripted role-play and heuristic evaluation.
+- Role-play engine (stance tracking, turn limits, context window, guardrails) and independent evaluation engine (strict output validation, server-side weighted scoring).
+- Two fictional Hebrew demo simulations: managerial feedback and customer service.
+- Web: Hebrew-first RTL shell with English, responsive sidebar and mobile drawer, persistent demo banner, connection status, dashboard with honest module status, simulations list, demo player with evaluation, system status page, placeholders for planned modules, 404 and error pages.
+- Documentation: README, SPEC, ARCHITECTURE, ROADMAP, CLAUDE.md, `.env.example`, and these docs.
+
+### Verification results
+
+All results below were produced in the development environment on 2026-11-26.
+
+| Check                             | Result                                                                                                                                   |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run typecheck`               | Pass (root configs and all three workspaces)                                                                                             |
+| `npm run lint`                    | Pass, 0 warnings                                                                                                                         |
+| `npm run format:check`            | Pass                                                                                                                                     |
+| `npm test`                        | Pass: 94 tests in 10 files (shared 16, api 60, web 18)                                                                                   |
+| `npm run build`                   | Pass. Web JS 507 kB (157 kB gzip), CSS 31 kB (7.7 kB gzip). Worker bundle 540 KiB (122 KiB gzip), minified                               |
+| `npm run test:e2e`                | Pass: 33 tests (11 scenarios × desktop, tablet, mobile), including axe-core WCAG 2.1 A/AA scans with zero serious or critical violations |
+| `wrangler dev` runtime smoke test | Pass: health and a Hebrew demo turn served by `workerd` with the correct CORS header                                                     |
+| `npm run dev`                     | Pass: web served in Hebrew RTL; `/api` proxied to the Worker                                                                             |
+
+Issues found and fixed during verification:
+
+- Mock evaluator calibration: a conversation showing each target behaviour once scored below the target. Recalibrated.
+- Accessibility: the language button's visible text was not part of its accessible name (WCAG 2.5.3); a phase label on the active navigation item fell below the 4.5:1 contrast ratio; the scrollable transcript and providers table were not keyboard-reachable on mobile. All fixed and covered by the E2E scans.
+- Invisible Unicode characters in a guardrail regex were replaced with explicit escapes.
+- A duplicated icon in the simulated-evaluation notice, found in visual review, was removed.
+
+### Verified functionality (real, not simulated)
+
+- Navigation shell, routing, deep links, 404 handling, Hebrew/English switching with persisted preference.
+- API validation, CORS, security headers, error responses, configuration handling, and demo routes being disabled by default in production.
+- AI gateway routing policy: verified with fake providers in unit tests (fallback, cooldown, affinity, data-class refusal, unlisted-provider refusal, timeout, token ceiling, paid-provider rejection).
+- Learner-safe projection: hidden persona fields and evaluator instructions never reach the browser.
+- Prompt-injection handling in the role-play path: flagged input keeps the character in role and does not move its stance; canary leaks are rejected.
+
+### Mock-only functionality
+
+- All character replies come from fixed scripts selected by heuristic stance. No language model is involved.
+- All evaluations come from keyword heuristics. Scores demonstrate the feedback structure only and are not a valid assessment.
+- Both demo simulations are fictional fixtures held in code.
+
+### Not implemented (by design, later phases)
+
+Authentication, database and tenancy, real AI provider adapters, shared quota state (Durable Objects), authoring, knowledge base, publishing, workshops, analytics, voice, CI and deployment.
+
+### Blockers
+
+None for Phase 1. Decisions needed before or during Phase 2 are listed in [MANUAL_ACTIONS.md](MANUAL_ACTIONS.md).
+
+### Deviations from the brief
+
+| Brief                         | What was done                                               | Reason                                                                                          |
+| ----------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Latest dependency versions    | TypeScript pinned to 6.0.3 rather than 7.x                  | `typescript-eslint` does not support TypeScript 7 yet                                           |
+| Cloudflare Pages for frontend | Build kept host-agnostic; Workers Static Assets recommended | Cloudflare's own Pages docs now say to start new projects on Workers (ARCHITECTURE.md, ADR-010) |
+| Accessible UI lint rules      | axe-core in E2E instead of `eslint-plugin-jsx-a11y`         | The plugin does not support ESLint 10                                                           |
+| NGG branding                  | Provisional neutral design tokens                           | No official brand assets were available; requested in MANUAL_ACTIONS.md                         |

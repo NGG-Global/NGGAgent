@@ -1,0 +1,17 @@
+{
+  "name": "@ngg/supabase",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Database migrations, rollback, checks and security tests for the ngg_simulation schema",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "lint:migrations": "node scripts/lint-migrations.ts",
+    "bundle": "node scripts/bundle.ts"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.0",
+    "pg": "8.23.1",
+    "@types/pg": "8.23.1"
+  }
+}

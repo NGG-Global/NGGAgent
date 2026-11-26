@@ -1,0 +1,735 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-26T12:00:00Z",
+  "title": "Design System: NGG Simulation Studio",
+  "extensions": {
+    "colorMeta": {
+      "magenta": {
+        "role": "primary",
+        "displayName": "Brand Magenta",
+        "tonalRamp": [
+          "#7a0046",
+          "#a3005d",
+          "#c4006f",
+          "#ec008c",
+          "#ff66b8",
+          "#f6a8d1",
+          "#fbd9eb",
+          "#fdf0f7"
+        ],
+        "contrast": "4.25:1 on white, 3.9:1 on canvas: focus, underlines, field focus border, data emphasis only"
+      },
+      "accent": {
+        "role": "primary",
+        "displayName": "Accessible Magenta",
+        "tonalRamp": [
+          "#7a0046",
+          "#a3005d",
+          "#c4006f",
+          "#ec008c",
+          "#ff66b8",
+          "#f6a8d1",
+          "#fbd9eb",
+          "#fdf0f7"
+        ],
+        "contrast": "5.87:1 on white; text and filled buttons"
+      },
+      "accent-hover": {
+        "role": "primary",
+        "displayName": "Magenta Hover",
+        "tonalRamp": [
+          "#7a0046",
+          "#a3005d",
+          "#c4006f",
+          "#ec008c",
+          "#ff66b8",
+          "#f6a8d1",
+          "#fbd9eb",
+          "#fdf0f7"
+        ],
+        "contrast": "6.99:1 on highlight"
+      },
+      "accent-pressed": {
+        "role": "primary",
+        "displayName": "Magenta Pressed",
+        "tonalRamp": [
+          "#7a0046",
+          "#a3005d",
+          "#c4006f",
+          "#ec008c",
+          "#ff66b8",
+          "#f6a8d1",
+          "#fbd9eb",
+          "#fdf0f7"
+        ]
+      },
+      "rail-accent": {
+        "role": "primary",
+        "displayName": "Rail Magenta",
+        "tonalRamp": [
+          "#7a0046",
+          "#a3005d",
+          "#c4006f",
+          "#ec008c",
+          "#ff66b8",
+          "#f6a8d1",
+          "#fbd9eb",
+          "#fdf0f7"
+        ],
+        "contrast": "6.07:1 on plum"
+      },
+      "highlight": {
+        "role": "primary",
+        "displayName": "Highlighter Tint",
+        "tonalRamp": [
+          "#7a0046",
+          "#a3005d",
+          "#c4006f",
+          "#ec008c",
+          "#ff66b8",
+          "#f6a8d1",
+          "#fbd9eb",
+          "#fdf0f7"
+        ]
+      },
+      "highlight-rule": {
+        "role": "primary",
+        "displayName": "Highlighter Ring",
+        "tonalRamp": [
+          "#7a0046",
+          "#a3005d",
+          "#c4006f",
+          "#ec008c",
+          "#ff66b8",
+          "#f6a8d1",
+          "#fbd9eb",
+          "#fdf0f7"
+        ]
+      },
+      "magenta-tint": {
+        "role": "primary",
+        "displayName": "Selection and Focus Ring Tint",
+        "tonalRamp": [
+          "#7a0046",
+          "#a3005d",
+          "#c4006f",
+          "#ec008c",
+          "#ff66b8",
+          "#f6a8d1",
+          "#fbd9eb",
+          "#fdf0f7"
+        ]
+      },
+      "plum": {
+        "role": "secondary",
+        "displayName": "Deep Plum",
+        "tonalRamp": [
+          "#241c35",
+          "#2e2542",
+          "#3a2f52",
+          "#5e4b8b",
+          "#a79db8",
+          "#c9c2d6",
+          "#e8e4f0",
+          "#f6f4f9"
+        ],
+        "contrast": "16.25:1 on white, 14.92:1 on canvas"
+      },
+      "rail-hover": {
+        "role": "secondary",
+        "displayName": "Rail Hover",
+        "tonalRamp": [
+          "#241c35",
+          "#2e2542",
+          "#3a2f52",
+          "#5e4b8b",
+          "#a79db8",
+          "#c9c2d6",
+          "#e8e4f0",
+          "#f6f4f9"
+        ]
+      },
+      "rail-active": {
+        "role": "secondary",
+        "displayName": "Rail Active",
+        "tonalRamp": [
+          "#241c35",
+          "#2e2542",
+          "#3a2f52",
+          "#5e4b8b",
+          "#a79db8",
+          "#c9c2d6",
+          "#e8e4f0",
+          "#f6f4f9"
+        ],
+        "contrast": "white text 12.29:1"
+      },
+      "rail-muted": {
+        "role": "secondary",
+        "displayName": "Rail Muted Text",
+        "tonalRamp": [
+          "#241c35",
+          "#2e2542",
+          "#3a2f52",
+          "#5e4b8b",
+          "#a79db8",
+          "#c9c2d6",
+          "#e8e4f0",
+          "#f6f4f9"
+        ],
+        "contrast": "9.42:1 on plum"
+      },
+      "data": {
+        "role": "secondary",
+        "displayName": "Data Plum",
+        "tonalRamp": [
+          "#241c35",
+          "#2e2542",
+          "#3a2f52",
+          "#5e4b8b",
+          "#a79db8",
+          "#c9c2d6",
+          "#e8e4f0",
+          "#f6f4f9"
+        ],
+        "contrast": "7.36:1 on white"
+      },
+      "plum-quiet": {
+        "role": "secondary",
+        "displayName": "Quiet Plum",
+        "tonalRamp": [
+          "#241c35",
+          "#2e2542",
+          "#3a2f52",
+          "#5e4b8b",
+          "#a79db8",
+          "#c9c2d6",
+          "#e8e4f0",
+          "#f6f4f9"
+        ]
+      },
+      "data-track": {
+        "role": "secondary",
+        "displayName": "Meter Track",
+        "tonalRamp": [
+          "#241c35",
+          "#2e2542",
+          "#3a2f52",
+          "#5e4b8b",
+          "#a79db8",
+          "#c9c2d6",
+          "#e8e4f0",
+          "#f6f4f9"
+        ]
+      },
+      "plum-wash": {
+        "role": "secondary",
+        "displayName": "Plum Wash",
+        "tonalRamp": [
+          "#241c35",
+          "#2e2542",
+          "#3a2f52",
+          "#5e4b8b",
+          "#a79db8",
+          "#c9c2d6",
+          "#e8e4f0",
+          "#f6f4f9"
+        ]
+      },
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Canvas",
+        "tonalRamp": [
+          "#27272a",
+          "#3f3f46",
+          "#52525b",
+          "#5f5f68",
+          "#71717a",
+          "#8e8e96",
+          "#d4d4d8",
+          "#f5f5f7"
+        ]
+      },
+      "sheet": {
+        "role": "neutral",
+        "displayName": "Sheet White",
+        "tonalRamp": [
+          "#27272a",
+          "#3f3f46",
+          "#52525b",
+          "#5f5f68",
+          "#71717a",
+          "#8e8e96",
+          "#d4d4d8",
+          "#f5f5f7"
+        ]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Muted Ink",
+        "tonalRamp": [
+          "#27272a",
+          "#3f3f46",
+          "#52525b",
+          "#5f5f68",
+          "#71717a",
+          "#8e8e96",
+          "#d4d4d8",
+          "#f5f5f7"
+        ],
+        "contrast": "7.73:1 on white, 7.1:1 on canvas"
+      },
+      "ink-subtle": {
+        "role": "neutral",
+        "displayName": "Brand Neutral",
+        "tonalRamp": [
+          "#27272a",
+          "#3f3f46",
+          "#52525b",
+          "#5f5f68",
+          "#71717a",
+          "#8e8e96",
+          "#d4d4d8",
+          "#f5f5f7"
+        ],
+        "contrast": "4.83:1 on white; 4.44:1 on canvas, not for text there"
+      },
+      "ink-on-canvas": {
+        "role": "neutral",
+        "displayName": "Canvas Meta",
+        "tonalRamp": [
+          "#27272a",
+          "#3f3f46",
+          "#52525b",
+          "#5f5f68",
+          "#71717a",
+          "#8e8e96",
+          "#d4d4d8",
+          "#f5f5f7"
+        ],
+        "contrast": "5.80:1 on canvas"
+      },
+      "field": {
+        "role": "neutral",
+        "displayName": "Field Border",
+        "tonalRamp": [
+          "#27272a",
+          "#3f3f46",
+          "#52525b",
+          "#5f5f68",
+          "#71717a",
+          "#8e8e96",
+          "#d4d4d8",
+          "#f5f5f7"
+        ],
+        "contrast": "3.25:1 on white"
+      },
+      "rule-strong": {
+        "role": "neutral",
+        "displayName": "Strong Hairline",
+        "tonalRamp": [
+          "#27272a",
+          "#3f3f46",
+          "#52525b",
+          "#5f5f68",
+          "#71717a",
+          "#8e8e96",
+          "#d4d4d8",
+          "#f5f5f7"
+        ]
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "tonalRamp": [
+          "#27272a",
+          "#3f3f46",
+          "#52525b",
+          "#5f5f68",
+          "#71717a",
+          "#8e8e96",
+          "#d4d4d8",
+          "#f5f5f7"
+        ]
+      },
+      "success": {
+        "role": "status",
+        "displayName": "Success",
+        "tonalRamp": [
+          "#0f3d22",
+          "#166534",
+          "#1f7a43",
+          "#3d9a62",
+          "#7cc496",
+          "#bbe5c8",
+          "#dcf3e3",
+          "#ecfdf3"
+        ],
+        "contrast": "6.76:1 on success-bg"
+      },
+      "success-bg": {
+        "role": "status",
+        "displayName": "Success Tint",
+        "tonalRamp": [
+          "#0f3d22",
+          "#166534",
+          "#1f7a43",
+          "#3d9a62",
+          "#7cc496",
+          "#bbe5c8",
+          "#dcf3e3",
+          "#ecfdf3"
+        ]
+      },
+      "success-rule": {
+        "role": "status",
+        "displayName": "Success Ring",
+        "tonalRamp": [
+          "#0f3d22",
+          "#166534",
+          "#1f7a43",
+          "#3d9a62",
+          "#7cc496",
+          "#bbe5c8",
+          "#dcf3e3",
+          "#ecfdf3"
+        ]
+      },
+      "warning": {
+        "role": "status",
+        "displayName": "Warning",
+        "tonalRamp": [
+          "#5c2a09",
+          "#92400e",
+          "#b45309",
+          "#d97706",
+          "#f0b44c",
+          "#f5d48a",
+          "#fbe8bf",
+          "#fff7e6"
+        ],
+        "contrast": "6.65:1 on warning-bg"
+      },
+      "warning-bg": {
+        "role": "status",
+        "displayName": "Warning Tint",
+        "tonalRamp": [
+          "#5c2a09",
+          "#92400e",
+          "#b45309",
+          "#d97706",
+          "#f0b44c",
+          "#f5d48a",
+          "#fbe8bf",
+          "#fff7e6"
+        ]
+      },
+      "warning-rule": {
+        "role": "status",
+        "displayName": "Warning Ring",
+        "tonalRamp": [
+          "#5c2a09",
+          "#92400e",
+          "#b45309",
+          "#d97706",
+          "#f0b44c",
+          "#f5d48a",
+          "#fbe8bf",
+          "#fff7e6"
+        ]
+      },
+      "danger": {
+        "role": "status",
+        "displayName": "Danger",
+        "tonalRamp": [
+          "#5f1111",
+          "#991b1b",
+          "#b42323",
+          "#d14343",
+          "#e98a8a",
+          "#f5c2c2",
+          "#fadcdc",
+          "#fef2f2"
+        ],
+        "contrast": "7.6:1 on danger-bg"
+      },
+      "danger-bg": {
+        "role": "status",
+        "displayName": "Danger Tint",
+        "tonalRamp": [
+          "#5f1111",
+          "#991b1b",
+          "#b42323",
+          "#d14343",
+          "#e98a8a",
+          "#f5c2c2",
+          "#fadcdc",
+          "#fef2f2"
+        ]
+      },
+      "danger-rule": {
+        "role": "status",
+        "displayName": "Danger Ring",
+        "tonalRamp": [
+          "#5f1111",
+          "#991b1b",
+          "#b42323",
+          "#d14343",
+          "#e98a8a",
+          "#f5c2c2",
+          "#fadcdc",
+          "#fef2f2"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "The overall score on the participant report only."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Participant page titles."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Creator page titles."
+      },
+      "section": {
+        "displayName": "Section",
+        "purpose": "Sheet headers, chart captions, criteria headings."
+      },
+      "reading": {
+        "displayName": "Reading",
+        "purpose": "Transcript utterances, evaluation summary, composer; capped at 65ch."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Base size for tables, forms, buttons and navigation."
+      },
+      "label": {
+        "displayName": "Label / Meta",
+        "purpose": "Hints, table headers, speaker labels, badges, citations, small buttons."
+      },
+      "micro": {
+        "displayName": "Micro",
+        "purpose": "Chart axes, tab counters, version line."
+      }
+    },
+    "shadows": [
+      {
+        "name": "overlay",
+        "value": "0 16px 40px -12px rgb(36 28 53 / 0.28), 0 2px 8px rgb(36 28 53 / 0.08)",
+        "purpose": "Dialogs, drawers, popovers, menus and chart tooltips only."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-standard",
+        "value": "cubic-bezier(0.2, 0, 0, 1)",
+        "purpose": "Easing for all state transitions."
+      },
+      {
+        "name": "duration-state",
+        "value": "150ms",
+        "purpose": "Colour, border and press changes on buttons, fields, rows, tabs, rail items, citations."
+      },
+      {
+        "name": "duration-evidence",
+        "value": "200ms",
+        "purpose": "Transcript row highlight, evidence flash and meter width changes."
+      },
+      {
+        "name": "focus-ring",
+        "value": "outline: 2px solid #ec008c; outline-offset: 2px",
+        "purpose": "Global keyboard focus; #ff66b8 on the plum rail."
+      },
+      {
+        "name": "modal-scrim",
+        "value": "rgb(36 28 53 / 0.45)",
+        "purpose": "Backdrop behind dialogs and drawers."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      }
+    ],
+    "layout": {
+      "railWidth": "240px",
+      "headerHeight": "56px",
+      "creatorMaxWidth": "72rem",
+      "participantMaxWidth": "64rem",
+      "reportTranscriptColumn": "22rem",
+      "proseMeasure": "65ch"
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The single filled action on a screen.",
+      "html": "<button class=\"ds-btn-primary\">New simulation</button>",
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px;border:0;border-radius:6px;background:#c4006f;color:#fff;font:500 14px/20px 'Heebo Variable',Heebo,Arial,sans-serif;transition:background-color 150ms cubic-bezier(0.2,0,0,1),transform 150ms cubic-bezier(0.2,0,0,1);cursor:pointer}.ds-btn-primary:hover{background:#a3005d}.ds-btn-primary:active{background:#7a0046;transform:translateY(1px)}.ds-btn-primary:focus-visible{outline:2px solid #ec008c;outline-offset:2px}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Default button variant.",
+      "html": "<button class=\"ds-btn-secondary\">Print</button>",
+      "css": ".ds-btn-secondary{height:40px;padding:0 16px;border:1px solid #d4d4d8;border-radius:6px;background:#fff;color:#241c35;font:500 14px/20px 'Heebo Variable',Heebo,Arial,sans-serif;transition:background-color 150ms,border-color 150ms;cursor:pointer}.ds-btn-secondary:hover{background:#f6f4f9;border-color:#c9c2d6}.ds-btn-secondary:focus-visible{outline:2px solid #ec008c;outline-offset:2px}"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Field-bordered input with magenta focus border and tint ring.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">Simulation title</span><input class=\"ds-input\" placeholder=\"e.g. Feedback conversation\"></label>",
+      "css": ".ds-field{display:grid;gap:6px;font-family:'Heebo Variable',Heebo,Arial,sans-serif}.ds-field-label{font:500 14px/20px inherit;color:#241c35}.ds-input{height:40px;padding:0 12px;border:1px solid #8e8e96;border-radius:6px;background:#fff;color:#241c35;font:400 14px/20px 'Heebo Variable',Heebo,Arial,sans-serif;caret-color:#c4006f;transition:border-color 150ms,box-shadow 150ms}.ds-input::placeholder{color:#71717a}.ds-input:hover{border-color:#5e4b8b}.ds-input:focus-visible{outline:none;border-color:#ec008c;box-shadow:0 0 0 2px #fbd9eb}"
+    },
+    {
+      "name": "Rail Navigation",
+      "kind": "nav",
+      "refersTo": "rail-item",
+      "description": "Plum navigation field; active item takes the rail magenta icon.",
+      "html": "<nav class=\"ds-rail\"><a class=\"ds-rail-item ds-active\" href=\"#\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"m12 2 10 5-10 5L2 7z\"/><path d=\"m2 17 10 5 10-5\"/><path d=\"m2 12 10 5 10-5\"/></svg>My simulations</a><a class=\"ds-rail-item\" href=\"#\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M2 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H2z\"/><path d=\"M22 4h-7a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h8z\"/></svg>Knowledge bases</a></nav>",
+      "css": ".ds-rail{width:240px;padding:12px;background:#241c35;display:grid;gap:2px;font-family:'Heebo Variable',Heebo,Arial,sans-serif}.ds-rail-item{display:flex;align-items:center;gap:12px;height:36px;padding:0 12px;border-radius:6px;color:#c9c2d6;font:500 14px/20px inherit;text-decoration:none;transition:background-color 150ms,color 150ms}.ds-rail-item:hover{background:#2e2542;color:#fff}.ds-rail-item.ds-active{background:#3a2f52;color:#fff}.ds-rail-item.ds-active svg{color:#ff66b8}.ds-rail-item:focus-visible{outline:2px solid #ff66b8;outline-offset:2px}"
+    },
+    {
+      "name": "Status Badge",
+      "kind": "chip",
+      "refersTo": "badge",
+      "description": "Status as text plus dot, never colour alone.",
+      "html": "<span class=\"ds-badge\"><span class=\"ds-badge-dot\"></span>Published</span>",
+      "css": ".ds-badge{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:9999px;background:#ecfdf3;color:#166534;box-shadow:inset 0 0 0 1px #bbe5c8;font:500 13px/20px 'Heebo Variable',Heebo,Arial,sans-serif}.ds-badge-dot{width:6px;height:6px;border-radius:50%;background:#166534}"
+    },
+    {
+      "name": "Register Sheet",
+      "kind": "card",
+      "refersTo": "sheet",
+      "description": "White sheet with hairline-ruled register rows; the one container.",
+      "html": "<section class=\"ds-sheet\"><header class=\"ds-sheet-head\">Simulations</header><div class=\"ds-row\"><span class=\"ds-ref\">SIM-001</span><span class=\"ds-title\">Feedback conversation<small>8 turns · 4 criteria</small></span></div><div class=\"ds-row\"><span class=\"ds-ref\">SIM-002</span><span class=\"ds-title\">Customer service: delayed order<small>6 turns · 3 criteria</small></span></div></section>",
+      "css": ".ds-sheet{border:1px solid #e4e4e7;border-radius:10px;background:#fff;font-family:'Heebo Variable',Heebo,Arial,sans-serif;color:#241c35}.ds-sheet-head{min-height:48px;display:flex;align-items:center;padding:10px 16px;border-bottom:1px solid #e4e4e7;font:600 15px/24px inherit}.ds-row{display:flex;gap:24px;padding:12px 16px;border-bottom:1px solid #e4e4e7;transition:background-color 150ms;cursor:pointer}.ds-row:last-child{border-bottom:0}.ds-row:hover{background:rgba(246,244,249,.7)}.ds-ref{font:500 14px/20px inherit;color:#52525b;font-variant-numeric:tabular-nums;direction:ltr}.ds-title{display:grid;font:500 14px/20px inherit}.ds-title small{font:400 13px/20px inherit;color:#71717a}"
+    },
+    {
+      "name": "Numbered Transcript Turn",
+      "kind": "custom",
+      "refersTo": "turn-number",
+      "description": "Turn-number gutter; the cited turn takes the highlighter.",
+      "html": "<ol class=\"ds-transcript\"><li class=\"ds-turn\"><span class=\"ds-n\">1</span><div><p class=\"ds-who\">Yoav</p><p class=\"ds-said\">Hi, I saw we have a meeting. Is everything all right?</p></div></li><li class=\"ds-turn ds-me ds-cited\"><span class=\"ds-n\">2</span><div><p class=\"ds-who\">Me</p><p class=\"ds-said\">I wanted to talk about last week's delayed release and its effect on the client.</p></div></li></ol>",
+      "css": ".ds-transcript{list-style:none;margin:0;padding:0;border:1px solid #e4e4e7;border-radius:10px;overflow:hidden;font-family:'Heebo Variable',Heebo,Arial,sans-serif;color:#241c35}.ds-turn{display:grid;grid-template-columns:2.25rem minmax(0,1fr);column-gap:8px;padding:12px 16px;border-bottom:1px solid #e4e4e7;background:#fff;transition:background-color 200ms}.ds-turn:last-child{border-bottom:0}.ds-me{background:rgba(246,244,249,.6)}.ds-cited{background:#fdf0f7}.ds-n{display:grid;place-items:center;width:24px;height:24px;margin-top:2px;border-radius:50%;font:500 13px/20px inherit;font-variant-numeric:tabular-nums;color:#71717a}.ds-cited .ds-n{background:#c4006f;color:#fff}.ds-who{margin:0;font:600 13px/20px inherit}.ds-me .ds-who{color:#3a2f52}.ds-said{margin:2px 0 0;font:400 15px/28px inherit}"
+    },
+    {
+      "name": "Evidence Citation",
+      "kind": "chip",
+      "refersTo": "citation",
+      "description": "Cites a turn number. Selecting it highlights that turn; from 1024px it scrolls the side transcript to the turn, and below 1024px it shows the cited turn in place under the criterion without moving the page.",
+      "html": "<span class=\"ds-cites\"><button class=\"ds-cite ds-on\" aria-pressed=\"true\">Turn 2</button><button class=\"ds-cite\" aria-pressed=\"false\">Turn 4</button></span>",
+      "css": ".ds-cites{display:inline-flex;gap:6px}.ds-cite{height:24px;padding:0 8px;border:0;border-radius:9999px;background:#fdf0f7;color:#a3005d;box-shadow:inset 0 0 0 1px #f6a8d1;font:500 13px/20px 'Heebo Variable',Heebo,Arial,sans-serif;font-variant-numeric:tabular-nums;transition:background-color 150ms,color 150ms;cursor:pointer}.ds-cite:hover{background:#fbd9eb}.ds-cite.ds-on{background:#c4006f;color:#fff;box-shadow:inset 0 0 0 1px #c4006f}.ds-cite:focus-visible{outline:2px solid #ec008c;outline-offset:2px}"
+    },
+    {
+      "name": "Criterion Meter",
+      "kind": "custom",
+      "description": "Single plum series with a target tick; magenta only when emphasised.",
+      "html": "<div class=\"ds-meter\"><span class=\"ds-meter-label\">Active listening</span><span class=\"ds-track\"><span class=\"ds-fill\" style=\"width:75%\"></span><span class=\"ds-target\" style=\"inset-inline-start:70%\"></span></span><span class=\"ds-score\">75</span></div>",
+      "css": ".ds-meter{display:grid;grid-template-columns:10rem minmax(0,1fr) 3rem;align-items:center;gap:16px;font-family:'Heebo Variable',Heebo,Arial,sans-serif;color:#241c35}.ds-meter-label{font:500 14px/20px inherit}.ds-track{position:relative;display:block;height:8px;border-radius:9999px;background:#e8e4f0}.ds-fill{position:absolute;inset-block:0;inset-inline-start:0;border-radius:9999px;background:#5e4b8b;transition:width 200ms cubic-bezier(0.2,0,0,1)}.ds-target{position:absolute;top:-4px;bottom:-4px;width:2px;border-radius:9999px;background:#241c35}.ds-score{text-align:end;font:600 14px/20px inherit;font-variant-numeric:tabular-nums}"
+    },
+    {
+      "name": "Summary Line",
+      "kind": "custom",
+      "description": "Key figures in one ruled line with vertical hairlines; on phones a two-column grid with bare signed changes and one comparison caption.",
+      "html": "<dl class=\"ds-summary\"><div class=\"ds-fig\"><dt>Sessions</dt><dd>42<span class=\"ds-delta\">&#x2066;+9&#x2069; vs last month</span></dd></div><div class=\"ds-fig\"><dt>Average score</dt><dd>71<span class=\"ds-delta\">&#x2066;+3&#x2069; vs last month</span></dd></div></dl>",
+      "css": ".ds-summary{display:flex;flex-wrap:wrap;margin:0;font-family:'Heebo Variable',Heebo,Arial,sans-serif;color:#241c35}.ds-fig{padding-inline-end:24px;margin-inline-end:24px;border-inline-end:1px solid #e4e4e7}.ds-fig:last-child{border:0;margin:0;padding:0}.ds-fig dt{font:400 13px/20px inherit;color:#52525b}.ds-fig dd{margin:2px 0 0;font:600 20px/28px inherit;font-variant-numeric:tabular-nums}.ds-delta{display:block;font:500 13px/20px inherit;color:#166534}@media (max-width:639px){.ds-summary{display:grid;grid-template-columns:1fr 1fr;row-gap:16px}.ds-fig{border:0;margin:0}}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Evidence Sheet",
+    "overview": "The product reads like an assessment-centre observation form. Feedback is trusted because every judgement points at what was said: turns are numbered in a gutter, criteria are anchored to observable behaviour, and each criterion cites the turn numbers that support it. Records are kept in ruled registers on white sheets, not in tiles or cards, and the conversation is a numbered transcript, not a stream of chat bubbles.\n\nTwo workspaces share one system. The creator workspace (NGG's learning team, desktop-first, dense) puts a deep plum navigation rail at the reading start and lays white sheets on a cool grey canvas. The participant workspace (client employees, any device, often a single visit) drops the rail entirely: a white ground, a three-step indicator (briefing, conversation, feedback) in the header and a single reading column. Magenta behaves like a highlighter pen: it marks cited evidence, the current turn, the one primary action on a screen and keyboard focus, and almost nothing else.\n\nThe build rejects KPI-card dashboards, chat-toy bubbles, gradients, oversized headings and decorative imagery. The app ships no raster images; icons are line icons from Lucide, used as labels beside text, not as decoration.",
+    "keyCharacteristics": [
+      "Ruled registers and hairline-divided sheets instead of cards.",
+      "A turn-number gutter that feedback can cite and jump to.",
+      "Plum as structure (rail, headings, data); magenta only as a marker.",
+      "Heebo throughout, with tabular numerals for every figure, count and reference code.",
+      "Native right-to-left layout built on logical properties, with Latin codes kept left-to-right.",
+      "Motion limited to 150-200 ms state changes."
+    ],
+    "rules": [
+      {
+        "name": "The Highlighter Rule",
+        "body": "Magenta marks; it does not decorate. Its only jobs are cited evidence, the current turn, the single primary action, the active tab or nav item, and focus. One filled magenta button per screen.",
+        "section": "colors"
+      },
+      {
+        "name": "The Derived Step Rule",
+        "body": "A colour beyond the five brand primitives exists only because a brand value failed AA for a named job, and its ratio is recorded. Do not add a step without a measured reason.",
+        "section": "colors"
+      },
+      {
+        "name": "The Canvas Meta Rule",
+        "body": "#71717A is for meta text on white. Any secondary text that sits directly on #F5F5F7 uses ink-on-canvas.",
+        "section": "colors"
+      },
+      {
+        "name": "The Weight Not Size Rule",
+        "body": "Hierarchy comes from weight (400, 500, 600) and the ruled structure, not from scale. Headings do not exceed 24px; the 48px figure is reserved for the report score.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Rule",
+        "body": "Any numeral that can be compared with another sits in tabular figures.",
+        "section": "typography"
+      },
+      {
+        "name": "The Logo Rule",
+        "body": "The NGG logo (supplied 2026-11-26, raster only; provenance in apps/web/brand/README.md) is used exactly as supplied, followed by \"Simulation Studio\" in semibold 14px, set left-to-right. Its triangle is light grey, so it always sits on a dark ground: 40px tall directly on the plum rail, and 28px tall on a 36px plum tile on white surfaces. Never redraw, trace, recolour or stretch it; never place it directly on white or canvas.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Sheet Rule",
+        "body": "A shadow means the surface is floating above the page. Anything that sits in the layout uses a hairline instead.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do lay records out as ruled registers on a white sheet with a 1px rule border on the canvas.",
+      "Do give every transcript turn a number in the gutter and let every criterion cite turn numbers.",
+      "Do use accessible magenta (#C4006F) for any magenta text or filled button, and brand magenta (#EC008C) only for focus, underlines, field focus borders and data emphasis.",
+      "Do keep one filled primary button per screen, placed in the page header's action group.",
+      "Do use ink-on-canvas (#5F5F68) for secondary text that sits directly on the canvas.",
+      "Do set every comparable number in tabular figures.",
+      "Do build layout with logical properties (start, end, ps, pe, ms, me) so Hebrew right-to-left is native, and mirror direction-bearing icons (back arrows, send) with the reading direction.",
+      "Do keep reference codes, versions, URLs and chart time axes left-to-right inside Hebrew layouts.",
+      "Do wrap signed numbers and units that are interpolated into right-to-left text in Unicode left-to-right isolates (LRI ... PDI) so \"+9\" never renders as \"9+\".",
+      "Do write Hebrew interface copy in gender-neutral form, addressing the user without gendered verb or adjective endings.",
+      "Do disclose sample data with one sample tag beside the page title, opening its explanation in a popover; demo mode is carried by the global demo banner.",
+      "Do limit motion to 150-200 ms colour, border, width and position changes on the standard easing (cubic-bezier(0.2, 0, 0, 1)), and honour reduced motion.",
+      "Do pair every chart with a table view and a target reference line.",
+      "Do use the overlay shadow only on surfaces that float."
+    ],
+    "donts": [
+      "Don't build KPI-card dashboards or grids of stat tiles; summaries are a single ruled line or a register.",
+      "Don't add page-level amber notice boxes for sample data on creator pages, or make surfaces translucent or blurred.",
+      "Don't render the conversation as chat bubbles or distinguish speakers by colour alone.",
+      "Don't use #EC008C for text or button fills on white (4.25:1), or #71717A on the canvas (4.44:1).",
+      "Don't use magenta as decoration, as a second accent for headings, or for more than one filled action per screen.",
+      "Don't nest sheets, wrap sheets in cards, or add shadows to in-layout surfaces.",
+      "Don't add gradients, raster imagery, illustration or decorative icons.",
+      "Don't set headings larger than 24px; the 48px figure is for the report score alone.",
+      "Don't redraw, recolour, stretch or add effects to the NGG logo, or place it directly on a white or canvas surface; use the plum tile.",
+      "Don't close full-screen pages with an X; use a back link.",
+      "Don't plot more than one data series in plum or use magenta for anything but emphasis in a chart.",
+      "Don't animate entrances, page transitions or decoration; continuous motion is limited to progress indicators (spinner, skeleton, typing dots)."
+    ]
+  }
+}

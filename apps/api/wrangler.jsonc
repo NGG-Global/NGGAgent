@@ -1,0 +1,53 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "ngg-simulation-studio-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  // Do not send Wrangler usage metrics from this project.
+  "send_metrics": false,
+  "minify": true,
+  "upload_source_maps": true,
+  // Non-secret configuration only. Secrets go in .dev.vars locally and `wrangler secret put` remotely.
+  "vars": {
+    "APP_MODE": "demo",
+    "APP_ENV": "development",
+    "CORS_ALLOWED_ORIGINS": "http://localhost:5173,http://localhost:4173",
+    "AI_PROVIDER_ORDER": "mock",
+    // demo | supabase. Supabase mode also needs SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY and a
+    // database connection for the ngg_simulation_api role (docs/SUPABASE_INTEGRATION.md).
+    "AUTH_MODE": "demo",
+  },
+  // Database connection, when approved (docs/SUPABASE_INTEGRATION.md, step 6). Either set the
+  // NGG_DATABASE_URL secret, or create a Hyperdrive configuration and bind it here:
+  // "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<hyperdrive-config-id>" }],
+  //
+  // Daily data retention (transcripts, usage and audit rows). Uses one of the account's
+  // Cron Triggers (5 on the Workers Free plan); enable when deploying with Supabase mode:
+  // "triggers": { "crons": ["17 2 * * *"] },
+
+  // Deployed preview (`npm run deploy:preview`): ONE Worker serves the web app and the API from
+  // the same origin, which the cookie sign-in requires. Static files come from the web build;
+  // only /api/* runs this Worker's code. The top-level settings above stay for local development.
+  "env": {
+    "preview": {
+      "name": "ngg-simulation-studio-preview",
+      "workers_dev": true,
+      // No extra per-version public URLs.
+      "preview_urls": false,
+      "assets": {
+        "directory": "../web/dist",
+        "not_found_handling": "single-page-application",
+        "run_worker_first": ["/api/*"],
+      },
+      // `vars` are not inherited from the top level and must be complete here.
+      "vars": {
+        "APP_MODE": "demo",
+        "APP_ENV": "preview",
+        // Same origin: no cross-origin browser access is needed.
+        "CORS_ALLOWED_ORIGINS": "",
+        "AI_PROVIDER_ORDER": "mock",
+        "AUTH_MODE": "demo",
+      },
+    },
+  },
+}

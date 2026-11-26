@@ -1,0 +1,182 @@
+@import 'tailwindcss';
+
+/*
+ * NGG Simulation Studio design tokens.
+ * Brand primitives were supplied by the product owner on 2026-11-26:
+ *   primary #EC008C · deep plum #241C35 · neutral #71717A · surface #F5F5F7 · white.
+ * Derived steps exist only where a brand value fails WCAG AA for a job
+ * (ratios in DESIGN.md and on the /design-system page).
+ */
+@theme {
+  --font-sans:
+    'Heebo Variable', 'Heebo', 'Noto Sans Hebrew', 'Arial Hebrew', 'Segoe UI', Arial, sans-serif;
+
+  /* Magenta: brand primary. 500 is the brand value (large marks, focus, highlights);
+     600 carries text and filled buttons (5.87:1 on white). */
+  --color-magenta-50: #fdf0f7;
+  --color-magenta-100: #fbd9eb;
+  --color-magenta-200: #f6a8d1;
+  --color-magenta-300: #ff66b8;
+  --color-magenta-500: #ec008c;
+  --color-magenta-600: #c4006f;
+  --color-magenta-700: #a3005d;
+  --color-magenta-800: #7a0046;
+
+  /* Plum: brand deep plum is 900. Navigation field, ink and data. */
+  --color-plum-50: #f6f4f9;
+  --color-plum-100: #e8e4f0;
+  --color-plum-200: #c9c2d6;
+  --color-plum-300: #a79db8;
+  --color-plum-500: #5e4b8b;
+  --color-plum-700: #3a2f52;
+  --color-plum-800: #2e2542;
+  --color-plum-900: #241c35;
+
+  /* Semantic roles. Components use these, not primitives. */
+  --color-canvas: #f5f5f7;
+  --color-sheet: #ffffff;
+  --color-ink: #241c35;
+  --color-ink-muted: #52525b;
+  --color-ink-subtle: #71717a; /* brand neutral: on white only (4.83:1) */
+  --color-ink-on-canvas: #5f5f68; /* secondary text on #F5F5F7 (5.80:1) */
+  --color-rule: #e4e4e7;
+  --color-rule-strong: #d4d4d8;
+  --color-field: #8e8e96; /* form control borders, 3.25:1 */
+  --color-accent: #c4006f;
+  --color-accent-hover: #a3005d;
+  --color-accent-pressed: #7a0046;
+  --color-focus: #ec008c;
+  --color-highlight: #fdf0f7;
+  --color-highlight-rule: #f6a8d1;
+
+  --color-rail: #241c35;
+  --color-rail-hover: #2e2542;
+  --color-rail-active: #3a2f52;
+  --color-rail-ink: #ffffff;
+  --color-rail-muted: #c9c2d6;
+  --color-rail-accent: #ff66b8;
+
+  --color-success: #166534;
+  --color-success-bg: #ecfdf3;
+  --color-success-rule: #bbe5c8;
+  --color-warning: #92400e;
+  --color-warning-bg: #fff7e6;
+  --color-warning-rule: #f5d48a;
+  --color-danger: #991b1b;
+  --color-danger-bg: #fef2f2;
+  --color-danger-rule: #f5c2c2;
+
+  --color-data: #5e4b8b;
+  --color-data-track: #e8e4f0;
+  --color-data-context: #8e8e96;
+  --color-data-emphasis: #c4006f;
+  --color-data-reference: #241c35;
+
+  --text-meta: 0.8125rem;
+  --text-meta--line-height: 1.25rem;
+
+  --radius-control: 6px;
+  --radius-sheet: 10px;
+  --radius-dialog: 14px;
+
+  --shadow-overlay: 0 16px 40px -12px rgb(36 28 53 / 0.28), 0 2px 8px rgb(36 28 53 / 0.08);
+
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    color-scheme: light;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    @apply bg-canvas font-sans text-sm text-ink antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-semibold text-ink;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  a {
+    text-underline-offset: 3px;
+  }
+
+  ::selection {
+    background-color: var(--color-magenta-100);
+    color: var(--color-plum-900);
+  }
+
+  input,
+  textarea {
+    caret-color: var(--color-accent);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-plum-200) transparent;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+}
+
+@layer utilities {
+  /* Rows highlighted as evidence keep the tint while selected. */
+  .evidence-flash {
+    animation: evidence-flash 200ms var(--ease-standard);
+  }
+}
+
+@keyframes evidence-flash {
+  from {
+    background-color: var(--color-magenta-100);
+  }
+}
+
+@keyframes typing-dot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  body {
+    background: #ffffff;
+  }
+
+  [data-print-hide] {
+    display: none !important;
+  }
+}

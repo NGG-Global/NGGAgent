@@ -1,0 +1,158 @@
+# Manual actions for the developer
+
+Last updated: 2026-11-26, end of Phase 3.
+
+Rules for every item below:
+
+- **Never paste a secret (API key, password, token) into the Claude Code conversation**, an issue, a pull request, a commit or a screenshot. Secrets go only into git-ignored local files (`apps/api/.dev.vars`, `.env.local`) or the provider's own secret store.
+- Do not enable billing or add a payment method on any service for this project.
+- Dashboard menu names change over time. Where a navigation path is given, treat the labels as a guide and confirm against the linked official documentation.
+
+## A. Required now (deployment and Phase 3 review)
+
+### A0. Deploy the demo preview to Cloudflare Workers (approved 2026-11-26)
+
+Decisions (product owner, 2026-11-26): Cloudflare Workers; deployment through GitHub Actions, so everything can be done from a tablet. One Worker serves the web app and the API from one address, in demo mode (fictional content, no Supabase, no AI provider). Address: `https://ngg-simulation-studio-preview.<account subdomain>.workers.dev` (for the current account, `https://ngg-simulation-studio-preview.dor-va.workers.dev`).
+
+Done: Cloudflare account on the Free plan (no payment method); API token `ngg-simulation-preview-deploy` from the "Edit Cloudflare Workers" template, limited to the account, expiring after 30 days.
+
+Remaining steps, all in a browser:
+
+1. **Store the token in GitHub.** Open https://github.com/NGG-Global/NGGAgent/settings/secrets/actions (or the repository's **Settings** → **Secrets and variables** → **Actions**), select **New repository secret**, Name `CLOUDFLARE_API_TOKEN`, paste the token as the value, **Add secret**. Never paste it into chat, issues or commits. If the token is no longer at hand, create a new one the same way (My Profile → API Tokens) and delete the old one.
+2. **Confirm GitHub Actions cannot cost money (B5).** For a private repository, GitHub includes a monthly amount of Actions usage and, without a payment method, blocks usage once it is used up. Open the organisation's billing page (https://github.com/organizations/NGG-Global/settings/billing, or organisation **Settings** → billing) and check that no payment method is on file, or that the Actions budget is set to stop at zero. One deploy takes roughly 5 minutes of runner time.
+3. **Approve the push** of the workflow. The push starts the workflow `.github/workflows/deploy-preview.yml`, which runs every check and then deploys. Claude Code watches the run and reports the address.
+
+How it works afterwards:
+
+- **Each approved push to the development branch that changes application code deploys the preview.** Documentation-only pushes do not. When the work is merged into the default branch, **Actions** → **Deploy preview** → **Run workflow** is also available.
+- **Re-deploy without changes:** GitHub → **Actions** → the latest "Deploy preview" run → **Re-run all jobs**.
+- **Undo:** Cloudflare dashboard → **Workers & Pages** → `ngg-simulation-studio-preview` → **Deployments** → three-dot menu on an earlier version → **Rollback**. To remove the preview completely, delete the Worker in its **Settings**.
+- **Who can open it:** the address is public; share it internally only (fictional demo data). Cloudflare Access can add a login; check its free-plan terms first.
+- **Cost:** Workers Free plan; the account has no payment method, so nothing can be charged. Daily allowance: 100,000 API requests, shared by all Workers in the account; web-app files are free and not counted.
+- **Token renewal:** the token expires after 30 days. Then create a new one and replace the GitHub secret (step 1).
+- **Supabase** is connected later, after A3 and A4 (C2).
+- From a computer, `npx wrangler login` and `npm run deploy:preview` remain an alternative.
+- Not used: deploying from the Claude Code cloud session itself. Its credential relay replaces every authorisation header sent to Cloudflare, including the temporary pass Cloudflare issues for uploading the web app's files, so that upload is refused. The `api.cloudflare.com` network secret saved on the cloud environment is not needed and can be removed in the environment's settings.
+
+### A1. Push: done
+
+Phases 1 to 3 and the logo were pushed with your approval on 2026-11-26. Each later push still needs your explicit approval.
+
+### A2. Verify on your own machine
+
+```bash
+git fetch origin ccr-3f21c6aa-wbu182 && git switch ccr-3f21c6aa-wbu182
+nvm use            # or install Node.js 22.22+
+npm ci
+npm run check      # includes the migration safety check and 95 database tests on PGlite
+npx playwright install chromium   # once
+npm run test:e2e
+```
+
+Optional, with a disposable local PostgreSQL server you control: `NGG_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres npm run test:db:postgres`. Use a throwaway server only: the tests create and drop databases and roles.
+
+**Expected:** no failures (counts in docs/PROGRESS.md).
+
+### A3. Review of the shared-project change by its owner (before anything is applied)
+
+The Supabase project is shared with other applications, so its owner should review the change before anything is applied:
+
+1. Read [docs/SUPABASE_INTEGRATION.md](SUPABASE_INTEGRATION.md), sections 1, 2, 5, 6, 7 and 11. Section 2 lists every point where NGG touches anything outside its own schema.
+2. Read the five files in `supabase/migrations/` and the rollback in `supabase/rollback/`.
+3. Decide on the default limits in section 6 (NGG's share of the project's 500 MB database, 1 GB storage and 5 GB egress).
+
+**Output needed:** written approval (or changes) from the project owner, naming the project and the date for application.
+
+### A4. Apply to the shared project (only after A3)
+
+Follow [docs/SUPABASE_INTEGRATION.md](SUPABASE_INTEGRATION.md), section 9, steps 1 to 10, in order. Summary:
+
+| Step | Where                                                                 | What                                                                                                      | Verify                                                              |
+| ---- | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| 2    | Supabase Dashboard → project → SQL Editor                             | Run `supabase/checks/preflight.sql` (read-only)                                                           | All blocking rows say `ok`                                          |
+| 3    | SQL Editor                                                            | Run `supabase/checks/catalog_fingerprint.sql`, export the result                                          | Result saved                                                        |
+| 4    | Dashboard → Storage → New bucket                                      | `ngg-simulation-knowledge` (private, 10 MB, 4 types) and `ngg-simulation-assets` (private, 5 MB, 4 types) | Both listed as private                                              |
+| 5    | Your machine: `npm run db:bundle`; then psql or SQL Editor            | Apply `supabase/.bundle/ngg_simulation_apply.sql` (one transaction)                                       | No error                                                            |
+| 6    | SQL Editor                                                            | Verification queries; fingerprint again                                                                   | 5 migrations; 3 storage policies; **fingerprint identical**         |
+| 7    | psql (`\password`, never the SQL Editor)                              | `alter role ngg_simulation_api login;` and set its password; test a login through the pooler              | `select current_user` returns `ngg_simulation_api`                  |
+| 8    | Dashboard → Authentication → Users (only to add accounts); SQL Editor | `bootstrap_platform_admin`, first organisation, creator memberships                                       | Rows in `ngg_simulation.audit_events`                               |
+| 9    | `apps/api/.dev.vars` (local)                                          | `AUTH_MODE=supabase`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `NGG_DATABASE_URL` (secret)             | `GET /api/health` shows `"auth":"supabase","database":"configured"` |
+| 10   | http://localhost:5173                                                 | Sign in as a provisioned creator and as an account without NGG access                                     | Workspace opens; the other account sees "No access"                 |
+
+Never use `supabase db push --remote`, `supabase db reset --remote` (or `--linked`) or `supabase migration repair` on the shared project. Never paste the database password or keys into chat, issues or commits.
+
+**If step 7 fails with error 28P01** (custom role refused by Supabase's shared pooler, which a user report from 31 Oct 2026 describes and Supabase has not answered), stop and report it; the fallbacks need a decision (section 9, step 7).
+
+### A5. Confirm the sign-in method (read-only)
+
+Creators sign in with email and password. In Dashboard → Authentication → Sign In / Providers, check that **Email** is enabled. Do not change it or any other Auth setting: they are shared by every application in the project. If it is disabled, record that for the project owner; this integration needs no other Auth change.
+
+## B. Decisions still open
+
+### B1. Frontend hosting: decided
+
+Decided on 2026-11-26: Cloudflare Workers, with the web app served as Workers Static Assets from the same Worker as the API (one origin, which the cookie sign-in requires). Vercel's free Hobby plan is limited to "personal or non-commercial use" (Vercel Terms of Service, section 4), and GitHub Pages serves static files only and publishes sites publicly even from private repositories. Deployment: A0.
+
+### B2. NGG logo (raster received 2026-11-26, now in use)
+
+The logo you sent on 2026-11-26 is in the product: on the plum navigation rail, on a plum tile in the white headers, and as the browser and home-screen icon. It replaced the blue "N" icon left over from Phase 1. The file is kept unchanged in `apps/web/brand/ngg-logo-source.png`; how the web copies were prepared is in `apps/web/brand/README.md`.
+
+Please confirm or provide:
+
+1. **That this is NGG's approved logo and may be stored in this repository.** It was added on the basis that you sent it for this purpose. If it is not cleared for version control, say so and it will be removed from the branch before any push.
+2. **A vector master (SVG or PDF).** The supplied file is a 1235×1274 bitmap with traces of automated background removal (a faint haze of near-transparent pixels, which was cleaned in the web copies). A vector keeps edges sharp at every size and on print.
+3. **A version for light backgrounds.** The triangle is light grey and the letters mid grey, so the current logo cannot sit directly on white; the product works around this with a plum tile.
+4. **The brand guideline** for clear space, minimum size, and whether the triangle may be used without the letters (useful for 16 px icons).
+5. **The official magenta.** The swoosh in the file measures about #FC1195, while the colour supplied for the palette is #EC008C. The interface keeps #EC008C; please confirm which is correct.
+
+Note on the supplied primary colour: #EC008C has a contrast ratio of 4.25:1 on white, below the 4.5:1 WCAG AA minimum for normal-size text. It is used for focus rings, highlights and large marks; text and filled buttons use a slightly darker step, #C4006F (5.87:1). If NGG's brand guidelines define an official darker magenta, it can replace #C4006F.
+
+### B3. Data-protection review of AI providers
+
+Until NGG approves otherwise, every external provider is limited in code to **fictional** content. Before Phase 4 (live AI), NGG's privacy or legal owner should review each provider's free-tier data terms (summarised with sources in KNOWN_LIMITATIONS.md, section 3) and decide which data classes (`fictional`, `internal`, `personal`) each may receive. Gemini's unpaid-tier terms, for example, allow human review of prompts and ask users not to submit sensitive or personal information.
+
+**Output needed:** a short written decision per provider. It will be applied as a reviewed code change in `apps/api/src/ai/catalog.ts`.
+
+### B4. Workshop capacity expectations
+
+Free-tier limits allow small, staggered pilot groups but not concurrent workshops of meaningful size (estimate in ARCHITECTURE.md, section 3). Please confirm the expected pilot cohort size and concurrency, and whether NGG would consider either option for later phases:
+
+- Self-hosted Ollama on hardware NGG already owns (no new spend, but it needs a machine and an operator).
+- A modest paid AI budget once the pilot proves value.
+
+No change is made without your decision. The zero-budget rule stays in force.
+
+### B5. GitHub Actions allowance (needed now for A0; CI in Phase 5)
+
+CI has not been added, to avoid consuming GitHub Actions usage without confirmation. GitHub now expresses the included Actions usage for private repositories as a monetary amount that depends on the plan, and states that without a valid payment method on file, usage is blocked once the included amount is used (source: https://docs.github.com/en/billing/managing-billing-for-your-products/managing-billing-for-github-actions/about-billing-for-github-actions, checked 2026-11-26).
+
+**Action:** in GitHub, open the `ngg-global` organisation's **Settings**, go to the billing section, and confirm (a) the included Actions usage for the plan and (b) whether a payment method or budget is set that would allow paid overage.
+
+**Output needed:** "CI approved within the free allowance, overage blocked" or "no CI".
+
+### B6. Storage isolation guard (depends on the pre-flight result)
+
+If section 4 of `supabase/checks/preflight.sql` lists any permissive Storage policy that is not limited by bucket, NGG's private files would also fall under it. Options: ask that application's owner to scope the policy to its own bucket (preferred), or apply `supabase/optional/ngg_simulation_storage_isolation_guard.sql` (effects in docs/SUPABASE_INTEGRATION.md, section 5).
+
+**Output needed:** the pre-flight result for section 4 and the chosen option.
+
+### B7. Inactivity pause of the shared project
+
+The Free plan pauses a project after one week of inactivity, which stops every application in it. NGG's pilot use may be irregular. This is a decision for the project owner, not something NGG will work around.
+
+## C. Later (not needed yet)
+
+### C1. Container runtime for a local Supabase stack (optional)
+
+`npx supabase start` runs Supabase locally in containers and needs a Docker-compatible runtime (source: https://supabase.com/docs/guides/local-development/cli/getting-started). It is optional: the database tests run without it.
+
+- **Docker Desktop:** its pricing page (https://www.docker.com/pricing/, checked 2026-11-26) shows a free Personal plan for one user and paid plans for teams, and does not state the conditions for free commercial use. Confirm with NGG's procurement or legal owner before installing it for company work.
+- **No-cost alternatives** that Supabase lists as compatible: Podman, Rancher Desktop and colima. Check each tool's licence the same way.
+
+### C2. Connecting the deployed preview to Supabase (after A3 and A4)
+
+After the migrations are applied and verified, and with your approval for each step:
+
+- Optionally a Hyperdrive configuration for the `ngg_simulation_api` connection string (Workers Free plan: 100,000 queries a day), bound as `HYPERDRIVE`.
+- The daily retention Cron Trigger in `apps/api/wrangler.jsonc` (one of the account's five on the Free plan).
+- The preview Worker (A0) already serves the web app and the API on one origin, as the cookie sign-in requires. For Supabase mode, set `AUTH_MODE`, `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in `env.preview.vars` in `apps/api/wrangler.jsonc`, and the secret with `npx wrangler secret put NGG_DATABASE_URL --env preview` (in `apps/api`).
