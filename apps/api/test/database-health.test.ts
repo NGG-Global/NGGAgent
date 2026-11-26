@@ -3,7 +3,7 @@ import { DatabaseHealthSchema } from '@ngg/shared';
 import { createApp, createDefaultDependencies } from '../src/app';
 import type { Bindings } from '../src/config';
 import type { Connect } from '../src/db/database';
-import { classifyDatabaseError } from '../src/db/health';
+import { classifyDatabaseError, redactedDetail } from '../src/db/health';
 import { tlsFor } from '../src/db/pg';
 import { openProject } from '../../../supabase/tests/harness';
 import type { TestDatabase } from '../../../supabase/tests/harness';
@@ -123,5 +123,17 @@ describe('TLS for the database connection', () => {
 
   it('leaves the decision to an explicit sslmode in the connection string', () => {
     expect(tlsFor('postgresql://u:p@db.example.test/postgres?sslmode=verify-full')).toBeUndefined();
+  });
+});
+
+describe('redacted error detail for private logs', () => {
+  it('removes user names, hosts and addresses', () => {
+    const detail = redactedDetail(
+      new Error(
+        'password authentication failed for user "ngg_simulation_api.abcdefgh" at aws-1-eu-central-1.pooler.supabase.com (3.120.1.2) postgres://x:y@db.example.co',
+      ),
+    );
+    expect(detail).not.toMatch(/abcdefgh|pooler|supabase|3\.120|example/);
+    expect(detail).toContain('password authentication failed');
   });
 });
