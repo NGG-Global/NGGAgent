@@ -1,37 +1,33 @@
+import logoUrl from '../assets/brand/ngg-logo.png';
 import { cn } from '../lib/cn';
 
 /**
- * Typographic wordmark. No approved NGG logo file exists yet (see docs/MANUAL_ACTIONS.md),
- * so the name is set in type rather than imitating a mark.
+ * The NGG logo followed by the product name. The logo is used exactly as supplied
+ * (source and processing notes in apps/web/brand/README.md); never redraw or recolour it.
+ *
+ * Its triangle is light grey, so it only reads on a dark ground: on the plum rail it sits
+ * directly on the field, and on white surfaces it sits on a plum tile.
  */
 export function Wordmark({
   tone = 'light',
-  size = 'md',
   className,
 }: {
   tone?: 'light' | 'rail';
-  size?: 'sm' | 'md';
   className?: string;
 }) {
   return (
-    <span
-      dir="ltr"
-      className={cn('inline-flex items-baseline gap-1.5 whitespace-nowrap', className)}
-    >
+    <span dir="ltr" className={cn('inline-flex items-center gap-2.5 whitespace-nowrap', className)}>
+      {tone === 'rail' ? (
+        <img src={logoUrl} alt="NGG" width={34} height={40} className="h-10 w-auto shrink-0" />
+      ) : (
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-control bg-plum-900">
+          <img src={logoUrl} alt="NGG" width={24} height={28} className="h-7 w-auto" />
+        </span>
+      )}{' '}
       <span
         className={cn(
-          'font-extrabold tracking-[-0.03em]',
-          size === 'md' ? 'text-lg' : 'text-base',
-          tone === 'rail' ? 'text-white' : 'text-plum-900',
-        )}
-      >
-        NGG
-      </span>
-      <span
-        className={cn(
-          'font-medium tracking-[-0.01em]',
-          size === 'md' ? 'text-sm' : 'text-meta',
-          tone === 'rail' ? 'text-rail-muted' : 'text-ink-muted',
+          'text-sm font-semibold tracking-[-0.01em]',
+          tone === 'rail' ? 'text-rail-ink' : 'text-ink',
         )}
       >
         Simulation Studio

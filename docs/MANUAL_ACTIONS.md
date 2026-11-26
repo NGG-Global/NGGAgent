@@ -61,16 +61,17 @@ Source: https://developers.cloudflare.com/pages/ (callout "Start new projects wi
 
 No action in a dashboard is needed yet. Record the decision; it is applied at the first deployment, which will again require your approval.
 
-### B2. NGG logo (brand colours received)
+### B2. NGG logo (raster received 2026-11-26, now in use)
 
-The brand colours and typography direction you supplied are applied (see `/design-system` and `apps/web/DESIGN.md`). Still missing: **an approved logo file**. Until then the interface uses a typographic "NGG Simulation Studio" wordmark and no logo mark is imitated.
+The logo you sent on 2026-11-26 is in the product: on the plum navigation rail, on a plum tile in the white headers, and as the browser and home-screen icon. It replaced the blue "N" icon left over from Phase 1. The file is kept unchanged in `apps/web/brand/ngg-logo-source.png`; how the web copies were prepared is in `apps/web/brand/README.md`.
 
-Please provide, or point to the approved internal location of:
+Please confirm or provide:
 
-- the logo as SVG (full and compact versions), with permitted use on light and on the deep plum (#241C35) background;
-- any brand guideline document that should constrain the product UI.
-
-If an asset is not cleared for a repository, say so and it will be kept out of version control.
+1. **That this is NGG's approved logo and may be stored in this repository.** It was added on the basis that you sent it for this purpose. If it is not cleared for version control, say so and it will be removed from the branch before any push.
+2. **A vector master (SVG or PDF).** The supplied file is a 1235×1274 bitmap with traces of automated background removal (a faint haze of near-transparent pixels, which was cleaned in the web copies). A vector keeps edges sharp at every size and on print.
+3. **A version for light backgrounds.** The triangle is light grey and the letters mid grey, so the current logo cannot sit directly on white; the product works around this with a plum tile.
+4. **The brand guideline** for clear space, minimum size, and whether the triangle may be used without the letters (useful for 16 px icons).
+5. **The official magenta.** The swoosh in the file measures about #FC1195, while the colour supplied for the palette is #EC008C. The interface keeps #EC008C; please confirm which is correct.
 
 Note on the supplied primary colour: #EC008C has a contrast ratio of 4.25:1 on white, below the 4.5:1 WCAG AA minimum for normal-size text. It is used for focus rings, highlights and large marks; text and filled buttons use a slightly darker step, #C4006F (5.87:1). If NGG's brand guidelines define an official darker magenta, it can replace #C4006F.
 

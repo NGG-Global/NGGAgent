@@ -281,7 +281,7 @@ Five brand primitives supplied by the product owner on 2026-11-26 (magenta #EC00
 
 **The Tabular Rule.** Any numeral that can be compared with another sits in tabular figures.
 
-**The Typographic Wordmark Rule.** No logo file exists. The wordmark is "NGG" in extra-bold (800, -0.03em) followed by "Simulation Studio" in medium, set left-to-right. Do not draw, imply or substitute a logo mark.
+**The Logo Rule.** The NGG logo (supplied 2026-11-26, raster only; provenance in `apps/web/brand/README.md`) is used exactly as supplied, followed by "Simulation Studio" in semibold 14px, set left-to-right. Its triangle is light grey, so it always sits on a dark ground: 40px tall directly on the plum rail, and 28px tall on a 36px plum tile (`rounded-control`) on white surfaces. Never redraw, trace, recolour or stretch it; never place it directly on white or canvas.
 
 ## Layout
 
@@ -352,7 +352,7 @@ Quiet and compact; one strong action per screen.
 
 ### Navigation
 
-- **Rail:** 240px plum field with the wordmark in a 56px band, grouped items under 13px rail-muted group names, and the design-system link and version at the foot.
+- **Rail:** 240px plum field with the logo and product name in a 56px band, grouped items under 13px rail-muted group names, and the design-system link and version at the foot.
 - **Rail item:** 36px, 12px padding, 6px radius, 14px medium rail-muted text with an 18px icon. Hover lifts to rail-hover with white text. Active sits on rail-active with white text and a rail-magenta icon.
 - **Tabs:** 44px triggers in 14px medium muted text; the active tab turns plum and takes a 2px brand-magenta underline. Counters sit in small plum pills, or danger pills for validation errors. The active tab is always scrolled into view. Below 640px the row scrolls horizontally with 12px inline padding and faded edges.
 - **Back link:** full-screen pages leave by a back link (arrow pointing toward the reading start), not an X.
@@ -423,7 +423,7 @@ Skeletons are plum-100 blocks at 70% with a 4px radius; inline loading uses a sm
 - **Don't** nest sheets, wrap sheets in cards, or add shadows to in-layout surfaces.
 - **Don't** add gradients, raster imagery, illustration or decorative icons.
 - **Don't** set headings larger than 24px; the 48px figure is for the report score alone.
-- **Don't** draw or imply an NGG logo mark; use the typographic wordmark until an approved file is supplied.
+- **Don't** redraw, recolour, stretch or add effects to the NGG logo, or place it directly on a white or canvas surface; use the plum tile.
 - **Don't** close full-screen pages with an X; use a back link.
 - **Don't** plot more than one data series in plum or use magenta for anything but emphasis in a chart.
 - **Don't** animate entrances, page transitions or decoration; continuous motion is limited to progress indicators (spinner, skeleton, typing dots).

@@ -25,6 +25,7 @@ Persistent rules for working in this repository. Product context is in SPEC.md, 
 - Brand `#EC008C` fails AA for normal text on white: text and filled buttons use `accent` (`#C4006F`). `ink-subtle` (`#71717A`) is for white backgrounds only.
 - Build screens from the existing components (`components/ui`, `conversation`, `charts`). One container style, the ruled white `Sheet`; never nest sheets or build card grids. No eyebrow labels above headings.
 - Creator and participant workspaces stay separate: participant screens use only learner-safe API data and never show creator controls, stance or provider details.
+- The NGG logo is used as supplied, only through `Wordmark` (on the plum rail, or on a plum tile on white). Never redraw, trace, recolour or stretch it, and never place it directly on a light surface.
 - Full-screen pages close with `BackLink`, not an X. Dialogs close with an explicit Cancel action.
 - Responsive hiding goes on a wrapper element, not on `Button`/`IconButton` (their own display class wins over a plain `hidden`).
 - Grid and flex children that hold tables or charts need `min-w-0`; tables go through `Table`, which scrolls inside its own region.

@@ -691,8 +691,8 @@
         "section": "typography"
       },
       {
-        "name": "The Typographic Wordmark Rule",
-        "body": "No logo file exists. The wordmark is \"NGG\" in extra-bold (800, -0.03em) followed by \"Simulation Studio\" in medium, set left-to-right. Do not draw, imply or substitute a logo mark.",
+        "name": "The Logo Rule",
+        "body": "The NGG logo (supplied 2026-11-26, raster only; provenance in apps/web/brand/README.md) is used exactly as supplied, followed by \"Simulation Studio\" in semibold 14px, set left-to-right. Its triangle is light grey, so it always sits on a dark ground: 40px tall directly on the plum rail, and 28px tall on a 36px plum tile on white surfaces. Never redraw, trace, recolour or stretch it; never place it directly on white or canvas.",
         "section": "typography"
       },
       {
@@ -726,7 +726,7 @@
       "Don't nest sheets, wrap sheets in cards, or add shadows to in-layout surfaces.",
       "Don't add gradients, raster imagery, illustration or decorative icons.",
       "Don't set headings larger than 24px; the 48px figure is for the report score alone.",
-      "Don't draw or imply an NGG logo mark; use the typographic wordmark until an approved file is supplied.",
+      "Don't redraw, recolour, stretch or add effects to the NGG logo, or place it directly on a white or canvas surface; use the plum tile.",
       "Don't close full-screen pages with an X; use a back link.",
       "Don't plot more than one data series in plum or use magenta for anything but emphasis in a chart.",
       "Don't animate entrances, page transitions or decoration; continuous motion is limited to progress indicators (spinner, skeleton, typing dots)."

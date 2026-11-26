@@ -12,7 +12,7 @@ The product owner redefined Phase 2 as the design system and product experience;
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
 | Who uses the creator workspace | NGG's learning team, building simulations for client organisations                                                  |
 | Participant branding           | NGG brand only                                                                                                      |
-| Logo                           | None approved yet: typographic wordmark, no logo mark imitated                                                      |
+| Logo                           | Raster logo supplied later the same day and applied (see "Logo applied" below)                                      |
 | Visual direction               | "Evidence sheet": an assessment-centre observation form (numbered turns, ruled registers, magenta as a highlighter) |
 
 ### Delivered
@@ -59,6 +59,14 @@ Problems found through screenshots and review, and fixed:
 ### Blockers
 
 None for Phase 2. Open decisions are in [MANUAL_ACTIONS.md](MANUAL_ACTIONS.md): hosting, logo file, provider data-protection review, workshop capacity, CI allowance.
+
+### Logo applied (2026-11-26, after the Phase 2 commit)
+
+- The logo supplied by the product owner is used on the plum rail (40 px) and on a plum tile in the white creator and participant headers (28 px), and as favicon and home-screen icon. The off-brand blue icon and theme colour left from Phase 1 were replaced.
+- The source file is stored unchanged; web copies had near-invisible background-removal haze removed and were resized (details in `apps/web/brand/README.md`). The UI copy is 17 kB.
+- A "Logo" section on `/design-system` shows both treatments. DESIGN.md's typographic wordmark rule became the Logo Rule.
+- Verified with screenshots at 1440, 820 and 390 px (no horizontal scroll) and the full check and E2E suites; results in the commit message.
+- Open: vector master, light-background version, brand guideline and the exact magenta (MANUAL_ACTIONS B2).
 
 ### Open design options (not blocking)
 

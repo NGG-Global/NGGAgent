@@ -63,7 +63,7 @@ export function ParticipantLayout() {
       <SkipLink />
       <header className="border-b border-rule" data-print-hide>
         <div className="mx-auto flex h-14 max-w-5xl items-center gap-3 px-4 sm:px-6">
-          <Wordmark size="sm" />
+          <Wordmark />
           <nav
             aria-label={t('participant.steps.label')}
             className="hidden flex-1 justify-center md:flex"

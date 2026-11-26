@@ -36,7 +36,7 @@ export function CreatorLayout() {
               aria-expanded={menuOpen}
             />
             <Link to="/" className="rounded-control px-1 lg:hidden">
-              <Wordmark size="sm" />
+              <Wordmark />
             </Link>
             <div className="flex-1" />
             <div className="hidden sm:block">

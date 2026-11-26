@@ -29,4 +29,4 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 
 ## Unresolved
 
-Official NGG logo (typographic wordmark until supplied).
+Vector master of the NGG logo (raster supplied 2026-11-26 and in use).

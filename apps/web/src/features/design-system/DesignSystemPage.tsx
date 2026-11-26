@@ -1,6 +1,7 @@
 import { Inbox, Pencil, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
+import { Wordmark } from '../../app/Wordmark';
 import { MeterList } from '../../components/charts/MeterList';
 import { ColumnChart } from '../../components/charts/ColumnChart';
 import { SummaryStrip } from '../../components/charts/SummaryStrip';
@@ -134,6 +135,28 @@ export function DesignSystemPage() {
     <>
       <PageHeader title={t('designSystem.title')} description={t('designSystem.description')} />
       <div className="space-y-6">
+        <Sheet title={t('designSystem.sections.logo')} bodyClassName="p-4 sm:p-5">
+          <p className="mb-4 max-w-[65ch] text-sm text-ink-muted">{t('designSystem.logoIntro')}</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <figure className="min-w-0 space-y-2">
+              <div className="flex h-20 items-center justify-center rounded-control bg-rail">
+                <Wordmark tone="rail" />
+              </div>
+              <figcaption className="text-meta text-ink-muted">
+                {t('designSystem.logoOnRail')}
+              </figcaption>
+            </figure>
+            <figure className="min-w-0 space-y-2">
+              <div className="flex h-20 items-center justify-center rounded-control border border-rule bg-sheet">
+                <Wordmark />
+              </div>
+              <figcaption className="text-meta text-ink-muted">
+                {t('designSystem.logoOnWhite')}
+              </figcaption>
+            </figure>
+          </div>
+        </Sheet>
+
         <Sheet title={t('designSystem.sections.color')} bodyClassName="p-4 sm:p-5">
           <p className="mb-2 max-w-[65ch] text-sm text-ink-muted">{t('designSystem.colorIntro')}</p>
           <div className="grid gap-x-8 lg:grid-cols-2">

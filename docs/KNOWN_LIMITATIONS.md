@@ -4,20 +4,20 @@ Last updated: 2026-11-26, end of Phase 2.
 
 ## 1. Functional limitations
 
-| Limitation                                                                                          | Impact                                                                                                   | Planned resolution           |
-| --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| No real AI provider is connected                                                                    | Character replies are scripted; evaluations are heuristic and not a valid assessment                     | Phase 4                      |
-| Stance and mock evaluation use keyword heuristics                                                   | Hebrew prefixes, inflections and phrasing variants are easily missed; scores can mislead if read as real | Phase 4 benchmark            |
-| Simulation drafts and team settings are saved in this browser only (`localStorage`)                 | Not shared with the team; lost if site data is cleared; labelled in the editor and settings              | Phase 3                      |
-| Publishing and duplication are not available                                                        | The publish button is disabled with an explanation; participant links exist only for the demo fixtures   | Phases 3 and 5               |
-| Knowledge bases, workshops and analytics show sample data                                           | Fictional records, labelled "Sample data"; selected files are never uploaded                             | Phases 6, 8, 9               |
-| The editor's test console runs published demo simulations only                                      | Unsaved drafts cannot be rehearsed until a live model is connected                                       | Phase 4                      |
-| Creator (studio) demo routes are unauthenticated                                                    | Anyone who can reach the API can read the fictional fixtures, including hidden character fields          | Phase 3 (roles)              |
-| Participant attempts live in the browser tab (`sessionStorage`) and the client sends the transcript | A participant could alter earlier messages; acceptable only for fictional demo content                   | Phase 5                      |
-| No authentication, tenancy or persistence                                                           | Anyone who can reach the API can use the demo routes                                                     | Phase 3                      |
-| No per-client rate limiting                                                                         | A public deployment of demo routes could consume the Workers daily request allowance                     | Before any public deployment |
-| Gateway quota and affinity state is held in memory per isolate                                      | Cooldowns and affinity are not shared across Cloudflare isolates                                         | Phase 4 (Durable Object)     |
-| No approved logo                                                                                    | A typographic wordmark is used; no logo mark is imitated                                                 | On receipt of the logo       |
+| Limitation                                                                                          | Impact                                                                                                   | Planned resolution            |
+| --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| No real AI provider is connected                                                                    | Character replies are scripted; evaluations are heuristic and not a valid assessment                     | Phase 4                       |
+| Stance and mock evaluation use keyword heuristics                                                   | Hebrew prefixes, inflections and phrasing variants are easily missed; scores can mislead if read as real | Phase 4 benchmark             |
+| Simulation drafts and team settings are saved in this browser only (`localStorage`)                 | Not shared with the team; lost if site data is cleared; labelled in the editor and settings              | Phase 3                       |
+| Publishing and duplication are not available                                                        | The publish button is disabled with an explanation; participant links exist only for the demo fixtures   | Phases 3 and 5                |
+| Knowledge bases, workshops and analytics show sample data                                           | Fictional records, labelled "Sample data"; selected files are never uploaded                             | Phases 6, 8, 9                |
+| The editor's test console runs published demo simulations only                                      | Unsaved drafts cannot be rehearsed until a live model is connected                                       | Phase 4                       |
+| Creator (studio) demo routes are unauthenticated                                                    | Anyone who can reach the API can read the fictional fixtures, including hidden character fields          | Phase 3 (roles)               |
+| Participant attempts live in the browser tab (`sessionStorage`) and the client sends the transcript | A participant could alter earlier messages; acceptable only for fictional demo content                   | Phase 5                       |
+| No authentication, tenancy or persistence                                                           | Anyone who can reach the API can use the demo routes                                                     | Phase 3                       |
+| No per-client rate limiting                                                                         | A public deployment of demo routes could consume the Workers daily request allowance                     | Before any public deployment  |
+| Gateway quota and affinity state is held in memory per isolate                                      | Cooldowns and affinity are not shared across Cloudflare isolates                                         | Phase 4 (Durable Object)      |
+| Logo available only as a raster PNG, for dark backgrounds                                           | Edges soften on very large or printed use; on white surfaces the logo needs a plum tile                  | On receipt of a vector master |
 
 ## 2. Technical limitations
 

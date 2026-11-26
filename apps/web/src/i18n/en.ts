@@ -504,6 +504,7 @@ export const en: Messages = {
     description:
       'Design tokens, typography and components of NGG Simulation Studio, with checked contrast ratios.',
     sections: {
+      logo: 'Logo',
       color: 'Colour',
       type: 'Typography',
       spacing: 'Spacing, radius and depth',
@@ -512,6 +513,10 @@ export const en: Messages = {
       data: 'Data display',
       conventions: 'Conventions',
     },
+    logoIntro:
+      "NGG's logo is used as supplied: never redrawn, recoloured or stretched. Its triangle is light grey, so it always sits on a dark ground: directly on the navigation rail, and on a plum tile on white surfaces.",
+    logoOnRail: 'On the navigation rail',
+    logoOnWhite: 'On a white surface',
     colorIntro:
       'Brand colours as supplied, with derived steps only where a brand value fails WCAG AA for a specific job.',
     contrast: 'Contrast',

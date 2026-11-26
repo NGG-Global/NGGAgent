@@ -41,7 +41,7 @@ The character and the evaluator are separate: the character reacts to how the co
 - The participant workspace is **NGG-branded only** (no per-client theming during the pilot). Confirmed 2026-11-26.
 - Brand colour tokens supplied by the product owner: primary #EC008C, deep plum #241C35, neutral #71717A, surface #F5F5F7, white #FFFFFF.
 - Typography: Heebo or Assistant, properly licensed.
-- **No approved logo file yet.** Use a typographic wordmark; do not fabricate a logo mark. Confirmed 2026-11-26.
+- **Logo supplied 2026-11-26** as a raster PNG (`apps/web/brand/`). Use it as supplied, on a dark ground only; a vector master is still requested.
 
 ## Evidence on Hand
 
