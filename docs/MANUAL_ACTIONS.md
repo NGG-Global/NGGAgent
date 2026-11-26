@@ -10,13 +10,17 @@ Rules for every item below:
 
 ## A. Required now (deployment and Phase 3 review)
 
-### A0. Deploy the demo preview to Cloudflare Workers (approved 2026-11-26)
+### A0. Demo preview on Cloudflare Workers: deployed 2026-11-26
+
+**Live:** https://ngg-simulation-studio-preview.dor-va.workers.dev (demo mode, fictional content). Deployed by GitHub Actions after all checks; 51 end-to-end tests pass against the live address.
+
+How it was set up (for reference and token renewal):
 
 Decisions (product owner, 2026-11-26): Cloudflare Workers; deployment through GitHub Actions, so everything can be done from a tablet. One Worker serves the web app and the API from one address, in demo mode (fictional content, no Supabase, no AI provider). Address: `https://ngg-simulation-studio-preview.<account subdomain>.workers.dev` (for the current account, `https://ngg-simulation-studio-preview.dor-va.workers.dev`).
 
 Done: Cloudflare account on the Free plan (no payment method); API token `ngg-simulation-preview-deploy` from the "Edit Cloudflare Workers" template, limited to the account, expiring after 30 days.
 
-Remaining steps, all in a browser:
+Steps, all in a browser (done):
 
 1. **Store the token in GitHub.** Open https://github.com/NGG-Global/NGGAgent/settings/secrets/actions (or the repository's **Settings** → **Secrets and variables** → **Actions**), select **New repository secret**, Name `CLOUDFLARE_API_TOKEN`, paste the token as the value, **Add secret**. Never paste it into chat, issues or commits. If the token is no longer at hand, create a new one the same way (My Profile → API Tokens) and delete the old one.
 2. **Confirm GitHub Actions cannot cost money (B5).** For a private repository, GitHub includes a monthly amount of Actions usage and, without a payment method, blocks usage once it is used up. Open the organisation's billing page (https://github.com/organizations/NGG-Global/settings/billing, or organisation **Settings** → billing) and check that no payment method is on file, or that the Actions budget is set to stop at zero. One deploy takes roughly 5 minutes of runner time.
@@ -65,6 +69,8 @@ The Supabase project is shared with other applications, so its owner should revi
 
 ### A4. Apply to the shared project (only after A3)
 
+**From a tablet:** follow [SUPABASE_TABLET_GUIDE.md](SUPABASE_TABLET_GUIDE.md), which does the same in the browser only (SQL Editor, Storage, Cloudflare dashboard). The table below is the computer version.
+
 Follow [docs/SUPABASE_INTEGRATION.md](SUPABASE_INTEGRATION.md), section 9, steps 1 to 10, in order. Summary:
 
 | Step | Where                                                                 | What                                                                                                      | Verify                                                              |
@@ -72,7 +78,7 @@ Follow [docs/SUPABASE_INTEGRATION.md](SUPABASE_INTEGRATION.md), section 9, steps
 | 2    | Supabase Dashboard → project → SQL Editor                             | Run `supabase/checks/preflight.sql` (read-only)                                                           | All blocking rows say `ok`                                          |
 | 3    | SQL Editor                                                            | Run `supabase/checks/catalog_fingerprint.sql`, export the result                                          | Result saved                                                        |
 | 4    | Dashboard → Storage → New bucket                                      | `ngg-simulation-knowledge` (private, 10 MB, 4 types) and `ngg-simulation-assets` (private, 5 MB, 4 types) | Both listed as private                                              |
-| 5    | Your machine: `npm run db:bundle`; then psql or SQL Editor            | Apply `supabase/.bundle/ngg_simulation_apply.sql` (one transaction)                                       | No error                                                            |
+| 5    | Your machine: `npm run db:bundle`; then psql or SQL Editor            | Apply `supabase/bundle/ngg_simulation_apply.sql` (one transaction)                                        | No error                                                            |
 | 6    | SQL Editor                                                            | Verification queries; fingerprint again                                                                   | 5 migrations; 3 storage policies; **fingerprint identical**         |
 | 7    | psql (`\password`, never the SQL Editor)                              | `alter role ngg_simulation_api login;` and set its password; test a login through the pooler              | `select current_user` returns `ngg_simulation_api`                  |
 | 8    | Dashboard → Authentication → Users (only to add accounts); SQL Editor | `bootstrap_platform_admin`, first organisation, creator memberships                                       | Rows in `ngg_simulation.audit_events`                               |

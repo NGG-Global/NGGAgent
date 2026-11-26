@@ -160,7 +160,7 @@ Queries are kept few: one round trip at the start of each transaction combines a
 
 ## 9. Migration plan (exact manual steps)
 
-Who: the owner of the shared Supabase project, with the NGG developer. When: in a quiet period. Expected duration: 30 to 45 minutes. Nothing here is automated; nothing has been run yet.
+Who: the owner of the shared Supabase project, with the NGG developer. **Browser-only (tablet) version:** [SUPABASE_TABLET_GUIDE.md](SUPABASE_TABLET_GUIDE.md); it uses `supabase/manual/enable_api_role.sql` (password generated inside the database, never in the query text) instead of psql, and checks the Worker's connection at `/api/health/database`. When: in a quiet period. Expected duration: 30 to 45 minutes. Nothing here is automated; nothing has been run yet.
 
 **Never** run `supabase db push --remote` (or `--linked` on older CLIs), `supabase db reset --remote`/`--linked`, or `supabase migration repair` against the shared project. Do not paste secrets into chat, tickets or commits.
 
@@ -179,9 +179,9 @@ Who: the owner of the shared Supabase project, with the NGG developer. When: in 
 
 Migration 5 checks these settings and stops if they differ.
 
-**Step 5. Apply in one transaction.** On a developer machine: `npm run db:bundle` writes `supabase/.bundle/ngg_simulation_apply.sql` (all five migrations between `begin;` and `commit;`). Then either:
+**Step 5. Apply in one transaction.** On a developer machine: `npm run db:bundle` writes `supabase/bundle/ngg_simulation_apply.sql` (all five migrations between `begin;` and `commit;`). Then either:
 
-- psql with the project's connection string for the `postgres` role (Dashboard → Connect; session pooler, port 5432): `psql "<connection string>" -v ON_ERROR_STOP=1 -f supabase/.bundle/ngg_simulation_apply.sql`, entering the password when prompted; or
+- psql with the project's connection string for the `postgres` role (Dashboard → Connect; session pooler, port 5432): `psql "<connection string>" -v ON_ERROR_STOP=1 -f supabase/bundle/ngg_simulation_apply.sql`, entering the password when prompted; or
 - SQL Editor: paste the whole bundle and Run.
 
 Any error rolls back everything (tested). Re-running after success stops at the first guard.
@@ -285,7 +285,7 @@ npm run lint:migrations                     # static safety check of the five mi
 npm test                                    # includes 95 database tests on PGlite (in-process PostgreSQL)
 NGG_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres npm run test:db:postgres
                                             # the same tests against a real PostgreSQL server (superuser URL of a disposable server)
-npm run db:bundle                           # writes supabase/.bundle/ngg_simulation_apply.sql
+npm run db:bundle                           # regenerates supabase/bundle/ngg_simulation_apply.sql (committed; a test checks it)
 ```
 
 The tests build a Supabase-like project (roles `anon`, `authenticated`, `service_role`; `auth.users` and `auth.uid()`; `storage.buckets` and `storage.objects` with RLS), install another application (its own table, policies, trigger, role and bucket), apply the migrations as a non-superuser role like Supabase's `postgres`, and then test: migration safety and the unchanged fingerprint; cross-application access; cross-organisation access; signed-in users without access; anonymous participants; private documents; hidden prompts; Storage isolation, with and without the optional guard; limits; retention; rollback; and atomic application of the bundle.

@@ -1,5 +1,18 @@
 # Progress
 
+## Supabase wiring from a tablet (preparation)
+
+**Date:** 2026-11-26. The product owner works only from a tablet, so the Phase 3 procedure was made browser-only.
+
+- `supabase/bundle/ngg_simulation_apply.sql` is now committed (copyable from GitHub); a test fails if it differs from the five migrations.
+- `supabase/checks/preflight.sql` returns one result table (the SQL Editor shows the last result only); `supabase/checks/verify_applied.sql` added.
+- `supabase/manual/enable_api_role.sql` enables the API role with a password generated in the database and returned once, never in the query text; `supabase/manual/first_admin.sql` provisions the first administrator and organisation.
+- `GET /api/health/database` reports whether the Worker reaches the schema (`ok`, `not_configured`, or a coarse reason such as `authentication_failed`), cached for 30 seconds, never with connection details.
+- Wrangler 4.168 keeps dashboard-added secrets on deploy (`keepSecrets: true` in its deploy path), so `NGG_DATABASE_URL` can be added in the Cloudflare dashboard.
+- Guide: [SUPABASE_TABLET_GUIDE.md](SUPABASE_TABLET_GUIDE.md).
+
+---
+
 ## Deployment preparation (after Phase 3)
 
 **Date:** 2026-11-26 · **Decision:** Cloudflare Workers, deployed by the developer (product owner, 2026-11-26). Vercel's free Hobby plan is for personal or non-commercial use only, and GitHub Pages hosts static files only and publishes sites publicly.
@@ -19,7 +32,8 @@ Verification (local; nothing deployed):
 | Combined Worker (`wrangler dev --env preview`) | Health reports `preview`/`demo`; deep links return the app; `_headers` security headers on pages; immutable caching on built files; source maps not served; unknown `/api` paths return the API's JSON error |
 | `npm run test:e2e` against the combined Worker | 51 passed (desktop, tablet, mobile; axe-core scans with the production headers)                                                                                                                              |
 | `npm run check`                                | Pass (see Phase 3 counts)                                                                                                                                                                                    |
-| Deployed                                       | **No**: the developer runs `npx wrangler login` and `npm run deploy:preview` (A0)                                                                                                                            |
+| Deployed                                       | **Yes, 2026-11-26:** https://ngg-simulation-studio-preview.dor-va.workers.dev, by GitHub Actions run 45896912407 (checks passed, deploy, live health check)                                                  |
+| `npm run test:e2e` against the live preview    | 51 passed, after making the participant test wait for the reply itself: over real network latency it had counted the typing row as the reply                                                                 |
 
 ---
 

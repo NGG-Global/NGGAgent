@@ -64,3 +64,23 @@ export const ApiErrorSchema = z.strictObject({
   }),
 });
 export type ApiError = z.infer<typeof ApiErrorSchema>;
+
+/** GET /api/health/database: whether the Worker reaches schema ngg_simulation. No details leak. */
+export const DatabaseHealthSchema = z.strictObject({
+  status: z.enum(['ok', 'not_configured', 'unavailable']),
+  reason: z
+    .enum([
+      'authentication_failed',
+      'host_not_found',
+      'connection_refused',
+      'timeout',
+      'too_many_connections',
+      'database_not_found',
+      'schema_missing',
+      'permission_denied',
+      'error',
+    ])
+    .optional(),
+  checkedAt: z.iso.datetime(),
+});
+export type DatabaseHealth = z.infer<typeof DatabaseHealthSchema>;
