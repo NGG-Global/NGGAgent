@@ -7,14 +7,16 @@
 -- policies, triggers, roles or buckets changed and must be investigated.
 --
 -- Excluded on purpose: objects in schema ngg_simulation, roles named ngg_simulation_*,
--- policies named ngg_simulation_*, the two NGG buckets, and statistics that change on
--- their own (row counts, sizes, timestamps).
+-- policies named ngg_simulation_*, the two NGG buckets, statistics that change on their own
+-- (row counts, sizes, timestamps), and temporary schemas and objects (pg_temp_*,
+-- pg_toast_temp_*), which any connection of any application can create at any time.
 -- =============================================================================
 with items as (
   -- Schemas and their privileges
   select 'schema' as category, n.nspname as item, coalesce(n.nspacl::text, '') || ' owner=' || pg_catalog.pg_get_userbyid(n.nspowner) as definition
   from pg_catalog.pg_namespace n
   where n.nspname <> 'ngg_simulation'
+    and n.nspname not like 'pg\_temp\_%' and n.nspname not like 'pg\_toast\_temp\_%'
 
   union all
   -- Tables, views, sequences: ownership, privileges and RLS flags
@@ -46,6 +48,7 @@ with items as (
          || ' using=' || coalesce(p.qual, '') || ' check=' || coalesce(p.with_check, '')
   from pg_catalog.pg_policies p
   where p.schemaname <> 'ngg_simulation' and p.policyname not like 'ngg\_simulation\_%'
+    and p.schemaname not like 'pg\_temp%'
 
   union all
   -- Triggers on tables outside the NGG schema
@@ -53,7 +56,7 @@ with items as (
   from pg_catalog.pg_trigger t
   join pg_catalog.pg_class c on c.oid = t.tgrelid
   join pg_catalog.pg_namespace n on n.oid = c.relnamespace
-  where not t.tgisinternal and n.nspname <> 'ngg_simulation'
+  where not t.tgisinternal and n.nspname <> 'ngg_simulation' and n.nspname not like 'pg\_temp%'
 
   union all
   -- Functions outside the NGG schema: signature, security, settings, privileges, body hash
@@ -64,6 +67,7 @@ with items as (
   from pg_catalog.pg_proc p
   join pg_catalog.pg_namespace n on n.oid = p.pronamespace
   where n.nspname not in ('ngg_simulation', 'pg_catalog', 'information_schema')
+    and n.nspname not like 'pg\_temp%'
 
   union all
   -- Roles other than NGG roles

@@ -112,6 +112,18 @@ describe('migration safety on a shared project', () => {
     await db.exec(`delete from auth.users where id in ('${admin}', '${creator}')`);
   });
 
+  it('ignores temporary objects that any connection can create at any time', async () => {
+    const before = await fingerprint(db);
+    await db.exec('begin');
+    await db.exec(
+      `create temporary table scratch (id int);
+       create function pg_temp.scratch_fn() returns int language sql as 'select 1';`,
+    );
+    const during = await fingerprint(db);
+    await db.exec('rollback');
+    expect(during).toEqual(before);
+  });
+
   it('refuses to run a second time', async () => {
     const first = readSql('migrations', one(migrationFiles()));
     expect(await sqlState(applyAs(db, 'migrator', first))).toBe('P0001');
