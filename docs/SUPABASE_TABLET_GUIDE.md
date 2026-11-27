@@ -61,7 +61,9 @@ The result is kept for 30 seconds; wait before checking again. A Worker secret `
 
 ## Part 4. People
 
-**11. First administrator.** Authentication → **Users** → your user → copy its user ID. Copy [supabase/manual/first_admin.sql](https://github.com/NGG-Global/NGGAgent/blob/ccr-3f21c6aa-wbu182/supabase/manual/first_admin.sql), replace `<ADMIN-USER-ID>` (three places) with it, run. The last result lists who has access.
+**11. Accounts.** Each administrator needs an account in this Supabase project with an email and a password. If the address already has one (for example from another application on this project), use it as it is: its password is shared by every application on the project, so do not change it for NGG. Otherwise: Authentication → **Users** → **Add user** → **Create new user**, enter the address and a strong password from a password manager, and leave **Auto Confirm User** on. Give a password to its owner in person or by phone, never by email, chat or in a file. Do not use "Send invitation": the link would lead to the project's main site address, not to NGG.
+
+**First administrators.** Copy [supabase/manual/first_admin.sql](https://github.com/NGG-Global/NGGAgent/blob/ccr-3f21c6aa-wbu182/supabase/manual/first_admin.sql). Replace `<FIRST-ADMIN-EMAIL>` and `<SECOND-ADMIN-EMAIL>` on the two lines marked `EDIT` with the addresses (keep the quotes; use `''` for no second administrator), run. Both become administrators of the platform and of the NGG organisation. If an address has no account, the script stops and applies nothing. The last result lists who has access.
 
 **12. Sign in.** Open https://ngg-simulation-studio-preview.dor-va.workers.dev and sign in with that account's email and password. Accounts that only use social login cannot sign in this way. An account without an NGG profile sees "אין גישה למערכת" (No access), which is the intended behaviour.
 
