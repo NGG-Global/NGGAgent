@@ -2,6 +2,8 @@ import { createApp, databaseConnector } from './app';
 import { parseConfig } from './config';
 import type { Bindings } from './config';
 
+export { AiCoordinator } from './ai/coordinator/durable';
+
 const app = createApp();
 
 /** Minimal shapes of the Workers scheduled-event arguments used here. */

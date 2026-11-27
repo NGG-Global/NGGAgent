@@ -16,6 +16,14 @@ export class MockProvider implements AIProvider {
   readonly kind = 'deterministic-mock';
   readonly costTier = 'free';
   readonly approvedDataClasses = approvedDataClassesFor('mock');
+  readonly capabilities = {
+    multiTurn: true,
+    systemInstructions: true,
+    streaming: false,
+    jsonOutput: 'object',
+    usageReporting: false,
+    rateLimitHeaders: false,
+  } as const;
 
   constructor(private readonly responders: Partial<Record<AiPurpose, MockResponder>>) {}
 

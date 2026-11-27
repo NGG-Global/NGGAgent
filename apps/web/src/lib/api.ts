@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import {
+  AiAdminStatusSchema,
   ApiErrorSchema,
+  ProviderTestResultSchema,
+  RehearsalEvaluationResultSchema,
   EvaluationResponseSchema,
   HealthResponseSchema,
   KnowledgeBaseListSchema,
@@ -43,7 +46,12 @@ export class ApiRequestError extends Error {
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
 
 /** Every response is validated, so contract drift between web and API fails loudly instead of rendering garbage. */
-async function request<T>(path: string, schema: z.ZodType<T>, init: RequestInit = {}): Promise<T> {
+async function request<T>(
+  path: string,
+  schema: z.ZodType<T>,
+  init: RequestInit = {},
+  extraHeaders: Record<string, string> = {},
+): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${API_BASE}${path}`, {
@@ -51,6 +59,7 @@ async function request<T>(path: string, schema: z.ZodType<T>, init: RequestInit 
       headers: {
         Accept: 'application/json',
         ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+        ...extraHeaders,
       },
     });
   } catch (error) {
@@ -123,13 +132,83 @@ export function studioApi(base: '/api/studio' | '/api/demo/studio') {
         KnowledgeBaseListSchema,
         signalOnly(signal),
       ).then((r) => r.knowledgeBases),
-    rehearseTurn: (body: RehearsalTurnRequest, signal?: AbortSignal) =>
-      request(`${base}/rehearsal/turns`, TurnResponseSchema, post(body, signal)),
-    rehearseEvaluation: (body: RehearsalEvaluationRequest, signal?: AbortSignal) =>
-      request(`${base}/rehearsal/evaluation`, EvaluationResponseSchema, post(body, signal)),
+    /** One rehearsal turn. The conversation id keeps the rehearsal on one model. */
+    rehearseTurn: (body: RehearsalTurnRequest, signal?: AbortSignal, keys: RequestKeys = {}) =>
+      request(`${base}/rehearsal/turns`, TurnResponseSchema, post(body, signal), keyHeaders(keys)),
+    /**
+     * Evaluation of a rehearsal. On live models it may be queued as a job: the client resumes it
+     * after the server's retry time until it completes (bounded), instead of losing it.
+     */
+    rehearseEvaluation: async (body: RehearsalEvaluationRequest, signal?: AbortSignal) => {
+      const key = newRequestKey();
+      let result = await request(
+        `${base}/rehearsal/evaluation`,
+        RehearsalEvaluationResultSchema,
+        post(body, signal),
+        keyHeaders({ idempotencyKey: key }),
+      );
+      const deadline = Date.now() + 3 * 60_000;
+      while ('jobId' in result) {
+        if (Date.now() > deadline) throw new ApiRequestError('ai_unavailable', 503, 'Timed out');
+        await wait(Math.min(15_000, Math.max(2000, result.retryAfterMs)), signal);
+        result = await request(
+          `${base}/rehearsal/jobs/${encodeURIComponent(result.jobId)}/run`,
+          RehearsalEvaluationResultSchema,
+          { method: 'POST', ...(signal ? { signal } : {}) },
+        );
+      }
+      return result;
+    },
   };
 }
 export type StudioApi = ReturnType<typeof studioApi>;
+
+export interface RequestKeys {
+  idempotencyKey?: string;
+  conversationId?: string;
+}
+
+function keyHeaders(keys: RequestKeys): Record<string, string> {
+  return {
+    ...(keys.idempotencyKey ? { 'Idempotency-Key': keys.idempotencyKey } : {}),
+    ...(keys.conversationId ? { 'X-NGG-Conversation': keys.conversationId } : {}),
+  };
+}
+
+/** A random key for idempotent requests (letters, digits and hyphens). */
+export function newRequestKey(): string {
+  return crypto.randomUUID();
+}
+
+function wait(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(timer);
+        reject(new DOMException('Aborted', 'AbortError'));
+      },
+      { once: true },
+    );
+  });
+}
+
+/** AI gateway administration (platform administrators). */
+export const adminAiApi = {
+  status: (signal?: AbortSignal) =>
+    request('/api/admin/ai/status', AiAdminStatusSchema, signal ? { signal } : {}),
+  testProvider: (id: string) =>
+    request(`/api/admin/ai/providers/${encodeURIComponent(id)}/test`, ProviderTestResultSchema, {
+      method: 'POST',
+    }),
+  resetProvider: (id: string) =>
+    request(`/api/admin/ai/providers/${encodeURIComponent(id)}/reset`, AiAdminStatusSchema, {
+      method: 'POST',
+    }),
+  setKillSwitch: (enabled: boolean) =>
+    request('/api/admin/ai/kill-switch', AiAdminStatusSchema, post({ enabled })),
+};
 
 export const api = {
   getSession: (signal?: AbortSignal) =>

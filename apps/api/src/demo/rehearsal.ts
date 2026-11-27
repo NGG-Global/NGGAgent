@@ -3,7 +3,6 @@ import type { CharacterState, EvaluatorOutput, Locale, SimulationDefinition } fr
 import { AIGateway } from '../ai/gateway';
 import { MockProvider } from '../ai/providers/mock';
 import type { MockResponder } from '../ai/providers/mock';
-import { InMemoryAffinityStore, InMemoryQuotaGuard } from '../ai/stores';
 import { ProviderError } from '../ai/types';
 import type { ChatRequest } from '../ai/types';
 import { detectSignals } from '../engines/signals';
@@ -235,8 +234,6 @@ export function rehearsalGateway(definition: SimulationDefinition): AIGateway {
       }),
     ],
     order: ['mock'],
-    quota: new InMemoryQuotaGuard(),
-    affinity: new InMemoryAffinityStore(),
     timeoutMs: 5000,
   });
 }

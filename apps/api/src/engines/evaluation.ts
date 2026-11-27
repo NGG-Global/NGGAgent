@@ -5,7 +5,7 @@ import type {
   EvaluationResponse,
   EvaluatorOutput,
 } from '@ngg/shared';
-import type { AIGateway } from '../ai/gateway';
+import type { AIGateway, GenerateOptions } from '../ai/gateway';
 import type { ChatRequest } from '../ai/types';
 import { AppError } from '../http/errors';
 import { containsCanary, createCanary, normalizeLearnerText } from './guardrails';
@@ -112,6 +112,7 @@ export function buildEvaluationRequest(
       { role: 'system', content: buildEvaluatorSystemPrompt(simulation, canary) },
       { role: 'user', content: JSON.stringify({ transcript: data }) },
     ],
+    language: simulation.definition.character.language,
     metadata: { simulationId: simulation.id },
   };
 }
@@ -199,7 +200,7 @@ export async function runEvaluation(
   gateway: AIGateway,
   simulation: RuntimeSimulation,
   transcript: readonly ConversationMessage[],
-  context: { mode: AppMode },
+  context: { mode: AppMode; routing?: Omit<GenerateOptions, 'accept' | 'preference'> },
 ): Promise<EvaluationResponse> {
   if (!transcript.some((message) => message.role === 'learner')) {
     throw new AppError('bad_request', 'The transcript has no learner messages to evaluate');
@@ -217,6 +218,8 @@ export async function runEvaluation(
   const mistakeIds = new Set(mistakes.keys());
   let parsed: EvaluatorOutput | null = null;
   const result = await gateway.generate(buildEvaluationRequest(simulation, transcript, canary), {
+    ...context.routing,
+    preference: simulation.definition.advanced.evaluatorModel,
     accept: (text) => {
       if (containsCanary(text, canary)) return false;
       parsed = parseEvaluatorOutput(text, evaluation, learnerRefs, mistakeIds);

@@ -1,6 +1,6 @@
 # Manual actions for the developer
 
-Last updated: 2026-11-26, end of Phase 3.
+Last updated: 2026-11-27, end of Phase 5.
 
 Rules for every item below:
 
@@ -8,7 +8,7 @@ Rules for every item below:
 - Do not enable billing or add a payment method on any service for this project.
 - Dashboard menu names change over time. Where a navigation path is given, treat the labels as a guide and confirm against the linked official documentation.
 
-## A. Required now (deployment and Phase 3 review)
+## A. Required now
 
 ### A0. Demo preview on Cloudflare Workers: deployed 2026-11-26
 
@@ -97,7 +97,7 @@ Never use `supabase db push --remote`, `supabase db reset --remote` (or `--linke
 
 Creators sign in with email and password. In Dashboard → Authentication → Sign In / Providers, check that **Email** is enabled. Do not change it or any other Auth setting: they are shared by every application in the project. If it is disabled, record that for the project owner; this integration needs no other Auth change.
 
-### A6. Phase 4: apply migration 6 to the shared project (before deploying Phase 4)
+### A6. Phase 4: apply migration 6 to the shared project: done 2026-11-27
 
 Phase 4 stores builder drafts in a new table, `ngg_simulation.simulation_drafts`. Apply it **before** approving a push of Phase 4, because a push deploys the preview and the builder there needs the table. Nothing outside schema `ngg_simulation` changes. From a tablet, follow [SUPABASE_TABLET_GUIDE.md](SUPABASE_TABLET_GUIDE.md), Part 5:
 
@@ -107,6 +107,30 @@ Phase 4 stores builder drafts in a new table, `ngg_simulation.simulation_drafts`
 4. Run the fingerprint again: every row identical to step 1.
 
 **Then:** approve the push; it deploys the builder to the preview, where signed-in creators save to the database.
+
+### A7. Phase 5: approve the push (it deploys)
+
+The push changes `apps/` and `packages/`, so it deploys the preview. The deployment:
+
+- creates the Durable Object class `AiCoordinator` (SQLite storage, available on Workers Free; migration tag `v1-ai-coordinator`) and its binding;
+- adds the Workers AI binding `AI` (no key, no cost on Workers Free; unused while the preview is in demo mode);
+- keeps `APP_MODE=demo` and `AI_PROVIDER_ORDER=mock`, so **no request reaches an external AI provider**.
+
+No database migration is needed for Phase 5. After deployment, **AI providers** (signed in as a platform administrator) shows the gateway as "Off: mock engine only" with the full model list.
+
+### A8. Provider accounts and keys (when NGG decides to try live AI)
+
+Follow [AI_PROVIDERS.md](AI_PROVIDERS.md), section 7: Groq (Free plan), Google AI Studio (project without billing), OpenRouter (no credits, no Auto Recharge), and a check that Cloudflare stays on Workers Free. Keys go only into the Worker's **Variables and Secrets** as type **Secret**. Never send a key to Claude Code; tell it only which keys are in place.
+
+Also send (not secret): the Gemini rate limits that AI Studio shows for the project, and any Groq limits lower than the published ones. The allowlist ceilings are set from them.
+
+### A9. Switch live AI on and run the Hebrew benchmark
+
+1. Approve, per run, the Hebrew benchmark (about 30 calls, fictional content only; [AI_PROVIDERS.md](AI_PROVIDERS.md), section 6). It runs on a machine that holds the keys in `apps/api/.dev.vars`; in a cloud session the keys would be added through the session's secure credential form, never through chat.
+2. Two NGG reviewers score the report; the Hebrew ratings in `AI_MODELS` are updated from the scores.
+3. Approve the configuration change `APP_MODE=live` and the provider order (a push, which deploys), then run **Test connection** for each provider.
+
+Before step 3, decision B3 is needed for Gemini at least.
 
 ## B. Decisions still open
 
@@ -130,20 +154,20 @@ Note on the supplied primary colour: #EC008C has a contrast ratio of 4.25:1 on w
 
 ### B3. Data-protection review of AI providers
 
-Until NGG approves otherwise, every external provider is limited in code to **fictional** content. Before Phase 4 (live AI), NGG's privacy or legal owner should review each provider's free-tier data terms (summarised with sources in KNOWN_LIMITATIONS.md, section 3) and decide which data classes (`fictional`, `internal`, `personal`) each may receive. Gemini's unpaid-tier terms, for example, allow human review of prompts and ask users not to submit sensitive or personal information.
+Until NGG approves otherwise, every external provider is limited in code to **fictional** content. Before live AI is switched on (A9), NGG's privacy or legal owner should review each provider's free-tier data terms (quoted with sources in AI_PROVIDERS.md, section 3) and decide which data classes (`fictional`, `internal`, `personal`) each may receive. Gemini's unpaid-tier terms, for example, allow human review of prompts and use for product improvement, ask users not to submit sensitive or personal information, require users to be 18 or older and exclude users in the EEA, Switzerland and the UK. OpenRouter's free models may run on providers that retain or train on prompts (`OPENROUTER_DATA_COLLECTION` stays `deny` until NGG decides). Learners can type real details into a fictional scenario, which the review should consider.
 
 **Output needed:** a short written decision per provider. It will be applied as a reviewed code change in `apps/api/src/ai/catalog.ts`.
 
 ### B4. Workshop capacity expectations
 
-Free-tier limits allow small, staggered pilot groups but not concurrent workshops of meaningful size (estimate in ARCHITECTURE.md, section 3). Please confirm the expected pilot cohort size and concurrency, and whether NGG would consider either option for later phases:
+Free-tier limits allow small, staggered pilot groups but not 20-50 simultaneous participants (estimate in AI_PROVIDERS.md, section 5). The gateway queues requests and fails closed, so the effect is waiting rather than cost. Please confirm the expected pilot cohort size and concurrency, and whether NGG would consider either option for later phases:
 
 - Self-hosted Ollama on hardware NGG already owns (no new spend, but it needs a machine and an operator).
 - A modest paid AI budget once the pilot proves value.
 
 No change is made without your decision. The zero-budget rule stays in force.
 
-### B5. GitHub Actions allowance (needed now for A0; CI in Phase 5)
+### B5. GitHub Actions allowance (needed now for A0; CI in Phase 6)
 
 CI has not been added, to avoid consuming GitHub Actions usage without confirmation. GitHub now expresses the included Actions usage for private repositories as a monetary amount that depends on the plan, and states that without a valid payment method on file, usage is blocked once the included amount is used (source: https://docs.github.com/en/billing/managing-billing-for-your-products/managing-billing-for-github-actions/about-billing-for-github-actions, checked 2026-11-26).
 

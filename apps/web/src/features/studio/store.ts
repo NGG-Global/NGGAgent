@@ -18,6 +18,7 @@ import type {
   TurnResponse,
 } from '@ngg/shared';
 import { ApiRequestError, studioApi } from '../../lib/api';
+import type { RequestKeys } from '../../lib/api';
 import { readStorage, writeStorage } from '../../lib/storage';
 
 /**
@@ -43,7 +44,11 @@ export interface StudioStore {
     organizationId: string | null,
     signal?: AbortSignal,
   ): Promise<KnowledgeBaseOption[]>;
-  rehearseTurn(body: RehearsalTurnRequest, signal?: AbortSignal): Promise<TurnResponse>;
+  rehearseTurn(
+    body: RehearsalTurnRequest,
+    signal?: AbortSignal,
+    keys?: RequestKeys,
+  ): Promise<TurnResponse>;
   rehearseEvaluation(
     body: RehearsalEvaluationRequest,
     signal?: AbortSignal,

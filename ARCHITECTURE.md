@@ -13,31 +13,34 @@ flowchart LR
   end
   subgraph Cloudflare
     A[API Worker - Hono<br/>apps/api]
-    DO[(Durable Objects<br/>quota, affinity, scheduling)]:::planned
+    DO[(AiCoordinator<br/>Durable Object: quotas,<br/>queue, affinity, jobs)]
+    HD[Hyperdrive]
   end
-  subgraph Supabase
-    DB[(PostgreSQL + RLS)]:::planned
-    AU[Auth]:::planned
+  subgraph Supabase[Supabase - shared project]
+    DB[(PostgreSQL + RLS<br/>schema ngg_simulation)]
+    AU[Auth]
     ST[Storage]:::planned
   end
-  subgraph AI[AI providers - free tiers]
+  subgraph AI[AI providers - free tiers, fictional content only]
     M[Mock - in Worker]
-    G[Gemini]:::planned
-    Q[Groq]:::planned
-    WA[Workers AI]:::planned
-    OR[OpenRouter :free]:::planned
+    Q[Groq]
+    WA[Workers AI binding]
+    G[Gemini]
+    OR[OpenRouter :free]
     OL[Ollama self-hosted]:::planned
   end
   W -- "/api (JSON, Zod-validated)" --> A
   A --> M
-  A -.-> G & Q & WA & OR & OL
-  A -.-> DB & ST
-  W -.-> AU
-  A -.-> DO
+  A --> DO
+  A -- "live mode only" --> Q & WA & G & OR
+  A -.-> OL
+  A --> HD --> DB
+  A --> AU
+  A -.-> ST
   classDef planned stroke-dasharray: 5 5
 ```
 
-Dashed elements are planned (Phases 2-3).
+Dashed elements are not in use yet: Storage arrives with the knowledge base, and Ollama needs NGG-hosted hardware. External AI providers are called only when `APP_MODE=live` and keys are configured; the preview runs in demo mode until NGG switches it on (docs/AI_PROVIDERS.md).
 
 | Unit              | Technology                                 | Responsibility                                                                             |
 | ----------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------ |
@@ -91,27 +94,47 @@ Location: `apps/api/src/ai/`.
 | Timeouts                  | Each provider call races a timeout and is aborted on expiry                                                                                                       |
 | Mock provider             | `MockProvider` with per-purpose deterministic responders; never leaves the Worker; output always `simulated: true`                                                |
 
-The provider catalogue (`catalog.ts`) lists all six providers. Only `mock` has an adapter in Phase 1; the others report `implemented: false` in `/api/health`.
+Phase 1 shipped the mock only. Phase 5 replaced the per-isolate stores with the components below.
 
-### Planned (Phase 4)
+### Phase 5: multi-provider gateway
 
-- **Adapters** for Groq, Gemini, Cloudflare Workers AI, OpenRouter (`:free` models only) and Ollama. Groq, Gemini, OpenRouter and Ollama expose OpenAI-compatible chat endpoints, so one shared OpenAI-compatible adapter with per-provider configuration is expected to cover most of them; Workers AI will use the Worker `AI` binding. Each adapter must map provider errors to `ProviderFailureKind` and read documented rate-limit headers (for example Groq's `retry-after` and `x-ratelimit-*`).
-- **OpenRouter guard**: reject any model ID without the `:free` suffix, and never send a `models` fallback array containing a paid model (OpenRouter bills such fallbacks).
-- **Durable Object stores**: the current `InMemoryQuotaGuard` and `InMemoryAffinityStore` are per isolate, so they are best effort only. A SQLite-backed Durable Object (available on the Workers Free plan) will hold cooldowns, rolling usage counters per provider and model, and affinity, so every isolate sees the same state.
-- **Request scheduling**: a per-provider token bucket sized to each published limit (RPM, TPM, RPD, TPD), with a fair queue per workshop. When no capacity is available within a deadline, the request either waits with visible progress or falls back to the scripted tier, clearly labelled.
-- **Context optimisation**: today the role-play engine sends the opening line plus the last 16 messages. Planned: a running summary of older turns, a compact persona block, and token estimation before dispatch so requests fit the target provider's TPM.
+```
+engine (ChatRequest, routing options)
+  -> router: approved models that fit purpose, data class, JSON need, Hebrew rating, context size
+  -> coordinator (Durable Object): reserve a slot on one model, or queue, or deny
+  -> adapter call with timeout and cancellation
+  -> accept() check (canary, schema)
+  -> coordinator: commit usage, observed headers, latency, success or failure
+```
+
+| Concern                 | Implementation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Adapters                | `providers/openai-compatible.ts` (Groq, OpenRouter, Ollama), `providers/gemini.ts` (native `generateContent`), `providers/workers-ai.ts` (Worker `AI` binding), `providers/mock.ts`. Each declares capabilities (multi-turn, system instructions, streaming, JSON mode, usage and rate-limit headers) and maps errors to `rate_limited`, `quota_exhausted`, `unavailable`, `timeout`, `invalid_response`, `rejected`, `auth`, `bad_request` or `cancelled`, with `Retry-After` and model or account scope. Adapters never forward `metadata` and never log bodies |
+| Model allowlist         | `AI_MODELS` in `wrangler.jsonc`: provider, model ID, purposes, Hebrew rating, tier, context and output sizes, JSON support, limits, licence and verification date (`settings.ts`). Invalid settings turn live AI off. OpenRouter entries must be `:free`                                                                                                                                                                                                                                                                                                          |
+| Routing                 | `router.ts`: filters by purpose, available provider, approved data class, JSON need, Hebrew not `limited`, and estimated context fit; ranks by provider order, Hebrew rating, the builder's model preference (balanced, quality, speed) and observed latency                                                                                                                                                                                                                                                                                                      |
+| Capacity coordinator    | `coordinator/core.ts` (storage-agnostic, unit-tested) inside one SQLite-backed Durable Object, `AiCoordinator` (`coordinator/durable.ts`). Atomic reservations against per-model and per-provider RPM, RPD, TPM, TPD and concurrency, a global concurrency and daily cap, and daily studio and workshop budgets; leases expire if a Worker dies mid-call; estimated tokens are reconciled with reported usage; Groq's rate-limit headers tighten the local view                                                                                                   |
+| Priorities and fairness | Live dialogue, session recovery, evaluation, administrative tests. Evaluations may use 80% of a model and tests 30%, leaving headroom for dialogue. A bounded queue (120 waiting, 2 per session) serves by priority, then the least recently served session, then arrival                                                                                                                                                                                                                                                                                         |
+| Health                  | Circuit breaker per model (3 failures in 2 minutes opens it for 30 s, doubling to 10 min; one probe when half open); cooldowns from 429s and `Retry-After`; an `auth` failure stops the provider for an hour                                                                                                                                                                                                                                                                                                                                                      |
+| Affinity and failover   | A conversation is pinned to a model for 6 hours. Failover is allowed only within the same compatibility group (privacy class and tier), and the canonical transcript is replayed to the new model                                                                                                                                                                                                                                                                                                                                                                 |
+| Retries                 | At most `AI_MAX_ATTEMPTS` models per request (default 2), excluding models already tried; exponential backoff with jitter for outages and timeouts only                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Idempotency             | Requests with a key share one result: a duplicate waits for the first or receives the stored result for 15 minutes                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Jobs                    | Evaluations are persisted jobs in the coordinator (`job:<id>`, 2-hour lifetime). Without capacity the API answers 202 with a retry time and the client resumes the job; leases prevent two runs at once                                                                                                                                                                                                                                                                                                                                                           |
+| Kill switch             | `AI_KILL_SWITCH` in configuration, or the runtime switch on the administrator page (stored in the coordinator)                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Administrator page      | `/api/admin/ai/*` (platform administrators only): providers, models, privacy classes, limits, NGG-counted usage and estimated remaining capacity, latency, failure rate, cooldowns, connection test, cooldown reset, kill switch                                                                                                                                                                                                                                                                                                                                  |
+
+The live gateway serves creator rehearsals and connection tests in this phase; participant sessions use it from Phase 6. Provider terms, limits and setup steps: docs/AI_PROVIDERS.md.
 
 ### Capacity reality check (free tiers)
 
-These estimates matter for workshop planning. Figures come from provider pages checked on 2026-11-26 (see docs/KNOWN_LIMITATIONS.md); the token sizes are my working assumptions, not measurements.
+These estimates matter for workshop planning. Figures come from provider pages checked on 2026-11-26 and re-checked on 2026-11-27 (docs/AI_PROVIDERS.md, sections 2 and 5); the token sizes are working assumptions, not measurements.
 
-- Assumed role-play turn: about 1,500 input tokens and 150 output tokens. Hebrew may tokenise less efficiently than English on some models, which would raise this. To be measured in Phase 4.
+- Assumed role-play turn: about 1,500 input tokens and 150 output tokens, plus reasoning tokens on the gpt-oss models. Hebrew may tokenise less efficiently than English on some models, which would raise this. The Hebrew benchmark records actual usage per model.
 - **Groq free plan** (`openai/gpt-oss-120b`): 30 RPM, 1,000 RPD, 8,000 TPM, 200,000 TPD per organisation. The 8,000 TPM limit allows roughly 4-5 turns per minute per model, and 200,000 TPD roughly 120 turns per day per model.
 - **Cloudflare Workers AI**: 10,000 neurons per day. At Cloudflare's published neuron rates that is roughly 140 turns per day on `llama-3.3-70b-instruct-fp8-fast`, or roughly 700 on `glm-4.7-flash`.
 - **OpenRouter free models**: 50 requests per day without purchased credits.
 - **Gemini free tier**: per-model limits are no longer published on public pages and must be read in AI Studio per project. Its terms also restrict it to non-sensitive content.
 
-One workshop of 20 learners with 8 turns each needs about 160 role-play calls plus 20 evaluations, and a live session can generate 20-40 calls per minute. That exceeds the per-minute limits of any single free provider, and a few workshops a day would exhaust the daily allowances. **My professional assessment: the zero-budget configuration is suitable for development, demonstrations and small, staggered pilot groups. It cannot reliably support concurrent workshops of meaningful size.** Options are: scheduling and staggered starts (planned), smaller cohorts, self-hosted Ollama on hardware NGG already owns, or a modest paid budget once value is proven. This is a decision for NGG, recorded in docs/MANUAL_ACTIONS.md.
+One workshop of 20 learners with 8 turns each needs about 160 role-play calls plus 20 evaluations, and a live session can generate 20-40 calls per minute. That exceeds the per-minute limits of any single free provider, and a few workshops a day would exhaust the daily allowances. **My professional assessment: the zero-budget configuration is suitable for development, demonstrations and small, staggered pilot groups. It cannot reliably support concurrent workshops of meaningful size.** Options are: scheduling and staggered starts (the coordinator's fair queue supports them), smaller cohorts, self-hosted Ollama on hardware NGG already owns, or a modest paid budget once value is proven. This is a decision for NGG, recorded in docs/MANUAL_ACTIONS.md.
 
 ## 4. Role-play engine (module 6)
 
@@ -282,3 +305,13 @@ Every read and write is wrapped so that blocked storage (private windows, cleare
 **ADR-021 One versioned simulation definition, compiled per audience.** The builder edits one generic document (`SimulationDefinition`, schema version 1, `packages/shared/src/builder.ts`) that covers general details, character, scenario, behaviour, knowledge, evaluation and advanced settings. It is what drafts store, what templates and JSON exports contain, and what the engines read. Separation of audiences happens when prompts are built: the character prompt is compiled only from the character side (persona, private information, behaviour rules, disclosure stages, boundaries, designer's character instructions) and the evaluator prompt only from the participant briefing, objectives and evaluation settings; the participant view is a separate projection (`toParticipantView`). Behaviour rules and disclosure conditions are plain-language text interpreted by the model; nothing in the engines matches them against keywords. The structural schema is lenient so unfinished drafts can always be saved; completeness is a separate function (`definitionIssues`) used by the editor and by the rehearsal endpoint. Exports carry a format name and schema version, and imports run through a migration table, so later schema versions keep old files importable.
 
 **ADR-022 Drafts as JSON documents with revisions; published versions stay normalised.** Drafts are incomplete by nature and the definition is richer than the Phase 3 version tables, so the working copy lives in `ngg_simulation.simulation_drafts` (migration 6): one JSON document per simulation, validated by the API with the shared schema, readable and writable by organisation administrators and creators only, with a revision that a trigger increases on every save. Saves send the revision they started from; a mismatch is a conflict, and the editor offers to load the newer version or save over it. Publishing (Phase 6) will project the definition into the existing immutable, audience-separated version tables. In demo mode the same screens use a browser store (`localStorage`) behind the same interface, and built-in examples are read-only.
+
+**ADR-023 One Durable Object as the authority for AI capacity.** Worker isolates are many and short-lived, so per-isolate counters cannot enforce a shared quota and would let concurrent requests overspend it. One SQLite-backed Durable Object (`AiCoordinator`, Workers Free plan) makes every reservation decision synchronously between storage operations, so decisions are atomic without locks. The provider call happens in the Worker, outside the object: awaiting network I/O inside it would let other requests interleave and would consume its duration allowance. Each AI call costs two object requests (reserve, commit), well inside the free 100,000 a day. Trade-off: a single object is a single point of contention; at the request rates the free tiers allow this is not a constraint, and the core is storage-agnostic so it can be sharded per provider later.
+
+**ADR-024 Persisted jobs resumed by the client, not Queues or background work.** Evaluations can wait minutes for capacity. `waitUntil` is limited to 30 seconds after the response and is not reliable for that; Cloudflare Queues is available on the free plan but is not part of the infrastructure approved for this project, and its consumer would add a second quota path. Evaluations are therefore stored as jobs in the coordinator with leases; when no capacity is free the API returns 202 with a retry time, and the client calls `/rehearsal/jobs/:id/run` to resume. Nothing runs unattended, a lost client loses nothing (the job expires after two hours), and two clients cannot run the same job.
+
+**ADR-025 Fail closed; failover only within a privacy class and quality tier.** When no approved model has verified free capacity, the request is refused with a clear message and a retry time; it is never sent to a provider outside the allowlist, never retried around a quota and never answered by the mock as if it were real. Models are grouped by privacy class and tier (for example Groq and Workers AI share "no training, standard"); a conversation pinned to one group never moves to another, because a silent switch from a no-training provider to Gemini's free tier would change the data terms the learner's text is processed under.
+
+**ADR-026 Whole replies, no streaming to the browser.** The adapters can stream, but every reply passes the canary check and, for evaluations, schema validation before anyone sees it. Streaming partial text would show content that may later be rejected. The cost is perceived latency of a few seconds per turn, covered by the typing indicator.
+
+**ADR-027 Administrator-approved model allowlist in configuration.** Model IDs, limits and Hebrew ratings live in `AI_MODELS` (wrangler.jsonc), are validated at start-up and change only through a reviewed commit, with the verification date recorded per model. Nothing is discovered at runtime from provider catalogues, which change without notice and include priced entries that look free.

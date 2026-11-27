@@ -15,6 +15,7 @@ dist/
 !.dev.vars.example
 
 # Test output
+apps/api/benchmark/results/
 coverage/
 playwright-report/
 test-results/

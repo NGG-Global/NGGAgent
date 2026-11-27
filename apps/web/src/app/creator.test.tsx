@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import type { AiAdminStatus } from '@ngg/shared';
 import { stubFetch } from '../test/fetch-stub';
 import { healthDemo, studioRows } from '../test/fixtures';
 import { renderApp } from '../test/render-app';
@@ -135,15 +136,126 @@ describe('workshops', () => {
 });
 
 describe('AI providers', () => {
-  it('shows the routing order and configuration variable names, never values', async () => {
-    stubFetch(baseRoutes);
+  const adminStatus: AiAdminStatus = {
+    live: true,
+    problem: null,
+    killSwitch: { environment: false, runtime: false, effective: false },
+    coordinator: true,
+    providers: [
+      {
+        id: 'groq',
+        kind: 'cloud-free-tier',
+        privacy: 'no-training',
+        approvedDataClasses: ['fictional'],
+        configured: true,
+        enabled: true,
+        capabilities: {
+          multiTurn: true,
+          systemInstructions: true,
+          streaming: true,
+          jsonOutput: 'object',
+          usageReporting: true,
+          rateLimitHeaders: true,
+        },
+        limits: {},
+        used: { minuteRequests: 1, minuteTokens: 900, dayRequests: 12, dayTokens: 9000 },
+        cooldownUntil: null,
+        models: [
+          {
+            key: 'groq:openai/gpt-oss-120b',
+            model: 'openai/gpt-oss-120b',
+            label: 'GPT-OSS 120B (Groq)',
+            purposes: ['roleplay'],
+            hebrew: 'adequate',
+            tier: 'standard',
+            contextTokens: 131072,
+            maxOutputTokens: 1024,
+            json: true,
+            license: 'Apache-2.0',
+            verifiedAt: '2026-11-27',
+            limits: { rpm: 20, rpd: 700 },
+            observed: {
+              used: { minuteRequests: 1, minuteTokens: 900, dayRequests: 12, dayTokens: 9000 },
+              estimatedRemaining: { minuteRequests: 19, dayRequests: 688 },
+              inFlight: 0,
+              cooldownUntil: null,
+              circuit: 'closed',
+              latencyEwmaMs: 640,
+              lastHour: { ok: 12, failed: 0, failureRate: 0 },
+              lastFailure: null,
+              lastSuccessAt: 1_800_000_000_000,
+            },
+          },
+        ],
+      },
+    ],
+    global: { inFlight: 0, concurrency: 12, dayRequests: 12, requestsPerDay: 1500 },
+    budgets: [],
+    queue: { dialogue: 0, recovery: 0, evaluation: 0, admin: 0 },
+    generatedAt: '2026-11-27T10:00:00.000Z',
+  };
+
+  it('shows administrators the gateway state, configuration names and estimated usage', async () => {
+    stubFetch({
+      ...baseRoutes,
+      'GET /api/admin/ai/status': { body: adminStatus },
+      'POST /api/admin/ai/providers/groq/test': {
+        body: {
+          ok: true,
+          provider: 'groq',
+          model: 'openai/gpt-oss-120b',
+          latencyMs: 512,
+          failure: null,
+          simulated: false,
+        },
+      },
+    });
     renderApp('/providers');
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'ספקי בינה מלאכותית' }),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('פעיל עם ספקים אמיתיים')).toBeInTheDocument();
     const table = screen.getByRole('table', { name: 'ספקים' });
-    expect(within(table).getByText('GEMINI_API_KEY')).toBeInTheDocument();
-    expect(within(table).getByText('פעיל')).toBeInTheDocument();
+    expect(within(table).getByText('GROQ_API_KEY')).toBeInTheDocument();
+    expect(within(table).getByText('ללא אימון על הנתונים')).toBeInTheDocument();
+    const models = screen.getByRole('table', { name: 'מודלים מאושרים' });
+    expect(within(models).getByText('נותרו בהערכה: 19 לדקה · 688 להיום')).toBeInTheDocument();
+    expect(screen.getByText(/ספירה של NGG מול המכסות/)).toBeInTheDocument();
+
+    const user = userEvent.setup();
+    await user.click(within(table).getByRole('button', { name: 'בדיקת חיבור' }));
+    expect(await within(table).findByText('החיבור תקין (512 אלפיות שנייה)')).toBeInTheDocument();
+  });
+
+  it('asks before pausing all AI', async () => {
+    stubFetch({
+      ...baseRoutes,
+      'GET /api/admin/ai/status': { body: adminStatus },
+      'POST /api/admin/ai/kill-switch': {
+        body: {
+          ...adminStatus,
+          killSwitch: { environment: false, runtime: true, effective: true },
+        },
+      },
+    });
+    renderApp('/providers');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'השהיית כל הבינה המלאכותית' }));
+    const dialog = await screen.findByRole('dialog', { name: 'להשהות את הבינה המלאכותית?' });
+    await user.click(within(dialog).getByRole('button', { name: 'השהיית כל הבינה המלאכותית' }));
+    expect(await screen.findByText('מושהה על ידי מנהל')).toBeInTheDocument();
+  });
+
+  it('shows creators who are not administrators only the provider list', async () => {
+    stubFetch({
+      ...baseRoutes,
+      'GET /api/admin/ai/status': {
+        status: 403,
+        body: { error: { code: 'forbidden', message: 'Administrators only' } },
+      },
+    });
+    renderApp('/providers');
+    expect(await screen.findByText(/זמינים למנהלי המערכת בלבד/)).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'השהיית כל הבינה המלאכותית' }),
+    ).not.toBeInTheDocument();
   });
 });
 

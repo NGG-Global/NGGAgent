@@ -16,7 +16,7 @@ import { Sheet } from '../../components/ui/Layout';
 import { Notice } from '../../components/ui/Notice';
 import { ErrorState } from '../../components/ui/States';
 import { useI18n } from '../../i18n/context';
-import { toApiRequestError } from '../../lib/api';
+import { newRequestKey, toApiRequestError } from '../../lib/api';
 import type { ApiRequestError } from '../../lib/api';
 import type { StudioStore } from '../studio/store';
 import { SectionIntro } from './ContentSections';
@@ -168,6 +168,10 @@ function Rehearsal({ store }: { store: StudioStore }) {
   const [busy, setBusy] = useState<'turn' | 'evaluation' | null>(null);
   const [error, setError] = useState<ApiRequestError | null>(null);
   const [result, setResult] = useState<EvaluationResponse | null>(null);
+  // One id per rehearsal conversation keeps it on one model while that model is healthy.
+  const [conversationId, setConversationId] = useState(newRequestKey);
+  // The same message sent again after a failure keeps its key, so it is never answered twice.
+  const pendingKey = useRef<{ text: string; key: string } | null>(null);
   const listRef = useRef<HTMLOListElement>(null);
 
   const blocking = useMemo(() => rehearsalIssues(definition), [definition]);
@@ -185,6 +189,7 @@ function Rehearsal({ store }: { store: StudioStore }) {
   }, [exchanges.length, busy]);
 
   function reset() {
+    setConversationId(newRequestKey());
     setExchanges([]);
     setTurns({});
     setResult(null);
@@ -196,7 +201,14 @@ function Rehearsal({ store }: { store: StudioStore }) {
     setBusy('turn');
     setError(null);
     try {
-      const turn = await store.rehearseTurn({ definition, history: transcript, message: text });
+      const key = pendingKey.current?.text === text ? pendingKey.current.key : newRequestKey();
+      pendingKey.current = { text, key };
+      const turn = await store.rehearseTurn(
+        { definition, history: transcript, message: text },
+        undefined,
+        { idempotencyKey: key, conversationId },
+      );
+      pendingKey.current = null;
       const replyNumber = transcript.length + 2;
       setExchanges((current) => [
         ...current,

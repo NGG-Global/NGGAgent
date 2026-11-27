@@ -52,6 +52,7 @@ export const ApiErrorCodeSchema = z.enum([
   'database_unavailable',
   'conflict',
   'capacity_exceeded',
+  'ai_paused',
 ]);
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
 

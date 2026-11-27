@@ -146,3 +146,18 @@ Scope, as defined by the product owner on 2026-11-27: let instructional designer
 Decisions: covers and avatars come from a built-in gallery in this phase; uploads arrive with the knowledge-base phase (product owner, 2026-11-27).
 
 Acceptance: automated tests cover creation, editing, duplication, persistence (database and browser), validation, organisation permissions (creator, viewer, other organisation, no access, signed out, cross-site writes) and import and export; the templates pass the completeness check; the character and evaluator prompts keep their audiences separate; `npm run check` and the end-to-end tests pass on desktop, tablet and mobile.
+
+## 15. Phase 5 scope and acceptance criteria (zero-budget multi-provider AI gateway)
+
+Scope, as defined by the product owner on 2026-11-27: a secure gateway that keeps the platform usable for workshops of 20-50 simultaneous participants as far as free tiers allow, without depending on one provider and without any budget.
+
+- **Providers.** Gemini, Groq, Cloudflare Workers AI, OpenRouter free models, the deterministic mock, and optionally Ollama, behind one interface: multi-turn conversations, system instructions, streaming where supported, structured JSON, timeouts, cancellation, usage reporting, standardised errors and capability metadata.
+- **Verified configuration.** Model IDs, licences, free-tier terms, privacy terms and limits are checked against official documentation and recorded with the date; models are used only from an administrator-approved allowlist; published limits are not assumed to match the account.
+- **Secrets.** Keys only in Worker secrets (`.dev.vars` locally); never in frontend variables, commits, browser storage, logs or API responses.
+- **Distributed quota management.** Atomic reservations against requests per minute and per day, input and output tokens, model, provider and account quotas, and concurrency; cooldowns; estimated versus observed consumption reconciled; one shared authority rather than per-instance memory.
+- **Routing.** By capacity, Hebrew capability, latency, health, structured-output support, context size and data classification; session affinity; failover from the canonical conversation state; no silent switch between incompatible privacy policies or quality levels.
+- **Scheduling.** Fair scheduling, bounded queues, concurrency limits, idempotency, cancellation, circuit breakers, `Retry-After`, bounded retries with exponential backoff and jitter; persisted, client-resumed jobs where durable background work is not available. Priority: live dialogue, session recovery, completed-session evaluations, administrative tests.
+- **Cost protection.** No paid fallbacks, no automatic billing, no quota circumvention through extra accounts or projects; fail closed without verified free capacity; global kill switch; daily and per-workshop limits.
+- **Administration.** Configured providers, enabled models, connection status, approved data classes, quotas, observed usage, estimated remaining capacity (never presented as provider-reported), latency, failure rates, cooldowns and a connection test per provider.
+
+Acceptance: automated tests cover quota exhaustion, HTTP 429 with `Retry-After`, concurrency races, provider failure and failover, malformed output, cancellation and duplicate requests; real provider smoke tests and the Hebrew benchmark run only with credentials and explicit approval; `npm run check` and the end-to-end tests pass. Provider details and setup: docs/AI_PROVIDERS.md.

@@ -1,4 +1,5 @@
 export * from './ai';
+export * from './ai-admin';
 export * from './api';
 export * from './auth';
 export * from './builder';

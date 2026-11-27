@@ -27,6 +27,8 @@ The Supabase project is shared with other applications. Read docs/SUPABASE_INTEG
 
 - `packages/shared`: Zod schemas and types that cross the wire. No I/O, no framework code.
 - `apps/api`: Cloudflare Worker (Hono). All AI calls go through `AIGateway`; engines build provider-neutral `ChatRequest`s; adapters never forward `metadata`.
+- AI capacity is decided only by the `AiCoordinator` Durable Object (docs/AI_PROVIDERS.md). Never keep authoritative quota state in Worker memory, and never cache a Durable Object stub or other request-bound I/O object across requests. Models come only from the `AI_MODELS` allowlist; OpenRouter models must be `:free`.
+- Real provider calls (smoke tests, `npm run ai:benchmark`) only with keys and the developer's explicit approval for that run.
 - `apps/web`: React SPA. Talks only to `/api`; never to AI providers, Supabase, or with secret keys. Auth tokens stay in HttpOnly cookies set by the Worker. ESLint blocks imports from `apps/api`.
 - `supabase/`: migrations, rollback, checks and the database security tests.
 - The role-play character and the evaluator are separate calls with separate prompts. The evaluator never receives hidden persona fields; the character never receives the rubric.

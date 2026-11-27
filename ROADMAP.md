@@ -4,19 +4,19 @@ Each phase ends with tests, lint, typecheck and build passing, updated docs/PROG
 
 The product owner redefined Phase 2 on 2026-11-26 as the design system and product experience, Phase 3 as the integration with an existing shared Supabase project, and on 2026-11-27 Phase 4 as the complete no-code agent and simulation builder. The phases that followed moved down accordingly. Phase numbers shown in the application's copy follow this table.
 
-| Phase | Name                                        | Status                                                         |
-| ----- | ------------------------------------------- | -------------------------------------------------------------- |
-| 1     | Foundation                                  | **Complete**                                                   |
-| 2     | Design system and product experience        | **Complete**                                                   |
-| 3     | Shared Supabase integration                 | **Complete** (applied to the shared project 2026-11-26/27)     |
-| 4     | No-code agent and simulation builder        | **Complete** (migration 6 to be applied to the shared project) |
-| 5     | Live AI gateway                             | Next                                                           |
-| 6     | Publishing and participant links            | Planned                                                        |
-| 7     | Knowledge base                              | Planned                                                        |
-| 8     | Authoring depth: versions, review, approval | Planned                                                        |
-| 9     | Workshop orchestration                      | Planned                                                        |
-| 10    | Learning analytics and usage management     | Planned                                                        |
-| 11    | Voice interaction (optional)                | Planned                                                        |
+| Phase | Name                                        | Status                                                            |
+| ----- | ------------------------------------------- | ----------------------------------------------------------------- |
+| 1     | Foundation                                  | **Complete**                                                      |
+| 2     | Design system and product experience        | **Complete**                                                      |
+| 3     | Shared Supabase integration                 | **Complete** (applied to the shared project 2026-11-26/27)        |
+| 4     | No-code agent and simulation builder        | **Complete** (migration 6 to be applied to the shared project)    |
+| 5     | Live AI gateway                             | **Complete** (live AI off until NGG adds keys and switches it on) |
+| 6     | Publishing and participant links            | Next                                                              |
+| 7     | Knowledge base                              | Planned                                                           |
+| 8     | Authoring depth: versions, review, approval | Planned                                                           |
+| 9     | Workshop orchestration                      | Planned                                                           |
+| 10    | Learning analytics and usage management     | Planned                                                           |
+| 11    | Voice interaction (optional)                | Planned                                                           |
 
 ## Phase 1 - Foundation (complete)
 
@@ -38,20 +38,15 @@ One generic, versioned simulation definition (general, character, scenario, beha
 
 **Not applied yet:** migration 6 must be applied to the shared project before this phase is deployed to the preview (docs/MANUAL_ACTIONS.md, A6).
 
-## Phase 5 - Live AI gateway
+## Phase 5 - Live AI gateway (complete)
 
-- Adapters: Groq, Gemini, Workers AI, OpenRouter (`:free` only), Ollama.
-- Durable Object for shared quota state, cooldowns, affinity and per-provider scheduling.
-- Hebrew quality benchmark: a fixed set of fictional conversations scored by NGG reviewers for each candidate model, covering staying in role, Hebrew fluency, gender agreement, injection resistance, evaluation consistency and citation accuracy.
-- Live role-play and evaluation with clear degradation to the labelled scripted tier; the builder's rehearsal switches from the mock to live models.
-- Model preferences from the builder (balanced, quality, speed) applied to routing.
-- Usage counters per provider and model.
+Redefined by the product owner on 2026-11-27 as a secure, zero-budget, multi-provider gateway (SPEC.md section 15). Delivered: adapters for Groq, Gemini, Workers AI, OpenRouter (`:free` only), Ollama and the mock with standardised errors, capabilities, timeouts and cancellation; an administrator-approved model allowlist; one Durable Object for atomic quotas (RPM, RPD, TPM, TPD, concurrency per model, provider and account), budgets, priorities, a fair bounded queue, idempotency, persisted evaluation jobs, circuit breakers, cooldowns and affinity; routing by capacity, Hebrew rating, latency, health, JSON support, context size and privacy class; failover only within a privacy class and tier; a kill switch and daily ceilings; the administrator page with connection tests; a gated Hebrew benchmark. Live AI serves creator rehearsals and connection tests; participant sessions use it from Phase 6.
 
-**Exit criteria:** a provider outage or exhausted quota falls back without user-visible failure, and no request ever reaches a provider not approved for its data class.
+**Before live use:** keys, the data-protection decision and the Gemini limits from AI Studio (docs/MANUAL_ACTIONS.md, A7-A9), then the Hebrew benchmark with approval.
 
 ## Phase 6 - Publishing and participant links
 
-Publishing a draft as an immutable version (projecting the builder definition into the audience-separated version tables); access management screen for administrators (replacing SQL-editor provisioning); participant link creation and redemption through the Phase 3 functions; persisted participant sessions, including qualitative-only reports; results for creators; CI on GitHub Actions once the allowance is confirmed.
+Publishing a draft as an immutable version (projecting the builder definition into the audience-separated version tables); access management screen for administrators (replacing SQL-editor provisioning); participant link creation and redemption through the Phase 3 functions; persisted participant sessions on the live gateway (dialogue and recovery priorities, per-workshop budgets, server-side transcripts as the canonical conversation state), including qualitative-only reports; results for creators; CI on GitHub Actions once the allowance is confirmed.
 
 ## Phase 7 - Knowledge base
 

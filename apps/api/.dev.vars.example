@@ -2,12 +2,29 @@
 # None of these are needed for demo mode. Leave them empty until the phase that uses them.
 # Never paste real values into chat, issues, commits or screenshots.
 
-# AI providers (free tiers only) - live AI gateway phase
+# AI providers (free tiers only). See docs/AI_PROVIDERS.md before filling any of these.
+# Live AI also needs APP_MODE=live and the provider listed in AI_PROVIDER_ORDER; the model
+# allowlist (AI_MODELS) and limits come from wrangler.jsonc unless overridden here.
+# SECRET. Google AI Studio key from a project with NO billing account attached.
 GEMINI_API_KEY=
+# SECRET. Groq key on the Free plan (no payment method added).
 GROQ_API_KEY=
+# SECRET. OpenRouter key with no credits and no auto top-up; only ":free" models are accepted.
 OPENROUTER_API_KEY=
-WORKERS_AI_ENABLED=false
+# Workers AI has no key in the Worker: it uses the AI binding in wrangler.jsonc.
+# Optional, self-hosted only, never a public tunnel:
 OLLAMA_BASE_URL=
+# APP_MODE=live
+# AI_PROVIDER_ORDER=groq,gemini,workers-ai,openrouter
+# AI_KILL_SWITCH=false
+
+# Hebrew benchmark only (npm run ai:benchmark -w @ngg/api). It makes real calls, so it runs
+# only with NGG_BENCHMARK_APPROVED=yes. Workers AI from outside a Worker needs the account ID
+# and a SECRET token from the dashboard: Workers AI > Use REST API > Create a Workers AI API Token
+# (Cloudflare lists "Workers AI - Read" and "Workers AI - Edit" for it). Delete it after the run.
+# NGG_BENCHMARK_APPROVED=
+# CLOUDFLARE_ACCOUNT_ID=
+# CLOUDFLARE_API_TOKEN=
 
 # Supabase integration (Phase 3). See docs/SUPABASE_INTEGRATION.md.
 # AUTH_MODE=supabase switches creator sign-in on; leave it unset for demo mode.

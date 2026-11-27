@@ -57,7 +57,7 @@ describe('GET /api/health', () => {
     expect(body.mode).toBe('demo');
     expect(body.providers.find((p) => p.id === 'mock')?.enabled).toBe(true);
     expect(
-      body.providers.filter((p) => p.id !== 'mock').every((p) => !p.enabled && !p.implemented),
+      body.providers.filter((p) => p.id !== 'mock').every((p) => !p.enabled && p.implemented),
     ).toBe(true);
   });
 

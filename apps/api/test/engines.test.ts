@@ -3,7 +3,6 @@ import { SimulationSchema } from '@ngg/shared';
 import type { ConversationMessage, Simulation } from '@ngg/shared';
 import { AIGateway, GatewayUnavailableError } from '../src/ai/gateway';
 import { MockProvider } from '../src/ai/providers/mock';
-import { InMemoryAffinityStore, InMemoryQuotaGuard } from '../src/ai/stores';
 import type { AIProvider, ChatRequest } from '../src/ai/types';
 import { createDefaultDependencies } from '../src/app';
 import { DEMO_SCRIPTS } from '../src/demo/scripts';
@@ -129,17 +128,19 @@ describe('role-play engine (demo mode)', () => {
       kind: 'deterministic-mock',
       costTier: 'free',
       approvedDataClasses: ['fictional'],
+      capabilities: {
+        multiTurn: true,
+        systemInstructions: true,
+        streaming: false,
+        jsonOutput: 'none',
+        usageReporting: false,
+        rateLimitHeaders: false,
+      },
       async generate(request: ChatRequest) {
         return { text: request.messages[0]?.content ?? '', model: 'leaky', simulated: true };
       },
     };
-    const gateway = new AIGateway({
-      providers: [leaky],
-      order: ['mock'],
-      quota: new InMemoryQuotaGuard(),
-      affinity: new InMemoryAffinityStore(),
-      timeoutMs: 100,
-    });
+    const gateway = new AIGateway({ providers: [leaky], order: ['mock'], timeoutMs: 100 });
     await expect(
       runTurn(gateway, runtime, { history: [], message: 'שלום' }, { mode: 'demo' }),
     ).rejects.toBeInstanceOf(GatewayUnavailableError);

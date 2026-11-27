@@ -10,7 +10,7 @@ import type {
   TurnRequest,
   TurnResponse,
 } from '@ngg/shared';
-import type { AIGateway } from '../ai/gateway';
+import type { AIGateway, GenerateOptions } from '../ai/gateway';
 import type { ChatMessage, ChatRequest } from '../ai/types';
 import { AppError } from '../http/errors';
 import {
@@ -212,6 +212,8 @@ function toChatHistory(
 export interface TurnContext {
   mode: AppMode;
   sessionKey?: string;
+  /** Scheduling and idempotency for live providers (priority, budgets, request key, signal). */
+  routing?: Omit<GenerateOptions, 'accept' | 'preference'>;
 }
 
 export function maxTurnsOf(simulation: RuntimeSimulation): number {
@@ -271,6 +273,7 @@ export async function runTurn(
       { role: 'user', content: message },
     ],
     ...(context.sessionKey ? { affinityKey: `roleplay:${context.sessionKey}` } : {}),
+    language: definition.character.language,
     metadata: {
       simulationId: simulation.id,
       stance,
@@ -281,6 +284,8 @@ export async function runTurn(
   };
 
   const result = await gateway.generate(chatRequest, {
+    ...context.routing,
+    preference: definition.advanced.characterModel,
     accept: (text) => text.trim().length > 0 && !containsCanary(text, canary),
   });
 

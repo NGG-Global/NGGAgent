@@ -21,8 +21,22 @@ export interface Bindings {
   GEMINI_API_KEY?: string;
   GROQ_API_KEY?: string;
   OPENROUTER_API_KEY?: string;
-  WORKERS_AI_ENABLED?: string;
+  /** Workers AI binding (wrangler.jsonc `ai`). No key: calls use the account's free allocation. */
+  AI?: unknown;
+  /** Durable Object namespace for the AI capacity coordinator. */
+  AI_COORDINATOR?: { getByName(name: string): unknown };
   OLLAMA_BASE_URL?: string;
+  /** Approved model allowlist (JSON) and limits; see apps/api/src/ai/settings.ts. */
+  AI_MODELS?: string;
+  AI_PROVIDER_LIMITS?: string;
+  AI_GLOBAL_CONCURRENCY?: string;
+  AI_DAILY_REQUEST_LIMIT?: string;
+  AI_STUDIO_DAILY_LIMIT?: string;
+  AI_WORKSHOP_DAILY_LIMIT?: string;
+  AI_KILL_SWITCH?: string;
+  AI_MAX_ATTEMPTS?: string;
+  AI_QUEUE_WAIT_MS?: string;
+  OPENROUTER_DATA_COLLECTION?: string;
   /** demo | supabase. */
   AUTH_MODE?: string;
   /** The shared project's URL, e.g. https://<ref>.supabase.co. Not secret. */
@@ -158,7 +172,7 @@ export function parseConfig(bindings: Bindings): AppConfig {
       gemini: present(bindings.GEMINI_API_KEY),
       groq: present(bindings.GROQ_API_KEY),
       openrouter: present(bindings.OPENROUTER_API_KEY),
-      'workers-ai': bindings.WORKERS_AI_ENABLED === 'true',
+      'workers-ai': bindings.AI !== undefined && bindings.AI !== null,
       ollama: present(bindings.OLLAMA_BASE_URL),
     },
     auth,

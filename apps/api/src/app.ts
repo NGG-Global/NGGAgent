@@ -7,8 +7,10 @@ import { secureHeaders } from 'hono/secure-headers';
 import { LIMITS } from '@ngg/shared';
 import type { ApiError, ApiErrorCode, DatabaseHealth, Simulation } from '@ngg/shared';
 import { AIGateway, GatewayUnavailableError } from './ai/gateway';
+import type { CoordinatorClient } from './ai/gateway';
+import { buildAiBase, coordinatorFromEnv, withCoordinator } from './ai/services';
+import type { AiBase, AiServices } from './ai/services';
 import { MockProvider } from './ai/providers/mock';
-import { InMemoryAffinityStore, InMemoryQuotaGuard } from './ai/stores';
 import { CreatorSessions } from './auth/session';
 import { SupabaseAuthClient } from './auth/supabase-auth';
 import type { FetchLike } from './auth/supabase-auth';
@@ -28,6 +30,7 @@ import type { AppEnv } from './http/types';
 import { authRoutes } from './routes/auth';
 import { demoRoutes } from './routes/demo';
 import { healthRoutes } from './routes/health';
+import { adminAiRoutes } from './routes/admin-ai';
 import { studioRoutes } from './routes/studio';
 import type { StudioServices } from './routes/studio';
 import { StudioRepository } from './studio/repository';
@@ -39,6 +42,10 @@ export interface AppDependencies {
   fetch?: FetchLike;
   /** Database connector for the configured environment. Replaced in tests. */
   connectDatabase?: (env: Bindings) => Connect;
+  /** Outbound fetch for AI providers. Replaced in tests. */
+  aiFetch?: FetchLike;
+  /** Replaces the coordinator Durable Object in tests. */
+  aiCoordinator?: CoordinatorClient;
 }
 
 /**
@@ -66,8 +73,6 @@ export function createDefaultDependencies(): AppDependencies {
     demoGateway: new AIGateway({
       providers: [mock],
       order: ['mock'],
-      quota: new InMemoryQuotaGuard(),
-      affinity: new InMemoryAffinityStore(),
       timeoutMs: 5000,
     }),
     demoSimulations: DEMO_SIMULATIONS,
@@ -134,6 +139,19 @@ export function createApp(deps: AppDependencies = createDefaultDependencies()) {
   const resolveSessions = (c: Context<AppEnv>): CreatorSessions | null =>
     resolveServices(c)?.sessions ?? null;
 
+  // Live AI: settings and adapters are cached per configuration; the coordinator stub and the
+  // gateway that uses it are created per request (a Durable Object stub is bound to its request).
+  const aiBaseByConfig = new WeakMap<AppConfig, AiBase>();
+  const resolveAi = (c: Context<AppEnv>): AiServices => {
+    const config = c.get('config');
+    let base = aiBaseByConfig.get(config);
+    if (!base) {
+      base = buildAiBase(c.env ?? {}, config, deps.aiFetch ? { fetch: deps.aiFetch } : {});
+      aiBaseByConfig.set(config, base);
+    }
+    return withCoordinator(base, config, deps.aiCoordinator ?? coordinatorFromEnv(c.env ?? {}));
+  };
+
   app.use('*', requestId());
   app.use('*', async (c, next) => {
     c.set('config', getConfig(c.env));
@@ -152,7 +170,7 @@ export function createApp(deps: AppDependencies = createDefaultDependencies()) {
     cors({
       origin: (origin, c) => (c.get('config').corsAllowedOrigins.includes(origin) ? origin : null),
       allowMethods: ['GET', 'POST', 'PUT', 'OPTIONS'],
-      allowHeaders: ['Content-Type', 'Authorization'],
+      allowHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key', 'X-NGG-Conversation'],
       exposeHeaders: ['X-Request-Id'],
       maxAge: 600,
     }),
@@ -194,7 +212,16 @@ export function createApp(deps: AppDependencies = createDefaultDependencies()) {
     return c.json(result);
   });
   app.route('/api/auth', authRoutes(resolveSessions));
-  app.route('/api/studio', studioRoutes(resolveServices));
+  app.route(
+    '/api/studio',
+    studioRoutes(resolveServices, async (c) => {
+      const ai = resolveAi(c);
+      const userId = c.get('userId');
+      if (!ai.gateway || !ai.coordinator || !userId) return null;
+      return { gateway: ai.gateway, coordinator: ai.coordinator, userKey: userId };
+    }),
+  );
+  app.route('/api/admin/ai', adminAiRoutes({ resolveAi, resolveSessions }));
   app.route(
     '/api/demo',
     demoRoutes({ gateway: deps.demoGateway, simulations: deps.demoSimulations }),
@@ -209,8 +236,28 @@ export function createApp(deps: AppDependencies = createDefaultDependencies()) {
     }
     if (error instanceof GatewayUnavailableError) {
       console.warn(
-        JSON.stringify({ event: 'ai_unavailable', requestId: id, attempts: error.attempts }),
+        JSON.stringify({
+          event: 'ai_unavailable',
+          requestId: id,
+          reason: error.reason,
+          attempts: error.attempts,
+        }),
       );
+      if (error.retryAfterMs !== undefined) {
+        c.header('Retry-After', String(Math.max(1, Math.ceil(error.retryAfterMs / 1000))));
+      }
+      if (error.reason === 'kill_switch') {
+        return c.json(
+          errorBody('ai_paused', 'The AI service is paused by an administrator.', id),
+          503,
+        );
+      }
+      if (error.reason === 'budget_exhausted') {
+        return c.json(
+          errorBody('capacity_exceeded', 'The daily AI limit has been reached.', id),
+          503,
+        );
+      }
       return c.json(
         errorBody(
           'ai_unavailable',
