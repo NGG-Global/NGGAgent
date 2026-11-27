@@ -8,7 +8,7 @@
     "dev": "wrangler dev --ip 127.0.0.1 --port 8787",
     "build": "wrangler deploy --dry-run --outdir dist",
     "typecheck": "tsc --noEmit -p .",
-    "dev:combined": "wrangler dev --env preview --ip 127.0.0.1 --port 8788",
+    "dev:combined": "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgres://local:local@127.0.0.1:5432/postgres wrangler dev --env preview --ip 127.0.0.1 --port 8788",
     "deploy:preview": "wrangler deploy --env preview",
     "deploy:preview:dry-run": "wrangler deploy --env preview --dry-run --outdir dist-preview"
   },

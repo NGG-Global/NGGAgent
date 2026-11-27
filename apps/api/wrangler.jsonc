@@ -39,6 +39,11 @@
         "not_found_handling": "single-page-application",
         "run_worker_first": ["/api/*"],
       },
+      // Database: Cloudflare Hyperdrive in front of the shared Supabase project's session pooler,
+      // as the ngg_simulation_api role, verifying Supabase's CA (verify-full) with query caching
+      // DISABLED (cached reads could cross users). The configuration ID is not a secret; the
+      // credentials live only in the Hyperdrive configuration. docs/SUPABASE_TABLET_GUIDE.md.
+      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "4d61557015fd44ef8323491b7b1df14b" }],
       // `vars` are not inherited from the top level and must be complete here.
       "vars": {
         "APP_MODE": "demo",
