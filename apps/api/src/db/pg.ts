@@ -24,8 +24,8 @@ export function tlsFor(connectionString: string): boolean | undefined {
  * uses TCP sockets (nodejs_compat); with a Hyperdrive binding, Hyperdrive pools the
  * connections. Sockets are created inside the request, never at module scope.
  */
-export function pgConnector(connectionString: string): Connect {
-  const ssl = tlsFor(connectionString);
+export function pgConnector(connectionString: string, options: { tls?: boolean } = {}): Connect {
+  const ssl = options.tls ?? tlsFor(connectionString);
   return async () => {
     const client = new pg.Client({
       connectionString,

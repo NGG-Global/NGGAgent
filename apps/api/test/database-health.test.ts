@@ -121,6 +121,13 @@ describe('TLS for the database connection', () => {
     expect(tlsFor('postgres://u:p@localhost/postgres')).toBe(false);
   });
 
+  it('can be switched off explicitly (used for the Hyperdrive binding)', async () => {
+    const { pgConnector } = await import('../src/db/pg');
+    expect(typeof pgConnector('postgres://u:p@abc.hyperdrive.local:5432/db', { tls: false })).toBe(
+      'function',
+    );
+  });
+
   it('leaves the decision to an explicit sslmode in the connection string', () => {
     expect(tlsFor('postgresql://u:p@db.example.test/postgres?sslmode=verify-full')).toBeUndefined();
   });
