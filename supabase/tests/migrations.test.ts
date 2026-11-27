@@ -1,5 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { buildBundle } from '../scripts/bundle.ts';
+import {
+  buildBundle,
+  buildUpgrade,
+  upgradeFileName,
+  upgradeMigrations,
+} from '../scripts/bundle.ts';
 import {
   applyAs,
   applyMigrations,
@@ -48,8 +53,8 @@ describe('migration safety on a shared project', () => {
   });
   afterAll(() => db.close());
 
-  it('applies all five migrations as a non-superuser role, in order', async () => {
-    expect(migrationFiles()).toHaveLength(5);
+  it('applies all six migrations as a non-superuser role, in order', async () => {
+    expect(migrationFiles()).toHaveLength(6);
     const rows = await db.query<{ version: string }>(
       'select version from ngg_simulation.schema_migrations order by version',
     );
@@ -346,6 +351,38 @@ describe('rollback', () => {
 describe('single-transaction bundle', () => {
   it('is committed and identical to the migrations (regenerate with npm run db:bundle)', () => {
     expect(readSql('bundle', 'ngg_simulation_apply.sql')).toBe(buildBundle());
+    expect(upgradeMigrations()).toEqual(['20261127120000_ngg_simulation_builder.sql']);
+    for (const migration of upgradeMigrations()) {
+      expect(readSql('bundle', upgradeFileName(migration))).toBe(buildUpgrade(migration));
+    }
+  });
+
+  it('upgrades a project that has the baseline, leaving other applications untouched', async () => {
+    const db = await openProject({ migrate: false });
+    try {
+      const before = await fingerprint(db);
+      await createNggBuckets(db);
+      for (const file of migrationFiles().filter((f) => !upgradeMigrations().includes(f))) {
+        await applyAs(db, 'migrator', readSql('migrations', file));
+      }
+      await db.exec('set role migrator');
+      await db.exec(buildUpgrade('20261127120000_ngg_simulation_builder.sql'));
+      await db.exec('reset role');
+      const rows = await db.query<{ item: string; result: string }>(
+        readSql('checks', 'verify_applied.sql'),
+      );
+      expect(rows.filter((row) => row.result !== 'ok')).toEqual([]);
+      expect(await fingerprint(db)).toEqual(before);
+      // A second run is refused by the guard and changes nothing.
+      await db.exec('set role migrator');
+      expect(
+        await sqlState(db.exec(buildUpgrade('20261127120000_ngg_simulation_builder.sql'))),
+      ).toBe('P0001');
+      await db.exec('rollback');
+      await db.exec('reset role');
+    } finally {
+      await db.close();
+    }
   });
 
   it('applies cleanly and leaves nothing behind when any statement fails', async () => {
@@ -369,7 +406,7 @@ describe('single-transaction bundle', () => {
       await db.exec(bundle);
       await db.exec('reset role');
       const rows = await db.query('select version from ngg_simulation.schema_migrations');
-      expect(rows).toHaveLength(5);
+      expect(rows).toHaveLength(6);
     } finally {
       await db.close();
     }

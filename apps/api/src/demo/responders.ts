@@ -176,6 +176,7 @@ export function createEvaluationResponder(
         .filter((c) => c.score < 70)
         .slice(0, 3)
         .map((c) => `${c.label}: ${c.suggestion}`),
+      criticalMistakes: [],
     };
     return JSON.stringify(output);
   };

@@ -29,13 +29,14 @@ Facts about Supabase and Cloudflare in this document were checked against their 
 
 Files in `supabase/migrations/` (apply in this order, or use the bundle in section 9):
 
-| File                                           | Creates                                                                                                                                                                                                                                                      |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `20261126120000_ngg_simulation_foundation.sql` | Schema `ngg_simulation`; role `ngg_simulation_api` (NOLOGIN, connection limit 10, statement timeout 8 s, idle-in-transaction timeout 15 s, lock timeout 3 s, empty search_path); ledger; limits; profiles, organisations, memberships; authorization helpers |
-| `20261126120100_ngg_simulation_content.sql`    | Simulations and immutable published versions, character configurations, behavioural rules, evaluation rubrics, knowledge bases and documents, simulation assets, workshops, participant links; storage quota trigger                                         |
-| `20261126120200_ngg_simulation_runtime.sql`    | Sessions, conversation messages, evaluation results, AI provider configuration metadata, quota counters, usage events, append-only audit events; request entry points, participant runtime, administration and retention functions                           |
-| `20261126120300_ngg_simulation_security.sql`   | Revokes everything from `PUBLIC`, `anon`, `authenticated`, `service_role`; column-level grants to `ngg_simulation_api`; RLS enabled on all 23 tables; policies                                                                                               |
-| `20261126120400_ngg_simulation_storage.sql`    | Checks the two buckets exist (private, size and type limits); `storage_object_access` function; three policies on `storage.objects`                                                                                                                          |
+| File                                           | Creates                                                                                                                                                                                                                                                                                         |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `20261126120000_ngg_simulation_foundation.sql` | Schema `ngg_simulation`; role `ngg_simulation_api` (NOLOGIN, connection limit 10, statement timeout 8 s, idle-in-transaction timeout 15 s, lock timeout 3 s, empty search_path); ledger; limits; profiles, organisations, memberships; authorization helpers                                    |
+| `20261126120100_ngg_simulation_content.sql`    | Simulations and immutable published versions, character configurations, behavioural rules, evaluation rubrics, knowledge bases and documents, simulation assets, workshops, participant links; storage quota trigger                                                                            |
+| `20261126120200_ngg_simulation_runtime.sql`    | Sessions, conversation messages, evaluation results, AI provider configuration metadata, quota counters, usage events, append-only audit events; request entry points, participant runtime, administration and retention functions                                                              |
+| `20261126120300_ngg_simulation_security.sql`   | Revokes everything from `PUBLIC`, `anon`, `authenticated`, `service_role`; column-level grants to `ngg_simulation_api`; RLS enabled on all 23 tables of migrations 1-5; policies                                                                                                                |
+| `20261126120400_ngg_simulation_storage.sql`    | Checks the two buckets exist (private, size and type limits); `storage_object_access` function; three policies on `storage.objects`                                                                                                                                                             |
+| `20261127120000_ngg_simulation_builder.sql`    | Phase 4: `simulation_drafts` (the builder's working copy as a JSON document, editors only, revision increased by a trigger); audit of simulation creation, archive and restore. Applied on its own with `supabase/bundle/upgrade_20261127120000_builder.sql` where migrations 1-5 already exist |
 
 Everything outside schema `ngg_simulation` that the migrations touch:
 
@@ -165,7 +166,7 @@ Who: the owner of the shared Supabase project, with the NGG developer. **Browser
 
 **Never** run `supabase db push --remote` (or `--linked` on older CLIs), `supabase db reset --remote`/`--linked`, or `supabase migration repair` against the shared project. Do not paste secrets into chat, tickets or commits.
 
-**Step 1. Review.** Read the five files in `supabase/migrations/` and this document. `npm run lint:migrations` must pass (it rejects any statement outside the reviewed allow-list).
+**Step 1. Review.** Read the files in `supabase/migrations/` and this document. `npm run lint:migrations` must pass (it rejects any statement outside the reviewed allow-list).
 
 **Step 2. Pre-flight (read-only).** Supabase Dashboard → your project → SQL Editor → New query. Paste `supabase/checks/preflight.sql`, Run. Every row of the first result must say `ok`. Review the existing Storage policies (third result) and note whether the fourth result has any rows (section 5).
 
@@ -180,7 +181,7 @@ Who: the owner of the shared Supabase project, with the NGG developer. **Browser
 
 Migration 5 checks these settings and stops if they differ.
 
-**Step 5. Apply in one transaction.** On a developer machine: `npm run db:bundle` writes `supabase/bundle/ngg_simulation_apply.sql` (all five migrations between `begin;` and `commit;`). Then either:
+**Step 5. Apply in one transaction.** On a developer machine: `npm run db:bundle` writes `supabase/bundle/ngg_simulation_apply.sql` (every migration between `begin;` and `commit;`; for a project that already has migrations 1-5, use the upgrade file for each later migration). Then either:
 
 - psql with the project's connection string for the `postgres` role (Dashboard → Connect; session pooler, port 5432): `psql "<connection string>" -v ON_ERROR_STOP=1 -f supabase/bundle/ngg_simulation_apply.sql`, entering the password when prompted; or
 - SQL Editor: paste the whole bundle and Run.
@@ -282,7 +283,7 @@ It would need its own review and approval.
 ## 12. Local verification
 
 ```bash
-npm run lint:migrations                     # static safety check of the five migrations
+npm run lint:migrations                     # static safety check of the migrations
 npm test                                    # includes 95 database tests on PGlite (in-process PostgreSQL)
 NGG_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres npm run test:db:postgres
                                             # the same tests against a real PostgreSQL server (superuser URL of a disposable server)

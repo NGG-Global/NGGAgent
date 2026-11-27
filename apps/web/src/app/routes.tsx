@@ -1,3 +1,4 @@
+import { Navigate } from 'react-router';
 import type { RouteObject } from 'react-router';
 import { NotFoundPage } from '../features/errors/NotFoundPage';
 import { RouteErrorPage } from '../features/errors/RouteErrorPage';
@@ -49,18 +50,15 @@ export const routes: RouteObject[] = [
     element: <RequireCreator />,
     errorElement: <RouteErrorPage />,
     children: [
-      {
-        path: '/simulations/new',
-        element: (
-          <PageSuspense>
-            <EditorPage isNew />
-          </PageSuspense>
-        ),
-        errorElement: <RouteErrorPage />,
-      },
+      // Creating starts from the register's dialog (template, blank page or file).
+      { path: '/simulations/new', element: <Navigate to="/simulations?new=1" replace /> },
       {
         path: '/simulations/:simulationId/edit',
-        element: <EditorPage />,
+        element: (
+          <PageSuspense>
+            <EditorPage />
+          </PageSuspense>
+        ),
         errorElement: <RouteErrorPage />,
       },
       { path: '/simulations/:simulationId/play', element: <LegacyPlayRedirect /> },

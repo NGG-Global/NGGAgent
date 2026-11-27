@@ -28,6 +28,9 @@ import type { AppEnv } from './http/types';
 import { authRoutes } from './routes/auth';
 import { demoRoutes } from './routes/demo';
 import { healthRoutes } from './routes/health';
+import { studioRoutes } from './routes/studio';
+import type { StudioServices } from './routes/studio';
+import { StudioRepository } from './studio/repository';
 
 export interface AppDependencies {
   demoGateway: AIGateway;
@@ -101,29 +104,35 @@ function getConfig(env: Bindings | undefined): AppConfig {
 export function createApp(deps: AppDependencies = createDefaultDependencies()) {
   const app = new Hono<AppEnv>();
 
-  // One set of auth services per configuration (the JWKS cache lives here).
-  const sessionsByConfig = new WeakMap<AppConfig, CreatorSessions>();
-  const resolveSessions = (c: Context<AppEnv>): CreatorSessions | null => {
+  // One set of auth and storage services per configuration (the JWKS cache lives here).
+  const servicesByConfig = new WeakMap<AppConfig, StudioServices>();
+  const resolveServices = (c: Context<AppEnv>): StudioServices | null => {
     const config = c.get('config');
     if (config.auth.mode !== 'supabase') return null;
-    let sessions = sessionsByConfig.get(config);
-    if (!sessions) {
+    let services = servicesByConfig.get(config);
+    if (!services) {
       const client = new SupabaseAuthClient(
         config.auth.supabaseUrl,
         config.auth.publishableKey,
         deps.fetch,
       );
       const connect = (deps.connectDatabase ?? databaseConnector)(c.env ?? {});
-      sessions = new CreatorSessions(
-        config.auth,
-        client,
-        new AccessTokenVerifier(client, config.auth.issuer),
-        new Database(connect),
-      );
-      sessionsByConfig.set(config, sessions);
+      const database = new Database(connect);
+      services = {
+        sessions: new CreatorSessions(
+          config.auth,
+          client,
+          new AccessTokenVerifier(client, config.auth.issuer),
+          database,
+        ),
+        repository: new StudioRepository(database),
+      };
+      servicesByConfig.set(config, services);
     }
-    return sessions;
+    return services;
   };
+  const resolveSessions = (c: Context<AppEnv>): CreatorSessions | null =>
+    resolveServices(c)?.sessions ?? null;
 
   app.use('*', requestId());
   app.use('*', async (c, next) => {
@@ -142,22 +151,23 @@ export function createApp(deps: AppDependencies = createDefaultDependencies()) {
     '/api/*',
     cors({
       origin: (origin, c) => (c.get('config').corsAllowedOrigins.includes(origin) ? origin : null),
-      allowMethods: ['GET', 'POST', 'OPTIONS'],
+      allowMethods: ['GET', 'POST', 'PUT', 'OPTIONS'],
       allowHeaders: ['Content-Type', 'Authorization'],
       exposeHeaders: ['X-Request-Id'],
       maxAge: 600,
     }),
   );
-  app.use(
-    '/api/*',
-    bodyLimit({
-      maxSize: LIMITS.requestBodyMaxBytes,
-      onError: (c) =>
-        c.json(
-          errorBody('payload_too_large', 'Request body is too large', c.get('requestId')),
-          413,
-        ),
-    }),
+  const tooLarge = (c: Context<AppEnv>) =>
+    c.json(errorBody('payload_too_large', 'Request body is too large', c.get('requestId')), 413);
+  const defaultBodyLimit = bodyLimit({ maxSize: LIMITS.requestBodyMaxBytes, onError: tooLarge });
+  const studioBodyLimit = bodyLimit({
+    maxSize: LIMITS.studioRequestBodyMaxBytes,
+    onError: tooLarge,
+  });
+  app.use('/api/*', (c, next) =>
+    /^\/api\/(?:demo\/)?studio\//.test(c.req.path)
+      ? studioBodyLimit(c, next)
+      : defaultBodyLimit(c, next),
   );
   app.use('/api/*', async (c, next) => {
     await next();
@@ -184,6 +194,7 @@ export function createApp(deps: AppDependencies = createDefaultDependencies()) {
     return c.json(result);
   });
   app.route('/api/auth', authRoutes(resolveSessions));
+  app.route('/api/studio', studioRoutes(resolveServices));
   app.route(
     '/api/demo',
     demoRoutes({ gateway: deps.demoGateway, simulations: deps.demoSimulations }),

@@ -1,5 +1,33 @@
 # Progress
 
+## Phase 4 - No-code agent and simulation builder (2026-11-27)
+
+Redefined by the product owner on 2026-11-27 (SPEC.md section 14). Images: built-in gallery in this phase (product owner's choice).
+
+| Area      | Delivered                                                                                                                                                                                                                                                                                                                                                                                                  |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Contract  | `SimulationDefinition` schema version 1 (`packages/shared/src/builder.ts`): general, character, scenario, behaviour, knowledge, evaluation, advanced; lenient structure for drafts plus `definitionIssues` for completeness; versioned export envelope and import with a migration table; participant projection                                                                                           |
+| Engines   | Character and evaluator prompts compiled from the definition with separate audiences; semantic behaviour rules, gradual disclosure, boundaries, termination conditions and designer instructions in the character prompt only; observable behaviours, scoring anchors, critical mistakes (fail at any score) and qualitative-only mode in the evaluator only; starting stance from resistance and openness |
+| Rehearsal | `/api/{demo/}studio/rehearsal/*` runs unsaved drafts through the real engines with a draft-bound deterministic mock; labelled simulated; refuses incomplete or non-fictional drafts                                                                                                                                                                                                                        |
+| Templates | Three fictional Hebrew templates: feedback to a defensive employee, managing promotion expectations, resolving a workplace conflict; each passes the completeness check                                                                                                                                                                                                                                    |
+| Database  | Migration 6: `ngg_simulation.simulation_drafts` (editors only, RLS, column grants, revision trigger, actor stamp) and audit of simulation creation, archive and restore; upgrade file for projects with migrations 1-5                                                                                                                                                                                     |
+| API       | `/api/studio/*` for signed-in creators: list, create (blank, template, import), get, save with revision check, duplicate, archive, restore, templates, knowledge bases; same-site check on writes; knowledge links limited to the organisation                                                                                                                                                             |
+| Web       | Register with create dialog (template, blank, file), duplicate, export, archive and restore; full-screen builder with eight tabs, progressive disclosure, audience markers, autosave with status, conflict handling, save-before-leave, validation and readiness, participant preview and rehearsal; browser store in demo mode with read-only examples                                                    |
+
+Verification (2026-11-27):
+
+| Check           | Result                                                                                                                                                                                                                                                                                                          |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run check` | passed: typecheck, lint (zero warnings), format, migration lint (6 files), 308 tests, build                                                                                                                                                                                                                     |
+| API tests       | 128, including 16 full-stack studio tests on PGlite with Supabase Auth stand-in: creation, editing, persistence across connections, conflicts, duplication, archive and audit, import and export, validation, organisation permissions (creator, viewer, other organisation, no access, signed out, cross-site) |
+| Database tests  | 116, including 7 for drafts (RLS, column grants, participants, Data API roles, cascade) and the upgrade path from migrations 1-5 with an identical catalog fingerprint                                                                                                                                          |
+| Web tests       | 45, including 9 builder tests                                                                                                                                                                                                                                                                                   |
+| End-to-end      | 54 on desktop, tablet and mobile with axe-core scans, including 3 builder acceptance flows                                                                                                                                                                                                                      |
+
+Not done in this phase: publishing (Phase 6), live models (Phase 5), knowledge retrieval and image uploads (Phase 7). Migration 6 is not applied to the shared project (MANUAL_ACTIONS A6).
+
+---
+
 ## Supabase connected to the preview (2026-11-26/27)
 
 Applied to the shared project by its owner, from a tablet, following docs/SUPABASE_TABLET_GUIDE.md:

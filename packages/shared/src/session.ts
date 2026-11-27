@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { GenerationInfoSchema } from './api';
+import { EvaluationModeSchema } from './builder';
 import { LIMITS } from './limits';
 import { SlugSchema } from './simulation';
 
@@ -65,14 +66,54 @@ export const EvaluatorOutputSchema = z.strictObject({
   summary: z.string().max(2000),
   strengths: z.array(z.string().max(500)).max(5),
   improvements: z.array(z.string().max(500)).max(5),
+  /** Critical mistakes the learner made, by the definition's mistake ids. */
+  criticalMistakes: z
+    .array(
+      z.strictObject({
+        mistakeId: SlugSchema,
+        evidenceRefs: z.array(z.number().int().min(1)).max(10),
+      }),
+    )
+    .max(8)
+    .default([]),
 });
 export type EvaluatorOutput = z.infer<typeof EvaluatorOutputSchema>;
 
+/**
+ * What the learner receives. In `qualitative` mode every score is null: the learner gets
+ * evidence, suggestions, strengths and improvements without numbers.
+ */
 export const EvaluationResponseSchema = z.strictObject({
-  ...EvaluatorOutputSchema.shape,
-  overallScore: z.number().int().min(0).max(100),
-  passingScore: z.number().int().min(0).max(100),
-  passed: z.boolean(),
+  mode: EvaluationModeSchema,
+  criteria: z
+    .array(
+      z.strictObject({
+        criterionId: SlugSchema,
+        score: z.number().int().min(0).max(100).nullable(),
+        evidence: z.string().max(1000),
+        evidenceRefs: z.array(z.number().int().min(1)).max(10),
+        suggestion: z.string().max(1000),
+      }),
+    )
+    .min(1)
+    .max(10),
+  summary: z.string().max(2000),
+  strengths: z.array(z.string().max(500)).max(5),
+  improvements: z.array(z.string().max(500)).max(5),
+  /** Critical mistakes observed, with their description (evaluator-side text, shown as feedback). */
+  criticalMistakes: z
+    .array(
+      z.strictObject({
+        mistakeId: SlugSchema,
+        description: z.string().max(500),
+        evidenceRefs: z.array(z.number().int().min(1)).max(10),
+      }),
+    )
+    .max(8),
+  overallScore: z.number().int().min(0).max(100).nullable(),
+  passingScore: z.number().int().min(0).max(100).nullable(),
+  /** False whenever a critical mistake occurred, whatever the score. Null in qualitative mode. */
+  passed: z.boolean().nullable(),
   generation: GenerationInfoSchema,
 });
 export type EvaluationResponse = z.infer<typeof EvaluationResponseSchema>;

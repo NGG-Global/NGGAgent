@@ -238,15 +238,15 @@ export function DesignSystemPage() {
         <Sheet title={t('designSystem.sections.components')}>
           <Specimen title="Button">
             <div className="flex flex-wrap items-center gap-2">
-              <Button variant="primary">{t('editor.save')}</Button>
+              <Button variant="primary">{t('editor.save.now')}</Button>
               <Button>{t('common.cancel')}</Button>
-              <Button variant="ghost">{t('editor.preview')}</Button>
+              <Button variant="ghost">{t('editor.tabs.preview')}</Button>
               <Button variant="danger">{t('editor.leave.confirm')}</Button>
               <Button variant="primary" loading>
-                {t('editor.save')}
+                {t('editor.save.now')}
               </Button>
               <Button variant="primary" disabled>
-                {t('editor.publish.publish')}
+                {t('simulations.create.submit')}
               </Button>
               <IconButton
                 label={t('simulations.actions.edit')}
@@ -284,7 +284,7 @@ export function DesignSystemPage() {
                   <TextInput id={id} aria-describedby={describedBy} invalid={invalid} />
                 )}
               </Field>
-              <Field label={t('editor.details.category')}>
+              <Field label={t('editor.general.category')}>
                 {({ id }) => (
                   <Select id={id} defaultValue="managerial-feedback">
                     <option value="managerial-feedback">
@@ -328,12 +328,12 @@ export function DesignSystemPage() {
               onValueChange={setTab}
               label="Tabs"
               items={[
-                { value: 'one', label: t('editor.tabs.details') },
+                { value: 'one', label: t('editor.tabs.general') },
                 { value: 'two', label: t('editor.tabs.character'), badge: 2, badgeTone: 'danger' },
               ]}
             >
               <TabPanel value="one" className="pt-3 text-sm text-ink-muted">
-                {t('editor.details.summaryHint')}
+                {t('editor.general.descriptionHint')}
               </TabPanel>
               <TabPanel value="two" className="pt-3 text-sm text-ink-muted">
                 {t('editor.character.intro')}
@@ -393,7 +393,10 @@ export function DesignSystemPage() {
               <Button onClick={() => setDialogOpen(true)}>{t('designSystem.demoDialog')}</Button>
               <Button
                 onClick={() =>
-                  toast({ title: t('editor.saved'), description: t('editor.savedDescription') })
+                  toast({
+                    title: t('editor.save.saved'),
+                    description: t('editor.save.browserDetail'),
+                  })
                 }
               >
                 {t('designSystem.demoToast')}
@@ -404,7 +407,7 @@ export function DesignSystemPage() {
               onOpenChange={setDialogOpen}
               title={t('designSystem.demoDialogTitle')}
               description={t('designSystem.demoDialogDescription')}
-              confirmLabel={t('editor.publish.publish')}
+              confirmLabel={t('simulations.create.submit')}
               onConfirm={() => setDialogOpen(false)}
             />
           </Specimen>

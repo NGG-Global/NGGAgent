@@ -116,32 +116,34 @@ export function ReportPage() {
         aria-label={t('participant.report.overall')}
         className="grid gap-6 border-y border-rule py-6 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center"
       >
-        <div className="flex items-end gap-4">
-          <div>
-            <p className="text-meta text-ink-muted">{t('participant.report.overall')}</p>
-            <p
-              className="text-5xl font-semibold leading-[56px] text-ink"
-              data-testid="overall-score"
-            >
-              {evaluation.overallScore}
-            </p>
+        {evaluation.overallScore !== null && (
+          <div className="flex items-end gap-4">
+            <div>
+              <p className="text-meta text-ink-muted">{t('participant.report.overall')}</p>
+              <p
+                className="text-5xl font-semibold leading-[56px] text-ink"
+                data-testid="overall-score"
+              >
+                {evaluation.overallScore}
+              </p>
+            </div>
+            <div className="pb-2">
+              <Badge tone={evaluation.passed ? 'success' : 'warning'} dot={false}>
+                {evaluation.passed ? (
+                  <CircleCheck aria-hidden="true" className="size-3.5" />
+                ) : (
+                  <TriangleAlert aria-hidden="true" className="size-3.5" />
+                )}
+                {evaluation.passed
+                  ? t('participant.report.passed')
+                  : t('participant.report.notPassed')}
+              </Badge>
+              <p className="mt-1 text-meta tabular-nums text-ink-muted">
+                {t('participant.report.target', { score: evaluation.passingScore ?? 0 })}
+              </p>
+            </div>
           </div>
-          <div className="pb-2">
-            <Badge tone={evaluation.passed ? 'success' : 'warning'} dot={false}>
-              {evaluation.passed ? (
-                <CircleCheck aria-hidden="true" className="size-3.5" />
-              ) : (
-                <TriangleAlert aria-hidden="true" className="size-3.5" />
-              )}
-              {evaluation.passed
-                ? t('participant.report.passed')
-                : t('participant.report.notPassed')}
-            </Badge>
-            <p className="mt-1 text-meta tabular-nums text-ink-muted">
-              {t('participant.report.target', { score: evaluation.passingScore })}
-            </p>
-          </div>
-        </div>
+        )}
         <p className="max-w-[65ch] text-[15px] leading-7 sm:border-s sm:border-rule sm:ps-6">
           {evaluation.summary}
         </p>
@@ -155,7 +157,7 @@ export function ReportPage() {
             </h2>
             <MeterList
               label={t('participant.report.criteriaTitle')}
-              target={evaluation.passingScore}
+              target={evaluation.passingScore ?? undefined}
               emphasisId={cited?.criterionId ?? null}
               rows={evaluation.criteria.map((criterion) => ({
                 id: criterion.criterionId,

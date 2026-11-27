@@ -1,6 +1,6 @@
 # NGG Simulation Studio - Product Specification
 
-Version 0.2 · 2026-11-26 · Status: updated at the end of Phase 2
+Version 0.4 · 2026-11-27 · Status: updated at the end of Phase 4
 
 ## 1. Purpose
 
@@ -25,20 +25,20 @@ During the pilot the creator workspace is used by NGG's own learning team, who b
 
 ## 3. Modules
 
-| #   | Module                              | Scope                                                                                                       | Phase              |
-| --- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------ |
-| 1   | Creator workspace                   | Overview, simulation register with filters and search, reference codes, statuses                            | 2 (UI), 3, 7       |
-| 2   | Organisation and access management  | Organisations, memberships, roles, invitations, strict tenant isolation in the database                     | 3                  |
-| 3   | No-code agent builder               | Full-screen editor: details, character, scenario, rubric, knowledge, test console, publish checklist        | 2 (shell), 3, 4    |
-| 4   | Knowledge base management           | Upload and manage background documents; link to simulations; retrieval during conversations                 | 2 (UI), 6          |
-| 5   | Multi-provider AI gateway           | Provider adapters, routing, fallback, session affinity, quota management, scheduling, zero-cost enforcement | 1 (core + mock), 4 |
-| 6   | Dynamic role-play engine            | Character prompting, stance tracking, context window management, guardrails                                 | 1 (demo), 4        |
-| 7   | Independent evaluation engine       | Rubric-based assessment with cited evidence, server-side scoring, strict output validation                  | 1 (demo), 2, 4     |
-| 8   | Simulation publishing               | Publish immutable versions; secure, expiring, revocable participant links                                   | 5                  |
-| 9   | Workshop orchestration              | Cohorts, scheduling under provider quotas, live facilitator view                                            | 2 (UI), 8          |
-| 10  | Learning analytics                  | Scores by criterion over time, group comparisons, exports                                                   | 2 (UI), 9          |
-| 11  | Voice interaction (optional)        | Browser speech input and output as an alternative to typing                                                 | 10                 |
-| 12  | Administration and usage management | System status, AI provider status and routing, settings, usage and quota monitoring                         | 2, 9               |
+| #   | Module                              | Scope                                                                                                                | Phase              |
+| --- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| 1   | Creator workspace                   | Overview, simulation register with filters and search, reference codes, statuses                                     | 2 (UI), 3, 7       |
+| 2   | Organisation and access management  | Organisations, memberships, roles, invitations, strict tenant isolation in the database                              | 3                  |
+| 3   | No-code agent builder               | Full-screen builder: general, character, scenario, behaviour, knowledge, evaluation, advanced, preview and rehearsal | 2 (shell), 4       |
+| 4   | Knowledge base management           | Upload and manage background documents; link to simulations; retrieval during conversations                          | 2 (UI), 6          |
+| 5   | Multi-provider AI gateway           | Provider adapters, routing, fallback, session affinity, quota management, scheduling, zero-cost enforcement          | 1 (core + mock), 4 |
+| 6   | Dynamic role-play engine            | Character prompting, stance tracking, context window management, guardrails                                          | 1 (demo), 4        |
+| 7   | Independent evaluation engine       | Rubric-based assessment with cited evidence, server-side scoring, strict output validation                           | 1 (demo), 2, 4     |
+| 8   | Simulation publishing               | Publish immutable versions; secure, expiring, revocable participant links                                            | 5                  |
+| 9   | Workshop orchestration              | Cohorts, scheduling under provider quotas, live facilitator view                                                     | 2 (UI), 8          |
+| 10  | Learning analytics                  | Scores by criterion over time, group comparisons, exports                                                            | 2 (UI), 9          |
+| 11  | Voice interaction (optional)        | Browser speech input and output as an alternative to typing                                                          | 10                 |
+| 12  | Administration and usage management | System status, AI provider status and routing, settings, usage and quota monitoring                                  | 2, 9               |
 
 ## 4. Core concepts
 
@@ -132,3 +132,17 @@ Scope, as redefined by the product owner on 2026-11-26: integrate with an existi
 - Additive, reviewed migrations with a migration plan, rollback plan and manual instructions; nothing applied automatically.
 
 Acceptance: automated tests cover cross-application access, cross-organisation access, unauthorised signed-in users, anonymous participants, private documents, hidden prompts and storage isolation; a catalog fingerprint proves other applications' objects unchanged after migration and rollback; demo mode is preserved; `npm run check` and the end-to-end tests pass.
+
+## 14. Phase 4 scope and acceptance criteria (no-code agent and simulation builder)
+
+Scope, as defined by the product owner on 2026-11-27: let instructional designers build sophisticated conversational role-play agents without writing code or understanding LLM architecture, with guided configuration for beginners and custom instructions for experienced designers.
+
+- **Configuration sections.** General (name, description, category, audience, participant role, learning objectives, duration, cover image); Character (name, avatar, role and title, background, experience, personality, motivations, concerns, communication style, initial emotional state, language, opening message); Scenario (context, central conflict, what the participant knows, private information, expected challenges, boundaries, possible outcomes); Behaviour (difficulty, resistance, openness, emotional triggers, required and prohibited behaviours, semantic conditional rules, gradual disclosure, termination conditions); Knowledge (character and independent evaluator knowledge bases); Evaluation (criteria, observable behaviours, weights, scoring anchors, critical mistakes, qualitative-only option); Advanced (custom character and evaluator instructions, model preferences, maximum turns, response length, conversation modality).
+- **Features.** Create (template, blank page, file import), edit, duplicate, archive and restore; autosave with save status; unsaved-change protection; validation with a readiness list; participant preview and rehearsal of unsaved drafts; versioned JSON import and export; database persistence.
+- **Templates.** Three editable, fictional Hebrew templates on the generic schema: feedback to a defensive employee, managing promotion expectations, resolving a workplace conflict.
+- **Rules are semantic.** Behaviour rules and disclosure conditions are plain-language instructions compiled into the character's prompt and interpreted by the model; they are not keyword matching.
+- **Mock first.** Until live providers are configured, rehearsals run through the real engines with the deterministic mock provider and are labelled simulated.
+
+Decisions: covers and avatars come from a built-in gallery in this phase; uploads arrive with the knowledge-base phase (product owner, 2026-11-27).
+
+Acceptance: automated tests cover creation, editing, duplication, persistence (database and browser), validation, organisation permissions (creator, viewer, other organisation, no access, signed out, cross-site writes) and import and export; the templates pass the completeness check; the character and evaluator prompts keep their audiences separate; `npm run check` and the end-to-end tests pass on desktop, tablet and mobile.

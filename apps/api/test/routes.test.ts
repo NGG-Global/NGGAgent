@@ -7,10 +7,22 @@ import {
   PublicSimulationSchema,
   TurnResponseSchema,
 } from '@ngg/shared';
-import { z } from 'zod';
-import { SimulationSchema, StudioSimulationSummarySchema } from '@ngg/shared';
+import {
+  StudioSimulationDetailSchema,
+  StudioSimulationListSchema,
+  TemplateListSchema,
+  KnowledgeBaseListSchema,
+  definitionIssues,
+} from '@ngg/shared';
+import { TEMPLATES } from '../src/templates';
 import { createApp } from '../src/app';
 import type { Bindings } from '../src/config';
+
+function templateDefinition(index: number) {
+  const template = TEMPLATES[index];
+  if (!template) throw new Error(`no template ${index}`);
+  return template.definition;
+}
 
 const app = createApp();
 const devEnv: Bindings = {
@@ -189,26 +201,153 @@ describe('demo routes', () => {
 });
 
 describe('studio (creator) demo routes', () => {
-  it('lists every status, newest first, with creator metadata', async () => {
+  it('lists the built-in examples as read-only rows, newest first', async () => {
     const response = await get('/api/demo/studio/simulations');
     expect(response.status).toBe(200);
-    const body = z
-      .object({ simulations: z.array(StudioSimulationSummarySchema) })
-      .parse(await response.json());
+    const body = StudioSimulationListSchema.parse(await response.json());
     expect(body.simulations.map((s) => s.status)).toContain('draft');
     const dates = body.simulations.map((s) => s.updatedAt);
     expect(dates).toEqual([...dates].sort().reverse());
     expect(body.simulations[0]?.reference).toMatch(/^SIM-\d{3}$/);
+    expect(body.simulations.every((s) => s.source === 'example' && !s.canEdit)).toBe(true);
   });
 
-  it('returns the full authoring model, including drafts', async () => {
+  it('returns an example as a builder definition, including drafts', async () => {
     const response = await get('/api/demo/studio/simulations/conflict-shared-resources');
     expect(response.status).toBe(200);
-    const body = SimulationSchema.parse(await response.json());
-    expect(body.status).toBe('draft');
-    expect(body.persona.hiddenMotivation.length).toBeGreaterThan(0);
+    const body = StudioSimulationDetailSchema.parse(await response.json());
+    expect(body.simulation.status).toBe('draft');
+    expect(body.definition.character.motivations.length).toBeGreaterThan(0);
   });
 
+  it('serves three complete, fictional Hebrew templates', async () => {
+    const response = await get('/api/demo/studio/templates');
+    expect(response.status).toBe(200);
+    const { templates } = TemplateListSchema.parse(await response.json());
+    expect(templates.map((t) => t.id)).toEqual([
+      'defensive-employee-feedback',
+      'promotion-expectations',
+      'workplace-conflict',
+    ]);
+    for (const template of templates) {
+      expect(definitionIssues(template.definition)).toEqual([]);
+      expect(template.definition.general.dataClassification).toBe('fictional');
+      expect(template.definition.character.language).toBe('he');
+    }
+  });
+
+  it('lists the demo knowledge bases', async () => {
+    const response = await get('/api/demo/studio/knowledge-bases');
+    const body = KnowledgeBaseListSchema.parse(await response.json());
+    expect(body.knowledgeBases.length).toBeGreaterThan(0);
+  });
+});
+
+describe('studio rehearsal (unsaved drafts, mock provider)', () => {
+  const definition = structuredClone(templateDefinition(0));
+  const opening = { role: 'character' as const, content: definition.character.openingMessage };
+
+  it('runs a turn for the draft as sent, labelled simulated', async () => {
+    const response = await post('/api/demo/studio/rehearsal/turns', {
+      definition,
+      history: [opening],
+      message: 'אני רוצה להבין איך את רואה את מה שקרה בחודש האחרון?',
+    });
+    expect(response.status).toBe(200);
+    const turn = TurnResponseSchema.parse(await response.json());
+    expect(turn.generation.simulated).toBe(true);
+    expect(turn.reply.length).toBeGreaterThan(0);
+    // Resistance 4 and openness 2 start defensive; a genuine question moves one step up.
+    expect(turn.characterState).toBe('guarded');
+  });
+
+  it('reveals disclosure stages once the character is open', async () => {
+    const open = structuredClone(definition);
+    open.behavior.resistance = 1;
+    open.behavior.openness = 5;
+    const response = await post('/api/demo/studio/rehearsal/turns', {
+      definition: open,
+      history: [opening],
+      message: 'אני מבינה שזו תקופה לא פשוטה. מה היה עוזר לך?',
+    });
+    const turn = TurnResponseSchema.parse(await response.json());
+    expect(turn.characterState).toBe('open');
+    expect(turn.reply).toContain(open.behavior.disclosure[0]?.information ?? 'missing');
+  });
+
+  it('evaluates with the draft criteria and hides scores in qualitative mode', async () => {
+    const qualitative = structuredClone(definition);
+    qualitative.evaluation.mode = 'qualitative';
+    const transcript = [
+      opening,
+      { role: 'learner' as const, content: 'מה לדעתך גרם לתקלות בהזמנות?' },
+      { role: 'character' as const, content: 'היה עומס חריג.' },
+    ];
+    const scored = EvaluationResponseSchema.parse(
+      await (
+        await post('/api/demo/studio/rehearsal/evaluation', { definition, transcript })
+      ).json(),
+    );
+    expect(scored.mode).toBe('scored');
+    expect(scored.criteria.map((c) => c.criterionId)).toEqual(
+      definition.evaluation.criteria.map((c) => c.id),
+    );
+    expect(scored.overallScore).not.toBeNull();
+
+    const words = EvaluationResponseSchema.parse(
+      await (
+        await post('/api/demo/studio/rehearsal/evaluation', {
+          definition: qualitative,
+          transcript,
+        })
+      ).json(),
+    );
+    expect(words.mode).toBe('qualitative');
+    expect(words.overallScore).toBeNull();
+    expect(words.passed).toBeNull();
+    expect(words.criteria.every((c) => c.score === null)).toBe(true);
+  });
+
+  it('refuses a draft that is not ready, naming the missing fields', async () => {
+    const unfinished = structuredClone(definition);
+    unfinished.character.openingMessage = ' ';
+    const response = await post('/api/demo/studio/rehearsal/turns', {
+      definition: unfinished,
+      history: [],
+      message: 'שלום',
+    });
+    expect(response.status).toBe(422);
+    const body = ApiErrorSchema.parse(await response.json());
+    expect(body.error.issues?.map((issue) => issue.path)).toContain('character.openingMessage');
+  });
+
+  it('refuses non-fictional content', async () => {
+    const internal = structuredClone(definition);
+    internal.general.dataClassification = 'internal';
+    const response = await post('/api/demo/studio/rehearsal/turns', {
+      definition: internal,
+      history: [],
+      message: 'שלום',
+    });
+    expect(response.status).toBe(422);
+  });
+
+  it('accepts studio bodies above the general limit but not above the studio limit', async () => {
+    const big = structuredClone(definition);
+    big.advanced.characterInstructions = 'א'.repeat(4000);
+    const body = JSON.stringify({ definition: big, history: [opening], message: 'שלום' });
+    expect(body.length).toBeLessThan(LIMITS.studioRequestBodyMaxBytes);
+    const ok = await post('/api/demo/studio/rehearsal/turns', body);
+    expect(ok.status).toBe(200);
+    const tooBig = await post(
+      '/api/demo/studio/rehearsal/turns',
+      'x'.repeat(LIMITS.studioRequestBodyMaxBytes + 1),
+    );
+    expect(tooBig.status).toBe(413);
+  });
+});
+
+describe('studio (creator) demo routes: participant safety', () => {
   it('keeps drafts out of the participant routes', async () => {
     expect((await get('/api/demo/simulations/conflict-shared-resources')).status).toBe(404);
     const list = (await (await get('/api/demo/simulations')).json()) as {

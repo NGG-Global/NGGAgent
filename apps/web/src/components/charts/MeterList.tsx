@@ -5,7 +5,8 @@ import { cn } from '../../lib/cn';
 export interface MeterRow {
   id: string;
   label: string;
-  value: number;
+  /** Null for qualitative rows: the label and detail are shown without a bar. */
+  value: number | null;
   /** Extra content under the bar (evidence, suggestion). */
   detail?: ReactNode;
 }
@@ -34,30 +35,34 @@ export function MeterList({
           const emphasised = emphasisId === row.id;
           return (
             <li key={row.id} className="py-3.5">
-              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-2 sm:grid-cols-[minmax(10rem,14rem)_minmax(0,1fr)_3rem]">
+              {row.value === null ? (
                 <span className="text-sm font-medium text-ink">{row.label}</span>
-                <span className="order-3 col-span-2 sm:order-none sm:col-span-1">
-                  <span className="relative block h-2 rounded-full bg-data-track">
-                    <span
-                      className={cn(
-                        'absolute inset-y-0 start-0 rounded-full transition-[width] duration-200',
-                        emphasised ? 'bg-data-emphasis' : 'bg-data',
-                      )}
-                      style={{ width: `${Math.max(0, Math.min(100, row.value))}%` }}
-                    />
-                    {target !== undefined && (
+              ) : (
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-2 sm:grid-cols-[minmax(10rem,14rem)_minmax(0,1fr)_3rem]">
+                  <span className="text-sm font-medium text-ink">{row.label}</span>
+                  <span className="order-3 col-span-2 sm:order-none sm:col-span-1">
+                    <span className="relative block h-2 rounded-full bg-data-track">
                       <span
-                        aria-hidden="true"
-                        className="absolute -inset-y-1 w-0.5 rounded-full bg-data-reference"
-                        style={{ insetInlineStart: `calc(${target}% - 1px)` }}
+                        className={cn(
+                          'absolute inset-y-0 start-0 rounded-full transition-[width] duration-200',
+                          emphasised ? 'bg-data-emphasis' : 'bg-data',
+                        )}
+                        style={{ width: `${Math.max(0, Math.min(100, row.value))}%` }}
                       />
-                    )}
+                      {target !== undefined && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute -inset-y-1 w-0.5 rounded-full bg-data-reference"
+                          style={{ insetInlineStart: `calc(${target}% - 1px)` }}
+                        />
+                      )}
+                    </span>
                   </span>
-                </span>
-                <span className="text-end text-sm font-semibold tabular-nums text-ink">
-                  {row.value}
-                </span>
-              </div>
+                  <span className="text-end text-sm font-semibold tabular-nums text-ink">
+                    {row.value}
+                  </span>
+                </div>
+              )}
               {row.detail && <div className="mt-2">{row.detail}</div>}
             </li>
           );

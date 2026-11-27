@@ -3,6 +3,7 @@ import type { Context } from 'hono';
 import { SignInRequestSchema } from '@ngg/shared';
 import type { CreatorSessions } from '../auth/session';
 import { AppError } from '../http/errors';
+import { requireSameSite } from '../http/same-site';
 import type { AppEnv } from '../http/types';
 import { readJson } from '../http/validate';
 
@@ -30,15 +31,6 @@ class SignInThrottle {
     if (this.attempts.size > 5000) this.attempts.clear();
     this.attempts.set(key, recent);
     return true;
-  }
-}
-
-/** Cookie-authenticated writes must come from this site: blocks cross-site form posts. */
-function requireSameSite(c: Context<AppEnv>): void {
-  const origin = c.req.header('origin');
-  const allowed = new Set([new URL(c.req.url).origin, ...c.get('config').corsAllowedOrigins]);
-  if (!origin || !allowed.has(origin)) {
-    throw new AppError('forbidden', 'Cross-site request refused');
   }
 }
 

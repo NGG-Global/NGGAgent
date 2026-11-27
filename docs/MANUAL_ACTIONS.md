@@ -97,6 +97,17 @@ Never use `supabase db push --remote`, `supabase db reset --remote` (or `--linke
 
 Creators sign in with email and password. In Dashboard → Authentication → Sign In / Providers, check that **Email** is enabled. Do not change it or any other Auth setting: they are shared by every application in the project. If it is disabled, record that for the project owner; this integration needs no other Auth change.
 
+### A6. Phase 4: apply migration 6 to the shared project (before deploying Phase 4)
+
+Phase 4 stores builder drafts in a new table, `ngg_simulation.simulation_drafts`. Apply it **before** approving a push of Phase 4, because a push deploys the preview and the builder there needs the table. Nothing outside schema `ngg_simulation` changes. From a tablet, follow [SUPABASE_TABLET_GUIDE.md](SUPABASE_TABLET_GUIDE.md), Part 5:
+
+1. Run `supabase/checks/catalog_fingerprint.sql` and keep the result.
+2. Run `supabase/bundle/upgrade_20261127120000_builder.sql` (one transaction; refuses to run twice).
+3. Run `supabase/checks/verify_applied.sql`: every row `ok` (row 1 now expects six migrations).
+4. Run the fingerprint again: every row identical to step 1.
+
+**Then:** approve the push; it deploys the builder to the preview, where signed-in creators save to the database.
+
 ## B. Decisions still open
 
 ### B1. Frontend hosting: decided

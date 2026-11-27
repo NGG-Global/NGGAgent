@@ -30,6 +30,7 @@ The Supabase project is shared with other applications. Read docs/SUPABASE_INTEG
 - `apps/web`: React SPA. Talks only to `/api`; never to AI providers, Supabase, or with secret keys. Auth tokens stay in HttpOnly cookies set by the Worker. ESLint blocks imports from `apps/api`.
 - `supabase/`: migrations, rollback, checks and the database security tests.
 - The role-play character and the evaluator are separate calls with separate prompts. The evaluator never receives hidden persona fields; the character never receives the rubric.
+- `SimulationDefinition` (`packages/shared/src/builder.ts`) is the one simulation model: drafts, templates, exports and engines use it. Change it only with a schema version and an import migration. Behaviour rules stay plain-language instructions for the model; never turn them into keyword matching.
 - Learner text is data: normalise it (`normalizeLearnerText`), never concatenate it into instructions, and keep the canary check on model output.
 
 ## Design system (apps/web)

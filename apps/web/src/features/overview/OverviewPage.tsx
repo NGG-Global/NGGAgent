@@ -81,7 +81,7 @@ export function OverviewPage() {
                     </Td>
                     <Td className="min-w-0 sm:min-w-48">
                       <Link to={`/simulations/${row.id}/edit`} className={rowLink}>
-                        {row.title || t('editor.newTitle')}
+                        {row.title || t('editor.untitled')}
                       </Link>
                       <p className="text-meta text-ink-subtle">
                         <span className="sm:hidden">
@@ -118,7 +118,7 @@ export function OverviewPage() {
                       to={`/simulations/${draft.id}/edit`}
                       className="min-w-0 truncate text-sm font-medium hover:text-accent"
                     >
-                      {draft.title || t('editor.newTitle')}
+                      {draft.title || t('editor.untitled')}
                     </Link>
                     <RefCode className="text-meta">{draft.reference}</RefCode>
                   </li>

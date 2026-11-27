@@ -7,4 +7,6 @@ export const LIMITS = {
   characterMessageMaxChars: 2000,
   historyMaxMessages: 60,
   requestBodyMaxBytes: 64 * 1024,
+  /** Studio requests carry a whole simulation definition (and, for rehearsals, a transcript). */
+  studioRequestBodyMaxBytes: 384 * 1024,
 } as const;

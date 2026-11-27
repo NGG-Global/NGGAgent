@@ -67,6 +67,21 @@ export class CreatorSessions {
 
   /** The current creator, refreshing the access token once if it has expired. */
   async current(c: Context<AppEnv>): Promise<SessionResponse> {
+    const user = await this.authenticate(c);
+    try {
+      return await this.authorize(user, {});
+    } catch (error) {
+      if (error instanceof AppError && error.code === 'no_app_access') this.clearCookies(c);
+      throw error;
+    }
+  }
+
+  /**
+   * The verified Supabase identity behind the request, refreshing the access token once if it
+   * has expired. This is authentication only: callers must still check application access,
+   * which every database request does through begin_user_request.
+   */
+  async authenticate(c: Context<AppEnv>): Promise<VerifiedUser> {
     const access = getCookie(c, this.names.access);
     const refresh = getCookie(c, this.names.refresh);
     let user: VerifiedUser | null = null;
@@ -91,12 +106,7 @@ export class CreatorSessions {
       this.clearCookies(c);
       throw new AppError('unauthenticated', 'Sign-in required');
     }
-    try {
-      return await this.authorize(user, {});
-    } catch (error) {
-      if (error instanceof AppError && error.code === 'no_app_access') this.clearCookies(c);
-      throw error;
-    }
+    return user;
   }
 
   async signOut(c: Context<AppEnv>): Promise<void> {

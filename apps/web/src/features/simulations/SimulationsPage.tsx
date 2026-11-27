@@ -1,18 +1,34 @@
-import { Copy, ExternalLink, Layers, Pencil, Plus, SearchX } from 'lucide-react';
+import {
+  Archive,
+  ArchiveRestore,
+  Copy,
+  Download,
+  ExternalLink,
+  Layers,
+  Pencil,
+  Plus,
+  SearchX,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
-import type { SimulationStatus } from '@ngg/shared';
+import { Link, useNavigate, useSearchParams } from 'react-router';
+import type { SimulationStatus, StudioSimulationRow } from '@ngg/shared';
 import { Badge, RefCode } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { SearchField } from '../../components/ui/Field';
 import { SegmentedControl } from '../../components/ui/Choice';
 import { PageHeader, Sheet } from '../../components/ui/Layout';
 import { ActionMenu } from '../../components/ui/Menu';
+import { ConfirmDialog } from '../../components/ui/Overlay';
 import { EmptyState, ErrorState, SkeletonRows } from '../../components/ui/States';
 import { Table, Td, Th, THead, Tr, rowLink } from '../../components/ui/Table';
+import { useToast } from '../../components/ui/toast-context';
 import { useI18n } from '../../i18n/context';
+import { toApiRequestError } from '../../lib/api';
 import { formatDate } from '../../lib/format';
 import { usePageTitle } from '../../lib/use-page-title';
+import { downloadDefinition } from '../studio/files';
+import { useStudioStore } from '../studio/use-studio-store';
+import { CreateSimulationDialog } from './CreateSimulationDialog';
 import { SimulationStatusBadge } from './SimulationStatusBadge';
 import { useStudioSimulations } from './use-studio-simulations';
 
@@ -22,9 +38,23 @@ export function SimulationsPage() {
   const { t, locale } = useI18n();
   usePageTitle(t('simulations.title'));
   const navigate = useNavigate();
+  const toast = useToast();
+  const store = useStudioStore();
   const query = useStudioSimulations();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [filter, setFilter] = useState<Filter>('all');
   const [search, setSearch] = useState('');
+  const [archiveTarget, setArchiveTarget] = useState<StudioSimulationRow | null>(null);
+  const creating = searchParams.get('new') === '1';
+  const setCreating = (open: boolean) =>
+    setSearchParams(
+      (params) => {
+        if (open) params.set('new', '1');
+        else params.delete('new');
+        return params;
+      },
+      { replace: true },
+    );
 
   const rows = useMemo(() => (query.status === 'success' ? query.data : []), [query]);
   const counts = useMemo(() => {
@@ -44,12 +74,48 @@ export function SimulationsPage() {
     );
   }, [rows, filter, search]);
 
+  const fail = (caught: unknown) =>
+    toast({ title: t(`errors.${toApiRequestError(caught).code}`), tone: 'error' });
+
+  async function duplicate(row: StudioSimulationRow) {
+    try {
+      const copy = await store.duplicate(
+        row.id,
+        t('editor.actions.copyName', { name: row.title || t('editor.untitled') }).slice(0, 160),
+      );
+      toast({ title: t('editor.actions.duplicated') });
+      navigate(`/simulations/${copy.simulation.id}/edit`);
+    } catch (caught) {
+      fail(caught);
+    }
+  }
+
+  async function exportRow(row: StudioSimulationRow) {
+    try {
+      const detail = await store.get(row.id);
+      downloadDefinition(detail.definition, row.reference);
+      toast({ title: t('editor.actions.exported') });
+    } catch (caught) {
+      fail(caught);
+    }
+  }
+
+  async function setStatus(row: StudioSimulationRow, status: 'archived' | 'draft') {
+    try {
+      await store.setStatus(row.id, status);
+      toast({
+        title: t(status === 'archived' ? 'editor.actions.archived' : 'editor.actions.restored'),
+      });
+      query.reload();
+    } catch (caught) {
+      fail(caught);
+    }
+  }
+
   const newButton = (
-    <Button asChild variant="primary">
-      <Link to="/simulations/new">
-        <Plus aria-hidden="true" className="size-4" />
-        {t('simulations.new')}
-      </Link>
+    <Button variant="primary" onClick={() => setCreating(true)}>
+      <Plus aria-hidden="true" className="size-4" />
+      {t('simulations.new')}
     </Button>
   );
 
@@ -124,77 +190,135 @@ export function SimulationsPage() {
               </Th>
             </THead>
             <tbody>
-              {visible.map((row) => (
-                <Tr key={row.id}>
-                  <Td className="align-top">
-                    <RefCode>{row.reference}</RefCode>
-                    <p className="text-meta text-ink-subtle tabular-nums">v{row.version}</p>
-                  </Td>
-                  <Td className="min-w-40 align-top sm:min-w-56">
-                    <Link to={`/simulations/${row.id}/edit`} className={rowLink}>
-                      {row.title || t('editor.newTitle')}
-                    </Link>
-                    <p className="text-meta text-ink-subtle">
-                      <span className="lg:hidden">{row.clientName} · </span>
-                      {t('simulations.meta', { turns: row.maxTurns, criteria: row.criteriaCount })}
-                    </p>
-                  </Td>
-                  <Td className="hidden align-top text-ink-muted lg:table-cell">
-                    {row.clientName}
-                  </Td>
-                  <Td className="hidden align-top text-ink-muted xl:table-cell">
-                    {t(`categories.${row.category}`)}
-                  </Td>
-                  <Td className="align-top">
-                    <div className="flex flex-col items-start gap-1">
-                      <SimulationStatusBadge status={row.status} />
-                      {row.local && (
-                        <Badge tone="warning" dot={false} className="h-5 text-[11px]">
-                          {t('simulations.localDraft')}
-                        </Badge>
-                      )}
-                    </div>
-                  </Td>
-                  <Td className="hidden whitespace-nowrap align-top text-ink-muted tabular-nums md:table-cell">
-                    {formatDate(row.updatedAt, locale)}
-                  </Td>
-                  <Td className="align-top">
-                    <ActionMenu
-                      label={t('simulations.actions.label', {
-                        title: row.title || t('editor.newTitle'),
-                      })}
-                      actions={[
-                        {
-                          label: t('simulations.actions.edit'),
-                          icon: <Pencil />,
-                          onSelect: () => navigate(`/simulations/${row.id}/edit`),
-                        },
-                        {
-                          label: t('simulations.actions.preview'),
-                          icon: <ExternalLink />,
-                          disabled: row.status !== 'published' || row.local,
-                          hint:
-                            row.status !== 'published'
-                              ? t('simulations.actions.previewUnavailable')
-                              : undefined,
-                          onSelect: () => window.open(`/p/${row.id}`, '_blank', 'noopener'),
-                        },
-                        {
-                          label: t('simulations.actions.duplicate'),
-                          icon: <Copy />,
-                          disabled: true,
-                          hint: t('simulations.actions.duplicateUnavailable'),
-                          onSelect: () => undefined,
-                        },
-                      ]}
-                    />
-                  </Td>
-                </Tr>
-              ))}
+              {visible.map((row) => {
+                const title = row.title || t('editor.untitled');
+                const meta =
+                  row.maxTurns !== null
+                    ? t('simulations.meta', { turns: row.maxTurns, criteria: row.criteriaCount })
+                    : t('simulations.metaUnset');
+                return (
+                  <Tr key={row.id}>
+                    <Td className="align-top">
+                      <RefCode>{row.reference}</RefCode>
+                    </Td>
+                    <Td className="min-w-40 align-top sm:min-w-56">
+                      <Link to={`/simulations/${row.id}/edit`} className={rowLink}>
+                        {title}
+                      </Link>
+                      <p className="text-meta text-ink-subtle">
+                        {row.clientName && <span className="lg:hidden">{row.clientName} · </span>}
+                        {meta}
+                      </p>
+                    </Td>
+                    <Td className="hidden align-top text-ink-muted lg:table-cell">
+                      {row.clientName || row.organizationName || '—'}
+                    </Td>
+                    <Td className="hidden align-top text-ink-muted xl:table-cell">
+                      {t(`categories.${row.category}`)}
+                    </Td>
+                    <Td className="align-top">
+                      <div className="flex flex-col items-start gap-1">
+                        <SimulationStatusBadge status={row.status} />
+                        {row.source !== 'database' && (
+                          <Badge
+                            tone={row.source === 'browser' ? 'warning' : 'info'}
+                            dot={false}
+                            className="h-5 text-[11px]"
+                          >
+                            {t(`simulations.sources.${row.source}`)}
+                          </Badge>
+                        )}
+                      </div>
+                    </Td>
+                    <Td className="hidden whitespace-nowrap align-top text-ink-muted tabular-nums md:table-cell">
+                      {formatDate(row.updatedAt, locale)}
+                    </Td>
+                    <Td className="align-top">
+                      <ActionMenu
+                        label={t('simulations.actions.label', { title })}
+                        actions={[
+                          {
+                            label: t(
+                              row.canEdit ? 'simulations.actions.edit' : 'simulations.actions.open',
+                            ),
+                            icon: <Pencil />,
+                            onSelect: () => navigate(`/simulations/${row.id}/edit`),
+                          },
+                          {
+                            label: t('simulations.actions.duplicate'),
+                            icon: <Copy />,
+                            onSelect: () => void duplicate(row),
+                          },
+                          {
+                            label: t('simulations.actions.export'),
+                            icon: <Download />,
+                            onSelect: () => void exportRow(row),
+                          },
+                          {
+                            label: t('simulations.actions.preview'),
+                            icon: <ExternalLink />,
+                            disabled: row.status !== 'published' || row.source !== 'example',
+                            hint:
+                              row.status !== 'published'
+                                ? t('simulations.actions.previewUnavailable')
+                                : undefined,
+                            onSelect: () => window.open(`/p/${row.id}`, '_blank', 'noopener'),
+                          },
+                          ...(row.source === 'example' || row.status === 'published'
+                            ? []
+                            : [
+                                row.status === 'archived'
+                                  ? {
+                                      label: t('simulations.actions.restore'),
+                                      icon: <ArchiveRestore />,
+                                      onSelect: () => void setStatus(row, 'draft'),
+                                    }
+                                  : {
+                                      label: t('simulations.actions.archive'),
+                                      icon: <Archive />,
+                                      disabled: !row.canEdit,
+                                      hint: row.canEdit
+                                        ? undefined
+                                        : t('simulations.actions.readOnly'),
+                                      onSelect: () => setArchiveTarget(row),
+                                    },
+                              ]),
+                        ]}
+                      />
+                    </Td>
+                  </Tr>
+                );
+              })}
             </tbody>
           </Table>
         )}
       </Sheet>
+
+      {creating && (
+        <CreateSimulationDialog
+          open={creating}
+          onOpenChange={setCreating}
+          store={store}
+          onCreated={(id) => {
+            toast({ title: t('simulations.create.created') });
+            navigate(`/simulations/${id}/edit`);
+          }}
+        />
+      )}
+      <ConfirmDialog
+        open={archiveTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setArchiveTarget(null);
+        }}
+        title={t('editor.actions.archiveTitle')}
+        description={t('editor.actions.archiveBody')}
+        confirmLabel={t('editor.actions.archiveConfirm')}
+        onConfirm={() => {
+          const target = archiveTarget;
+          setArchiveTarget(null);
+          if (target) void setStatus(target, 'archived');
+        }}
+      />
     </>
   );
 }

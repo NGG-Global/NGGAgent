@@ -3,14 +3,27 @@ import {
   ApiErrorSchema,
   EvaluationResponseSchema,
   HealthResponseSchema,
+  KnowledgeBaseListSchema,
   PublicSimulationSchema,
+  SaveDraftResponseSchema,
   SessionResponseSchema,
-  SimulationSchema,
   SimulationSummarySchema,
-  StudioSimulationSummarySchema,
+  StudioSimulationDetailSchema,
+  StudioSimulationListSchema,
+  StudioSimulationRowSchema,
+  TemplateListSchema,
   TurnResponseSchema,
 } from '@ngg/shared';
-import type { ApiErrorCode, EvaluationRequest, SignInRequest, TurnRequest } from '@ngg/shared';
+import type {
+  ApiErrorCode,
+  CreateSimulationRequest,
+  EvaluationRequest,
+  RehearsalEvaluationRequest,
+  RehearsalTurnRequest,
+  SaveDraftRequest,
+  SignInRequest,
+  TurnRequest,
+} from '@ngg/shared';
 
 export type ClientErrorCode = ApiErrorCode | 'network_error' | 'invalid_response';
 
@@ -66,13 +79,57 @@ async function request<T>(path: string, schema: z.ZodType<T>, init: RequestInit 
 }
 
 const SimulationListSchema = z.object({ simulations: z.array(SimulationSummarySchema) });
-const StudioListSchema = z.object({ simulations: z.array(StudioSimulationSummarySchema) });
 
 const post = (body: unknown, signal?: AbortSignal): RequestInit => ({
   method: 'POST',
   body: JSON.stringify(body),
   ...(signal ? { signal } : {}),
 });
+const put = (body: unknown, signal?: AbortSignal): RequestInit => ({
+  method: 'PUT',
+  body: JSON.stringify(body),
+  ...(signal ? { signal } : {}),
+});
+const signalOnly = (signal?: AbortSignal): RequestInit => (signal ? { signal } : {});
+const sim = (base: string, id: string) => `${base}/simulations/${encodeURIComponent(id)}`;
+
+/**
+ * Builder endpoints. `base` is `/api/studio` (database, signed-in creators) or
+ * `/api/demo/studio` (demo: examples, templates and rehearsal; drafts stay in the browser).
+ */
+export function studioApi(base: '/api/studio' | '/api/demo/studio') {
+  return {
+    list: (signal?: AbortSignal) =>
+      request(`${base}/simulations`, StudioSimulationListSchema, signalOnly(signal)).then(
+        (r) => r.simulations,
+      ),
+    get: (id: string, signal?: AbortSignal) =>
+      request(sim(base, id), StudioSimulationDetailSchema, signalOnly(signal)),
+    create: (body: CreateSimulationRequest) =>
+      request(`${base}/simulations`, StudioSimulationDetailSchema, post(body)),
+    saveDraft: (id: string, body: SaveDraftRequest, signal?: AbortSignal) =>
+      request(`${sim(base, id)}/draft`, SaveDraftResponseSchema, put(body, signal)),
+    duplicate: (id: string, name: string) =>
+      request(`${sim(base, id)}/duplicate`, StudioSimulationDetailSchema, post({ name })),
+    archive: (id: string) =>
+      request(`${sim(base, id)}/archive`, StudioSimulationRowSchema, { method: 'POST' }),
+    restore: (id: string) =>
+      request(`${sim(base, id)}/restore`, StudioSimulationRowSchema, { method: 'POST' }),
+    templates: (signal?: AbortSignal) =>
+      request(`${base}/templates`, TemplateListSchema, signalOnly(signal)).then((r) => r.templates),
+    knowledgeBases: (organizationId: string | null, signal?: AbortSignal) =>
+      request(
+        `${base}/knowledge-bases${organizationId ? `?organizationId=${encodeURIComponent(organizationId)}` : ''}`,
+        KnowledgeBaseListSchema,
+        signalOnly(signal),
+      ).then((r) => r.knowledgeBases),
+    rehearseTurn: (body: RehearsalTurnRequest, signal?: AbortSignal) =>
+      request(`${base}/rehearsal/turns`, TurnResponseSchema, post(body, signal)),
+    rehearseEvaluation: (body: RehearsalEvaluationRequest, signal?: AbortSignal) =>
+      request(`${base}/rehearsal/evaluation`, EvaluationResponseSchema, post(body, signal)),
+  };
+}
+export type StudioApi = ReturnType<typeof studioApi>;
 
 export const api = {
   getSession: (signal?: AbortSignal) =>
@@ -103,16 +160,6 @@ export const api = {
       `/api/demo/simulations/${encodeURIComponent(id)}/turns`,
       TurnResponseSchema,
       post(body, signal),
-    ),
-  listStudioSimulations: (signal?: AbortSignal) =>
-    request('/api/demo/studio/simulations', StudioListSchema, signal ? { signal } : {}).then(
-      (r) => r.simulations,
-    ),
-  getStudioSimulation: (id: string, signal?: AbortSignal) =>
-    request(
-      `/api/demo/studio/simulations/${encodeURIComponent(id)}`,
-      SimulationSchema,
-      signal ? { signal } : {},
     ),
   evaluateDemo: (id: string, body: EvaluationRequest, signal?: AbortSignal) =>
     request(

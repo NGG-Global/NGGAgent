@@ -394,6 +394,17 @@ Key figures for a page sit in one ruled line, not in tiles. Each figure has a 13
 
 Skeletons are plum-100 blocks at 70% with a 4px radius; inline loading uses a small spinner with text. The participant typing indicator is three plum-quiet dots in the next numbered row.
 
+### Builder Controls (Phase 4)
+
+- **Progressive disclosure:** settings a beginner can skip sit behind a quiet accent text button that names what it reveals ("הצגת פרטים נוספים על הדמות"), with a chevron that turns over 150 ms. It opens by itself when a field inside has an error. Never a nested sheet or an accordion of cards.
+- **Audience marker:** every builder field says who sees it, aligned to the end of the label row: an eye with "מוצג למשתתפים" or a crossed eye with "לא מוצג למשתתפים", in 13px muted text.
+- **Choice row:** a small set of options (difficulty, 1-5 scales, evaluation mode, response length) as 36px bordered radio chips; the selected chip is plum-900 with white text. Native radios keep keyboard behaviour.
+- **List field:** numbered rows of single-line inputs with a remove icon button and a ghost "הוספת …" button. Item numbers are tabular and muted.
+- **Rule and stage items:** numbered items separated by hairlines inside one sheet, each with a semibold title and a remove action; a rule pairs "מצב" with "תגובת הדמות".
+- **Cover gallery:** six built-in artworks drawn from the plum and magenta tokens, as radio tiles with a caption; the selected tile has a 2px plum ring and a check. Artwork is decorative; the name is always text.
+- **Avatar tones:** initials on plum-900, accent, plum-500 or ink-muted (white text 5.9:1 to 16.3:1).
+- **Save status:** one polite live region in the editor header ("שומר…", "כל השינויים נשמרו", "יש שינויים שטרם נשמרו"); visually hidden on phones, where a copy sits under the title. Conflicts and read-only states are full-width notices with their actions.
+
 ## Do's and Don'ts
 
 ### Do:

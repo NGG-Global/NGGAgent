@@ -67,39 +67,112 @@ test.describe('creator workspace', () => {
   });
 });
 
-test.describe('simulation editor', () => {
-  test('validates, saves to this browser and guards unsaved changes', async ({ page }) => {
-    await page.goto('/simulations/feedback-missed-deadlines/edit');
-    const title = page.getByRole('textbox', { name: 'שם הסימולציה' });
-    await expect(title).toBeVisible();
+test.describe('no-code builder (demo mode: drafts in this browser, mock AI)', () => {
+  test('creates from a template, autosaves, persists, validates and rehearses', async ({
+    page,
+  }) => {
+    await page.goto('/simulations');
+    await page.getByRole('button', { name: 'סימולציה חדשה' }).first().click();
+    const dialog = page.getByRole('dialog', { name: 'סימולציה חדשה' });
+    await dialog.getByRole('radio', { name: /ניהול ציפיות לקידום/ }).check();
+    await dialog.getByRole('button', { name: 'יצירה' }).click();
+
+    const name = page.getByRole('textbox', { name: 'שם הסימולציה' });
+    await expect(name).toHaveValue('ניהול ציפיות לקידום');
     await expectNoHorizontalScroll(page);
     await expectNoSeriousA11yViolations(page);
 
+    // Autosave, then a reload reads the saved draft back.
+    await name.fill('ניהול ציפיות לקידום, גרסה לבדיקה');
+    await expect(page.getByText('כל השינויים נשמרו').first()).toBeVisible({ timeout: 10_000 });
+    await page.reload();
+    await expect(page.getByRole('textbox', { name: 'שם הסימולציה' })).toHaveValue(
+      'ניהול ציפיות לקידום, גרסה לבדיקה',
+    );
+
+    // Validation: a cleared required field is reported and listed in the preview.
     await page.getByRole('tab', { name: 'דמות' }).click();
-    const name = page.getByRole('textbox', { name: 'שם הדמות' });
-    await name.fill('');
-    await name.blur();
+    const character = page.getByRole('textbox', { name: 'שם הדמות' });
+    await character.fill('');
+    await character.blur();
     await expect(page.getByText('שדה חובה')).toBeVisible();
+    await page.getByRole('tab', { name: /תצוגה מקדימה/ }).click();
+    await expect(page.getByText('שדות שדורשים השלמה: 1')).toBeVisible();
+    await page.getByRole('button', { name: 'מעבר לשדה' }).click();
+    await expect(page.getByRole('textbox', { name: 'שם הדמות' })).toBeFocused();
+    await page.getByRole('textbox', { name: 'שם הדמות' }).fill('אורי שגב');
 
-    await page.getByRole('link', { name: 'הסימולציות שלי' }).click();
-    await expect(page.getByRole('dialog', { name: 'לצאת בלי לשמור?' })).toBeVisible();
-    await page.getByRole('button', { name: 'ביטול' }).click();
-
-    // A value different from the original, so there is a change to save.
-    await name.fill('יואב כהן-לוי');
-    await page.getByRole('button', { name: 'שמירת טיוטה' }).click();
-    await expect(page.getByText('הטיוטה נשמרה', { exact: true })).toBeVisible();
-    await page.getByRole('link', { name: 'הסימולציות שלי' }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'הסימולציות שלי' })).toBeVisible();
-  });
-
-  test('test console shows creator-only signals for a published simulation', async ({ page }) => {
-    await page.goto('/simulations/feedback-missed-deadlines/edit?tab=test');
-    await page
-      .getByRole('textbox', { name: 'הודעה' })
-      .fill('אני מבין שזו תקופה לא פשוטה. מה קורה?');
-    await page.getByRole('button', { name: 'שליחה' }).click();
+    // Rehearsal of the draft through the real Worker and the mock provider.
+    await page.getByRole('tab', { name: /תצוגה מקדימה/ }).click();
+    await expect(page.getByText('כל השדות הנדרשים מולאו.')).toBeVisible();
+    await expectNoSeriousA11yViolations(page);
+    const input = page.getByRole('textbox', { name: 'הודעה' });
+    await input.fill('אני מבינה שזו אכזבה. איך אתה רואה את ההמשך שלך כאן?');
+    await input.press('Enter');
+    await expect(page.locator('#utterance-3')).toBeVisible();
     await expect(page.getByText(/עמדת הדמות/)).toBeVisible();
     await expect(page.getByText('ngg-mock-deterministic-v1')).toBeVisible();
+    await page.getByRole('button', { name: 'סיום והערכה' }).click();
+    await expect(page.getByRole('heading', { name: 'משוב מדומה' })).toBeVisible();
+    await expect(page.getByText('ציון כולל')).toBeVisible();
+  });
+
+  test('exports, imports, duplicates and archives', async ({ page }) => {
+    await page.goto('/simulations/new');
+    const dialog = page.getByRole('dialog', { name: 'סימולציה חדשה' });
+    await dialog.getByRole('radio', { name: /פתרון קונפליקט בין צוותים/ }).check();
+    await dialog.getByRole('button', { name: 'יצירה' }).click();
+    await expect(page.getByRole('textbox', { name: 'שם הסימולציה' })).toHaveValue(
+      'פתרון קונפליקט בין צוותים',
+    );
+
+    // Export the definition as versioned JSON.
+    await page.getByRole('button', { name: 'פעולות נוספות' }).click();
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('menuitem', { name: 'ייצוא כקובץ JSON' }).click();
+    const download = await downloadPromise;
+    const exported = JSON.parse(
+      await (await download.createReadStream()).toArray().then((c) => Buffer.concat(c).toString()),
+    ) as { format: string; schemaVersion: number; simulation: { general: { name: string } } };
+    expect(exported.format).toBe('ngg-simulation-studio/simulation');
+    expect(exported.schemaVersion).toBe(1);
+
+    // Import it back as a new simulation.
+    exported.simulation.general.name = 'קונפליקט מיובא';
+    await page.goto('/simulations?new=1');
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'conflict.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(exported)),
+    });
+    await expect(page.getByText('הקובץ תקין: conflict.json')).toBeVisible();
+    await page.getByRole('button', { name: 'יצירה' }).click();
+    await expect(page.getByRole('textbox', { name: 'שם הסימולציה' })).toHaveValue('קונפליקט מיובא');
+
+    // Duplicate, then archive the copy and find it under "Archived".
+    await page.getByRole('button', { name: 'פעולות נוספות' }).click();
+    await page.getByRole('menuitem', { name: 'שכפול' }).click();
+    await expect(page.getByRole('textbox', { name: 'שם הסימולציה' })).toHaveValue(
+      'קונפליקט מיובא (עותק)',
+    );
+    await page.getByRole('button', { name: 'פעולות נוספות' }).click();
+    await page.getByRole('menuitem', { name: 'העברה לארכיון' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'העברה לארכיון' }).click();
+    await expect(page.getByText('הסימולציה בארכיון')).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'שם הסימולציה' })).toHaveAttribute('readonly');
+
+    await page.getByRole('link', { name: 'הסימולציות שלי' }).click();
+    await page.getByText('בארכיון', { exact: false }).first().click();
+    const table = page.getByRole('table', { name: 'רשימת הסימולציות' });
+    await expect(table.getByRole('link', { name: 'קונפליקט מיובא (עותק)' })).toBeVisible();
+  });
+
+  test('opens built-in examples read-only', async ({ page }) => {
+    await page.goto('/simulations/feedback-missed-deadlines/edit');
+    await expect(page.getByText('זו דוגמה מובנית')).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'שם הסימולציה' })).toHaveAttribute('readonly');
+    await page.getByRole('tab', { name: 'התנהגות' }).click();
+    await expect(page.getByRole('heading', { name: 'כללי התנהגות' })).toBeVisible();
+    await expectNoSeriousA11yViolations(page);
   });
 });
