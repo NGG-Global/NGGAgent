@@ -71,6 +71,9 @@ export const DatabaseHealthSchema = z.strictObject({
   reason: z
     .enum([
       'authentication_failed',
+      'authorization_rejected',
+      'user_or_tenant_not_found',
+      'tls_failed',
       'host_not_found',
       'connection_refused',
       'timeout',
@@ -80,6 +83,11 @@ export const DatabaseHealthSchema = z.strictObject({
       'permission_denied',
       'error',
     ])
+    .optional(),
+  /** Standard error code only (SQLSTATE or system code), never a message or host. */
+  code: z
+    .string()
+    .regex(/^[A-Z0-9_]{2,20}$/)
     .optional(),
   checkedAt: z.iso.datetime(),
 });

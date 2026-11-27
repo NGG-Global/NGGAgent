@@ -67,7 +67,11 @@ The Supabase project is shared with other applications, so its owner should revi
 
 **Output needed:** written approval (or changes) from the project owner, naming the project and the date for application.
 
-### A4. Apply to the shared project (only after A3)
+### A4. Apply to the shared project: done 2026-11-26/27
+
+Applied by the project owner from a tablet: pre-flight all `ok`; pisga's storage policies scoped to its bucket; migrations applied in one transaction; verification all `ok`; catalog fingerprint identical before and after in every category. Database connection through Cloudflare Hyperdrive (`ngg-simulation-db`, verify-full with Supabase's CA, caching disabled); live check `ok`. Remaining: delete the unused Worker secret `NGG_DATABASE_URL` if it was added; create the administrators' accounts and run `supabase/manual/first_admin.sql` with their addresses (tablet guide, step 11).
+
+Original instructions:
 
 **From a tablet:** follow [SUPABASE_TABLET_GUIDE.md](SUPABASE_TABLET_GUIDE.md), which does the same in the browser only (SQL Editor, Storage, Cloudflare dashboard). The table below is the computer version.
 

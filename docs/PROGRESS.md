@@ -1,5 +1,23 @@
 # Progress
 
+## Supabase connected to the preview (2026-11-26/27)
+
+Applied to the shared project by its owner, from a tablet, following docs/SUPABASE_TABLET_GUIDE.md:
+
+| Step              | Result                                                                                                                                                                                                                                                    |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pre-flight        | 8 blocking checks `ok` (PostgreSQL 17.11); the only other bucket (`pisga-materials`) and its 4 policies are scoped to that bucket, so no isolation guard is needed                                                                                        |
+| Fingerprint       | Corrected to ignore temporary schemas (the first run counted 28 of them); baseline confirmed stable on two runs                                                                                                                                           |
+| Migrations        | Applied in one transaction; verification 5 of 5 `ok` (23 tables with RLS, 3 storage policies, no grants to anon or service_role)                                                                                                                          |
+| Fingerprint after | Identical to the baseline in every category: nothing of other applications changed                                                                                                                                                                        |
+| API role          | Login enabled with a database-generated password                                                                                                                                                                                                          |
+| Connection        | A direct TLS connection from the Worker was refused during the handshake (Workers trust public CAs only; Supabase uses its own CA). Solution: Cloudflare Hyperdrive with Supabase's CA uploaded, verify-full, caching disabled (ADR-020). Live check `ok` |
+| Sign-in           | Project uses ES256 signing keys (verified locally via JWKS); email sign-in enabled; public sign-up disabled. Preview switched to `AUTH_MODE=supabase`                                                                                                     |
+
+Diagnostics added on the way: `/api/health/database` with error codes; redacted connection errors in the Worker's private logs.
+
+---
+
 ## Supabase wiring from a tablet (preparation)
 
 **Date:** 2026-11-26. The product owner works only from a tablet, so the Phase 3 procedure was made browser-only.

@@ -35,36 +35,38 @@ Rules throughout:
 
 **6. Enable the API role.** Copy and run [supabase/manual/enable_api_role.sql](https://github.com/NGG-Global/NGGAgent/blob/ccr-3f21c6aa-wbu182/supabase/manual/enable_api_role.sql). The result is a new random password, generated inside the database and shown once. Copy it into your password manager. Do not send it to anyone.
 
-## Part 2. Cloudflare (the Worker's database secret)
+## Part 2. Cloudflare Hyperdrive (the Worker's database connection)
 
-**7. Build the connection string.** In Supabase, select **Connect** at the top of the project page, then **Session pooler**, and copy the connection string. It looks like `postgresql://postgres.<project-ref>:[YOUR-PASSWORD]@aws-<n>-<region>.pooler.supabase.com:5432/postgres`. In a note:
+Why Hyperdrive: Cloudflare's Workers runtime trusts only public certificate authorities, and Supabase signs its database certificates with its own authority ("Supabase Root 2021 CA"), so a direct encrypted connection from the Worker is refused during the handshake. Hyperdrive connects to Supabase itself, verifies Supabase's certificate in full, and pools connections.
 
-- change the user `postgres.<project-ref>` to `ngg_simulation_api.<project-ref>`;
-- replace `[YOUR-PASSWORD]` with the password from step 6.
+**7. Supabase's certificate.** Supabase → **Project Settings** → **Database** → **SSL Configuration** → download the certificate (`prod-ca-2021.crt`, public, not a secret). Claude Code checks it and uploads it to Cloudflare (`wrangler cert upload certificate-authority`). The Cloudflare token needs the account permissions **Hyperdrive Edit** and **SSL and Certificates Edit** in addition to the Workers template.
 
-**8. Store it as a Worker secret.** Cloudflare dashboard → **Workers & Pages** → `ngg-simulation-studio-preview` → **Settings** → **Variables and Secrets** → **Add** → type **Secret**, name `NGG_DATABASE_URL`, value: the connection string → **Deploy**. Then delete the note. Secrets added here are kept by later deployments.
+**8. Create the Hyperdrive configuration.** Cloudflare dashboard → **Hyperdrive** → **Create configuration** → **Connect to public database**. Name `ngg-simulation-db`. Connection: Supabase **Connect** → **Session pooler** string, with the user changed to `ngg_simulation_api.<project-ref>` (the pooler identifies the project from that suffix) and the password from step 6. **Server certificates:** **Verify full** with `supabase-root-2021-ca`. Cloudflare tests the login before saving.
 
-**9. Check the connection.** Open https://ngg-simulation-studio-preview.dor-va.workers.dev/api/health/database. Expected: `"status":"ok"`. Other results:
+**9. Turn off query caching (required).** The dashboard has no switch for it; Claude Code runs `wrangler hyperdrive update <ID> --caching-disabled` with your approval. Caching must be off: cached reads could be served to a different user. Then the Hyperdrive ID goes into `env.preview.hyperdrive` in `apps/api/wrangler.jsonc` (not a secret), and a push deploys it. Check https://ngg-simulation-studio-preview.dor-va.workers.dev/api/health/database: expected `"status":"ok"`. Other results:
 
-| Result                  | Meaning                                                                                                           |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `authentication_failed` | The user or password is wrong, or the shared pooler refuses the custom role (known risk). Send me the result only |
-| `host_not_found`        | A typo in the host                                                                                                |
-| `schema_missing`        | The migrations were not applied to this project                                                                   |
-| `not_configured`        | The secret is missing or misnamed                                                                                 |
+| Result                                 | Meaning                                                                                         |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `authentication_failed` (code `28P01`) | Wrong password or user; recreate the Hyperdrive configuration with a fresh password from step 6 |
+| `user_or_tenant_not_found`             | The `.<project-ref>` suffix on the user name is missing or misspelt                             |
+| `tls_failed`                           | Certificate problem: check the Hyperdrive configuration uses Verify full with the Supabase CA   |
+| `schema_missing`                       | The migrations were not applied to this project                                                 |
+| `not_configured`                       | No Hyperdrive binding in the deployed configuration                                             |
 
-The result is kept for 30 seconds; wait before checking again.
+The result is kept for 30 seconds; wait before checking again. A Worker secret `NGG_DATABASE_URL` is not needed with Hyperdrive; if one was added, delete it.
 
 ## Part 3. Switch on sign-in (Claude Code, with your approval)
 
-**10. Send me two values that are not secret:** the project URL (`https://<project-ref>.supabase.co`) and the **publishable** key (Supabase → **Settings** → **API Keys**; it starts with `sb_publishable_`; Supabase describes it as safe to expose). Never send the secret key. I add them and `AUTH_MODE=supabase` to the preview's configuration; your push approval deploys it. Creator screens then require sign-in; the participant demo stays open.
+**10. Send Claude Code two values that are not secret:** the project URL (`https://<project-ref>.supabase.co`) and the **publishable** key (Supabase → **Settings** → **API Keys**; it starts with `sb_publishable_`; Supabase describes it as safe to expose). Never send the secret key. I add them and `AUTH_MODE=supabase` to the preview's configuration; your push approval deploys it. Creator screens then require sign-in; the participant demo stays open.
 
 ## Part 4. People
 
-**11. First administrator.** Authentication → **Users** → your user → copy its user ID. Copy [supabase/manual/first_admin.sql](https://github.com/NGG-Global/NGGAgent/blob/ccr-3f21c6aa-wbu182/supabase/manual/first_admin.sql), replace `<ADMIN-USER-ID>` (three places) with it, run. The last result lists who has access.
+**11. Accounts.** Each administrator needs an account in this Supabase project with an email and a password. If the address already has one (for example from another application on this project), use it as it is: its password is shared by every application on the project, so do not change it for NGG. Otherwise: Authentication → **Users** → **Add user** → **Create new user**, enter the address and a strong password from a password manager, and leave **Auto Confirm User** on. Give a password to its owner in person or by phone, never by email, chat or in a file. Do not use "Send invitation": the link would lead to the project's main site address, not to NGG.
+
+**First administrators.** Copy [supabase/manual/first_admin.sql](https://github.com/NGG-Global/NGGAgent/blob/ccr-3f21c6aa-wbu182/supabase/manual/first_admin.sql). Replace `<FIRST-ADMIN-EMAIL>` and `<SECOND-ADMIN-EMAIL>` on the two lines marked `EDIT` with the addresses (keep the quotes; use `''` for no second administrator), run. Both become administrators of the platform and of the NGG organisation. If an address has no account, the script stops and applies nothing. The last result lists who has access.
 
 **12. Sign in.** Open https://ngg-simulation-studio-preview.dor-va.workers.dev and sign in with that account's email and password. Accounts that only use social login cannot sign in this way. An account without an NGG profile sees "אין גישה למערכת" (No access), which is the intended behaviour.
 
 ## If you need to undo it
 
-Follow [SUPABASE_INTEGRATION.md](SUPABASE_INTEGRATION.md), section 10. From a tablet: delete the `NGG_DATABASE_URL` secret in Cloudflare; delete the two buckets in Storage; run [supabase/rollback/ngg_simulation_rollback.sql](https://github.com/NGG-Global/NGGAgent/blob/ccr-3f21c6aa-wbu182/supabase/rollback/ngg_simulation_rollback.sql) in the SQL Editor; run the fingerprint and compare with step 2.
+Follow [SUPABASE_INTEGRATION.md](SUPABASE_INTEGRATION.md), section 10. From a tablet: ask Claude Code to set `AUTH_MODE` back to `demo` and remove the Hyperdrive binding from `apps/api/wrangler.jsonc` (a push deploys it); then delete the Hyperdrive configuration `ngg-simulation-db` in Cloudflare; delete the two buckets in Storage; run [supabase/rollback/ngg_simulation_rollback.sql](https://github.com/NGG-Global/NGGAgent/blob/ccr-3f21c6aa-wbu182/supabase/rollback/ngg_simulation_rollback.sql) in the SQL Editor; run the fingerprint and compare with step 2.

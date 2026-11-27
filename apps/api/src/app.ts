@@ -38,13 +38,20 @@ export interface AppDependencies {
   connectDatabase?: (env: Bindings) => Connect;
 }
 
-/** The connection string of the ngg_simulation_api role: Hyperdrive when bound, else the secret. */
+/**
+ * The connection for the ngg_simulation_api role: Hyperdrive when bound, else the secret.
+ * Through Hyperdrive the Worker-to-Hyperdrive leg stays inside Cloudflare and Hyperdrive itself
+ * encrypts and verifies the connection to Supabase (with Supabase's CA), so the driver does not
+ * negotiate TLS. A direct connection always uses TLS (see pgConnector).
+ */
 export function databaseConnector(env: Bindings): Connect {
-  const connectionString = env.HYPERDRIVE?.connectionString ?? env.NGG_DATABASE_URL;
-  if (!connectionString) {
+  if (env.HYPERDRIVE?.connectionString) {
+    return pgConnector(env.HYPERDRIVE.connectionString, { tls: false });
+  }
+  if (!env.NGG_DATABASE_URL) {
     return () => Promise.reject(new Error('database not configured'));
   }
-  return pgConnector(connectionString);
+  return pgConnector(env.NGG_DATABASE_URL);
 }
 
 export function createDefaultDependencies(): AppDependencies {
