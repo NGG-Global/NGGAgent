@@ -9,7 +9,6 @@ import { ErrorState, Skeleton } from '../../components/ui/States';
 import { useI18n } from '../../i18n/context';
 import { api } from '../../lib/api';
 import { cn } from '../../lib/cn';
-import { useHealth } from '../../lib/health-context';
 import { useApiQuery } from '../../lib/use-api-query';
 import { ParticipantSessionProvider } from './ParticipantSessionProvider';
 
@@ -21,10 +20,12 @@ function stepFor(pathname: string): (typeof STEPS)[number] {
   return 'briefing';
 }
 
+/**
+ * The participant workspace runs only the scripted demo until participant links arrive (Phase 6),
+ * so it is labelled in every application mode, including when creators rehearse on live models.
+ */
 function DemoPill() {
   const { t } = useI18n();
-  const health = useHealth();
-  if (health.status !== 'success' || health.data.mode !== 'demo') return null;
   return (
     <Popover.Root>
       <Popover.Trigger className="inline-flex h-7 items-center gap-1.5 rounded-full bg-warning-bg px-2.5 text-meta font-medium text-warning ring-1 ring-inset ring-warning-rule transition-colors hover:bg-warning-rule/40">

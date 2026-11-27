@@ -180,6 +180,22 @@ describe('AI gateway: routing', () => {
     await expect(gateway.generate(long)).rejects.toMatchObject({ reason: 'no_model' });
   });
 
+  it('adds a reasoning allowance on top of the reply budget and passes the reasoning setting', async () => {
+    const seen: ModelRequest[] = [];
+    const gemini = fakeProvider('gemini', (req) => {
+      seen.push(req);
+      return ok()(req);
+    });
+    const { gateway } = setup(
+      [gemini],
+      [model('gemini', 'g', { reasoning: 'low', reasoningTokens: 1024 })],
+      {},
+      ['gemini'],
+    );
+    await gateway.generate(request);
+    expect(seen[0]).toMatchObject({ maxOutputTokens: 200 + 1024, reasoning: 'low' });
+  });
+
   it('fails closed without a coordinator: per-instance memory is never quota state', async () => {
     const groq = fakeProvider('groq', ok());
     const settings = parseAiSettings({ AI_MODELS: JSON.stringify([model('groq', 'a')]) });

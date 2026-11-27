@@ -38,10 +38,29 @@ describe('the shipped model allowlist', () => {
     expect(settings.providerLimits.openrouter?.rpm ?? 0).toBeLessThan(20);
   });
 
-  it('starts with no live AI: demo mode and the mock provider', () => {
-    expect(vars.APP_MODE).toBe('demo');
-    expect(vars.AI_PROVIDER_ORDER).toBe('mock');
+  it('goes live only with providers the product owner chose, each with an approved model', () => {
+    // Product owner, 2026-11-27: Groq, Workers AI and Gemini; OpenRouter configured but unused.
+    expect(vars.APP_MODE).toBe('live');
+    const order = String(vars.AI_PROVIDER_ORDER).split(',');
+    expect(order).toEqual(['groq', 'workers-ai', 'gemini']);
+    for (const provider of order) {
+      expect(settings.models.some((m) => m.provider === provider)).toBe(true);
+    }
+    // Every role-play and evaluation request has at least one model.
+    expect(settings.models.some((m) => m.purposes.includes('roleplay'))).toBe(true);
+    expect(settings.models.some((m) => m.purposes.includes('evaluation') && m.json)).toBe(true);
     expect(settings.killSwitch).toBe(false);
     expect(settings.openRouterDataCollection).toBe('deny');
+  });
+
+  it('turns reasoning off only for Workers AI, and gives Gemini a reasoning allowance', () => {
+    for (const model of settings.models) {
+      if (model.reasoning === 'off') expect(model.provider).toBe('workers-ai');
+      if (model.provider === 'gemini') expect(model.reasoningTokens ?? 0).toBeGreaterThan(0);
+    }
+    const groqOff = JSON.stringify([
+      { ...settings.models.find((m) => m.provider === 'groq'), key: undefined, reasoning: 'off' },
+    ]);
+    expect(() => parseAiSettings({ AI_MODELS: groqOff })).toThrow(/cannot be turned off/);
   });
 });

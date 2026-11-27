@@ -58,7 +58,9 @@ export function routeCandidates(
         return false;
       if (request.language === 'he' && profile.hebrew === 'limited') return false;
       return (
-        inputTokens + Math.min(request.maxOutputTokens, profile.maxOutputTokens) <=
+        inputTokens +
+          Math.min(request.maxOutputTokens, profile.maxOutputTokens) +
+          (profile.reasoningTokens ?? 0) <=
         profile.contextTokens
       );
     })
@@ -67,7 +69,9 @@ export function routeCandidates(
       if (request.language === 'he' && profile.hebrew === 'strong') rank -= 3;
       if (preference === 'quality' && profile.tier === 'advanced') rank -= 5;
       if (preference === 'speed' && profile.tier === 'standard') rank -= 5;
-      const maxOutputTokens = Math.min(request.maxOutputTokens, profile.maxOutputTokens);
+      // The reasoning allowance goes on top of the reply budget and counts toward NGG's limits.
+      const maxOutputTokens =
+        Math.min(request.maxOutputTokens, profile.maxOutputTokens) + (profile.reasoningTokens ?? 0);
       return {
         profile,
         modelKey: profile.key,

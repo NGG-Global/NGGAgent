@@ -1,5 +1,17 @@
 # Progress
 
+## Live AI preparation and Hebrew benchmark (2026-11-27, after Phase 5)
+
+- Phase 5 deployed to the preview (demo mode). Keys for Groq, Gemini and OpenRouter added as Worker secrets by the product owner; the administrator page showed all three as configured.
+- Hebrew benchmark run with the product owner's approval, from a cloud session whose proxy injected the keys (no key in chat or files). It found three defects that unit tests could not: Gemma 4 on Workers AI returned empty replies (it spent the budget on hidden reasoning), Gemini 3.5 Flash-Lite replies were cut off (Gemini 3 counts mandatory reasoning in the output limit), and Gemini 3.8 Flash evaluations took 29 s or timed out (the Worker allows 20 s).
+- Fixes: allowlist settings `reasoning: "off"` (Workers AI only, sends `chat_template_kwargs.enable_thinking: false`, documented in the model's schema) and `reasoningTokens` (an allowance on top of the reply budget, counted against NGG's limits); re-run confirmed complete, in-character Hebrew from both models.
+- Configuration for the first live switch (product owner: Groq, Workers AI, Gemini): `APP_MODE=live`, order `groq,workers-ai,gemini`; gpt-oss-20b for evaluations only (Hebrew agreement errors, English reply to the injection probe); Gemini 3.8 Flash removed. The participant workspace keeps its demo label in every mode, since it still runs the scripted demo.
+- Benchmark tooling: provider and model filters, failure categories in the report, evaluator feedback for reviewers, Gemini through Google's OpenAI-compatible endpoint where only a bearer key can be injected.
+
+Verification: `npm run check` passed (380 tests: API 198, database 116, web 47, shared 19), end-to-end suite and a preview dry run with the live configuration. Not deployed: the live configuration needs push approval (MANUAL_ACTIONS A9).
+
+---
+
 ## Phase 5 - Zero-budget multi-provider AI gateway (2026-11-27)
 
 Redefined by the product owner on 2026-11-27 (SPEC.md section 15). Provider terms, limits, capacity and setup: [AI_PROVIDERS.md](AI_PROVIDERS.md).

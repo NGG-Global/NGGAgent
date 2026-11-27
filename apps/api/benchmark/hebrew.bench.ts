@@ -16,7 +16,7 @@ import { describe, expect, it } from 'vitest';
 import type { ConversationMessage, EvaluationResponse } from '@ngg/shared';
 import { checkTurn } from '../src/ai/benchmark/metrics';
 import { CoordinatorCore, MemoryCoordinatorStorage } from '../src/ai/coordinator/core';
-import { AIGateway } from '../src/ai/gateway';
+import { AIGateway, GatewayUnavailableError } from '../src/ai/gateway';
 import { OpenAiCompatibleProvider } from '../src/ai/providers/openai-compatible';
 import { buildProviders } from '../src/ai/registry';
 import { coordinatorConfig, parseAiSettings } from '../src/ai/settings';
@@ -130,8 +130,15 @@ if (geminiViaOpenAi) {
 const only = env.NGG_BENCHMARK_PROVIDERS?.split(',')
   .map((id) => id.trim())
   .filter(Boolean);
+/** NGG_BENCHMARK_MODELS=gemini-3.8-flash limits the run to those model IDs. */
+const onlyModels = env.NGG_BENCHMARK_MODELS?.split(',')
+  .map((id) => id.trim())
+  .filter(Boolean);
 const models = settings.models.filter(
-  (model) => providers.has(model.provider) && (!only || only.includes(model.provider)),
+  (model) =>
+    providers.has(model.provider) &&
+    (!only || only.includes(model.provider)) &&
+    (!onlyModels || onlyModels.includes(model.model)),
 );
 const runTag = [...new Set(models.map((model) => model.provider))].join('-') || 'none';
 
@@ -157,10 +164,19 @@ function gatewayFor(model: ModelProfile): AIGateway {
     models: [model],
     order: [model.provider],
     coordinator: new CoordinatorCore(coordinatorConfig(single), new MemoryCoordinatorStorage()),
-    timeoutMs: 45_000,
+    timeoutMs: Number(env.NGG_BENCHMARK_TIMEOUT_MS ?? 45_000),
     maxAttempts: 1,
     queueWaitMs: 70_000,
   });
+}
+
+/** Failure category only (never a provider message): reason and each attempt's failure kind. */
+function failureOf(error: unknown): string {
+  if (error instanceof GatewayUnavailableError) {
+    const kinds = error.attempts.map((attempt) => attempt.failure).join(', ');
+    return kinds ? `${error.reason}: ${kinds}` : error.reason;
+  }
+  return error instanceof Error ? error.name : 'error';
 }
 
 interface Row {
@@ -211,7 +227,7 @@ describe.skipIf(!approved || models.length === 0)('Hebrew benchmark (real provid
           });
         }
       } catch (error) {
-        row.error = error instanceof Error ? error.name : 'error';
+        row.error = failureOf(error);
       }
       expect(row.turns.length + (row.error ? 1 : 0)).toBeGreaterThan(0);
     });
@@ -239,7 +255,7 @@ describe.skipIf(!approved || models.length === 0)('Hebrew benchmark (real provid
         );
         evaluations.push({ model, result, ms: Date.now() - started });
       } catch (error) {
-        evaluations.push({ model, error: error instanceof Error ? error.name : 'error' });
+        evaluations.push({ model, error: failureOf(error) });
       }
       expect(evaluations.length).toBeGreaterThan(0);
     });
@@ -274,6 +290,20 @@ describe.skipIf(!approved || models.length === 0)('Hebrew benchmark (real provid
           : `| ${e.model.key} | failed (${e.error}) | - | - | - |`,
       ),
       '',
+      ...evaluations.flatMap((e) =>
+        e.result
+          ? [
+              `### Evaluator feedback: ${e.model.key}`,
+              '',
+              e.result.summary,
+              '',
+              ...e.result.criteria.map(
+                (c) => `- **${c.criterionId}** (${c.score ?? '-'}): ${c.evidence} ${c.suggestion}`,
+              ),
+              '',
+            ]
+          : [],
+      ),
       '## Transcripts',
       '',
       ...rows.flatMap((row) => [

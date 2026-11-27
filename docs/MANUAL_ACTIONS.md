@@ -108,7 +108,7 @@ Phase 4 stores builder drafts in a new table, `ngg_simulation.simulation_drafts`
 
 **Then:** approve the push; it deploys the builder to the preview, where signed-in creators save to the database.
 
-### A7. Phase 5: approve the push (it deploys)
+### A7. Phase 5: approve the push (it deploys): done 2026-11-27
 
 The push changes `apps/` and `packages/`, so it deploys the preview. The deployment:
 
@@ -118,19 +118,22 @@ The push changes `apps/` and `packages/`, so it deploys the preview. The deploym
 
 No database migration is needed for Phase 5. After deployment, **AI providers** (signed in as a platform administrator) shows the gateway as "Off: mock engine only" with the full model list.
 
-### A8. Provider accounts and keys (when NGG decides to try live AI)
+### A8. Provider accounts and keys: done 2026-11-27 (Groq, Gemini, OpenRouter as Worker secrets)
 
 Follow [AI_PROVIDERS.md](AI_PROVIDERS.md), section 7: Groq (Free plan), Google AI Studio (project without billing), OpenRouter (no credits, no Auto Recharge), and a check that Cloudflare stays on Workers Free. Keys go only into the Worker's **Variables and Secrets** as type **Secret**. Never send a key to Claude Code; tell it only which keys are in place.
 
 Also send (not secret): the Gemini rate limits that AI Studio shows for the project, and any Groq limits lower than the published ones. The allowlist ceilings are set from them.
 
-### A9. Switch live AI on and run the Hebrew benchmark
+### A9. Switch live AI on (open)
 
-1. Approve, per run, the Hebrew benchmark (about 30 calls, fictional content only; [AI_PROVIDERS.md](AI_PROVIDERS.md), section 6). It runs on a machine that holds the keys in `apps/api/.dev.vars`; in a cloud session the keys would be added through the session's secure credential form, never through chat.
-2. Two NGG reviewers score the report; the Hebrew ratings in `AI_MODELS` are updated from the scores.
-3. Approve the configuration change `APP_MODE=live` and the provider order (a push, which deploys), then run **Test connection** for each provider.
+Done on 2026-11-27: the Hebrew benchmark ran with approval (Groq, Gemini, Workers AI; fictional content). Results and the configuration changes they led to: [AI_PROVIDERS.md](AI_PROVIDERS.md), section 6. The product owner chose Groq, Workers AI and Gemini for the first live switch; the configuration is committed.
 
-Before step 3, decision B3 is needed for Gemini at least.
+Still open:
+
+1. **Approve the push of the live configuration.** It deploys the preview with `APP_MODE=live`: signed-in creators rehearse on real models, connection tests call the providers, and the creator demo banner disappears. The participant workspace stays the labelled scripted demo until Phase 6. Then run **בדיקת חיבור** (Test connection) for Groq, Workers AI and Gemini on **ספקי בינה מלאכותית** (AI providers).
+2. **Gemini limits** from Google AI Studio for `gemini-3.5-flash-lite` (requests per minute, tokens per minute, requests per day; not secret). Until then the allowlist uses conservative placeholders.
+3. **Reviewer scores**: two NGG reviewers score the benchmark reports (table at the end of each report).
+4. **Benchmark access, when no longer needed**: delete the Groq and Gemini keys saved for the benchmark in the cloud environment's settings, and remove the two Workers AI rows from the Cloudflare token if it should stay minimal. The deployed Worker needs neither.
 
 ## B. Decisions still open
 

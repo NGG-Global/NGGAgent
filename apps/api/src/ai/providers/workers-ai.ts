@@ -93,6 +93,10 @@ export class WorkersAiProvider implements AIProvider {
         temperature: request.temperature,
         // JSON mode is supported by a listed subset of models and never with streaming.
         ...(request.responseFormat === 'json' ? { response_format: { type: 'json_object' } } : {}),
+        // Thinking models (e.g. Gemma 4) otherwise spend the output budget on hidden reasoning.
+        ...(request.reasoning === 'off'
+          ? { chat_template_kwargs: { enable_thinking: false } }
+          : {}),
       });
       // The binding does not take a signal: race it so the gateway's timeout and cancellation apply.
       result = (await Promise.race([

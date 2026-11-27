@@ -116,7 +116,9 @@ export class GeminiProvider implements AIProvider {
         maxOutputTokens: request.maxOutputTokens,
         // Temperature is not sent: newer Gemini models ignore it and Google has announced
         // that requests carrying it will be rejected in a future release.
-        ...(request.reasoning ? { thinkingConfig: { thinkingLevel: request.reasoning } } : {}),
+        ...(request.reasoning && request.reasoning !== 'off'
+          ? { thinkingConfig: { thinkingLevel: request.reasoning } }
+          : {}),
         ...(request.responseFormat === 'json' ? { responseMimeType: 'application/json' } : {}),
       },
     };

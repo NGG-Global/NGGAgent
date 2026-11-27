@@ -4,19 +4,19 @@ Each phase ends with tests, lint, typecheck and build passing, updated docs/PROG
 
 The product owner redefined Phase 2 on 2026-11-26 as the design system and product experience, Phase 3 as the integration with an existing shared Supabase project, and on 2026-11-27 Phase 4 as the complete no-code agent and simulation builder. The phases that followed moved down accordingly. Phase numbers shown in the application's copy follow this table.
 
-| Phase | Name                                        | Status                                                            |
-| ----- | ------------------------------------------- | ----------------------------------------------------------------- |
-| 1     | Foundation                                  | **Complete**                                                      |
-| 2     | Design system and product experience        | **Complete**                                                      |
-| 3     | Shared Supabase integration                 | **Complete** (applied to the shared project 2026-11-26/27)        |
-| 4     | No-code agent and simulation builder        | **Complete** (migration 6 to be applied to the shared project)    |
-| 5     | Live AI gateway                             | **Complete** (live AI off until NGG adds keys and switches it on) |
-| 6     | Publishing and participant links            | Next                                                              |
-| 7     | Knowledge base                              | Planned                                                           |
-| 8     | Authoring depth: versions, review, approval | Planned                                                           |
-| 9     | Workshop orchestration                      | Planned                                                           |
-| 10    | Learning analytics and usage management     | Planned                                                           |
-| 11    | Voice interaction (optional)                | Planned                                                           |
+| Phase | Name                                        | Status                                                                |
+| ----- | ------------------------------------------- | --------------------------------------------------------------------- |
+| 1     | Foundation                                  | **Complete**                                                          |
+| 2     | Design system and product experience        | **Complete**                                                          |
+| 3     | Shared Supabase integration                 | **Complete** (applied to the shared project 2026-11-26/27)            |
+| 4     | No-code agent and simulation builder        | **Complete** (migration 6 to be applied to the shared project)        |
+| 5     | Live AI gateway                             | **Complete** (keys stored; live configuration awaiting push approval) |
+| 6     | Publishing and participant links            | Next                                                                  |
+| 7     | Knowledge base                              | Planned                                                               |
+| 8     | Authoring depth: versions, review, approval | Planned                                                               |
+| 9     | Workshop orchestration                      | Planned                                                               |
+| 10    | Learning analytics and usage management     | Planned                                                               |
+| 11    | Voice interaction (optional)                | Planned                                                               |
 
 ## Phase 1 - Foundation (complete)
 

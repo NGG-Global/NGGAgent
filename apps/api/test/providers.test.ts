@@ -410,6 +410,24 @@ describe('Workers AI adapter', () => {
     expect(output).toMatchObject({ text: 'שלום', usage: { inputTokens: 9, outputTokens: 2 } });
   });
 
+  it('turns hidden reasoning off only when the model profile says so', async () => {
+    const inputs: Record<string, unknown>[] = [];
+    const ai = {
+      run: async (_model: string, body: Record<string, unknown>) => {
+        inputs.push(body);
+        return { choices: [{ message: { content: 'שלום' } }] };
+      },
+    };
+    const workers = new WorkersAiProvider(ai);
+    await workers.generate(
+      { ...request, model: '@cf/google/gemma-4-26b-a4b-it', reasoning: 'off' },
+      signal(),
+    );
+    await workers.generate({ ...request, model: '@cf/google/gemma-4-26b-a4b-it' }, signal());
+    expect(inputs[0]).toMatchObject({ chat_template_kwargs: { enable_thinking: false } });
+    expect(inputs[1]).not.toHaveProperty('chat_template_kwargs');
+  });
+
   it('treats the spent daily free allocation as an account-wide quota, never billed', () => {
     const error = classifyWorkersAiError(
       new Error('3036: You have used up your daily free allocation of 10,000 neurons'),

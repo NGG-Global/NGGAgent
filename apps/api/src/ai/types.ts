@@ -28,7 +28,7 @@ export interface ChatRequest {
 export interface ModelRequest extends ChatRequest {
   model: string;
   /** Reasoning effort for models that think before answering (from the model allowlist). */
-  reasoning?: 'low' | 'medium' | 'high' | undefined;
+  reasoning?: 'off' | 'low' | 'medium' | 'high' | undefined;
 }
 
 export interface TokenUsage {

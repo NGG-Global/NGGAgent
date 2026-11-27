@@ -91,7 +91,7 @@ export class OpenAiCompatibleProvider implements AIProvider {
       ...(request.responseFormat === 'json' && this.options.jsonMode === 'object'
         ? { response_format: { type: 'json_object' } }
         : {}),
-      ...(request.reasoning && this.options.reasoningField
+      ...(request.reasoning && request.reasoning !== 'off' && this.options.reasoningField
         ? { [this.options.reasoningField]: request.reasoning }
         : {}),
       ...(this.options.extraBody?.(request) ?? {}),

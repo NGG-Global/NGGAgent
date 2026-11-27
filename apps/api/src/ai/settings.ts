@@ -38,8 +38,16 @@ export const ModelProfileSchema = z.strictObject({
   /** Whether structured JSON output is supported by this model on this provider. */
   json: z.boolean(),
   limits: LimitsSchema,
-  /** Reasoning effort for thinking models (Gemini thinkingLevel, Groq reasoning_effort). */
-  reasoning: z.enum(['low', 'medium', 'high']).optional(),
+  /**
+   * Reasoning effort for thinking models (Gemini thinkingLevel, Groq reasoning_effort). `off` is
+   * accepted only for Workers AI models that document `chat_template_kwargs.enable_thinking`.
+   */
+  reasoning: z.enum(['off', 'low', 'medium', 'high']).optional(),
+  /**
+   * Extra output tokens for models whose output limit also counts their hidden reasoning (Gemini 3
+   * cannot turn it off), so the visible reply is not cut short. Counted against NGG's limits.
+   */
+  reasoningTokens: z.number().int().min(0).max(8192).optional(),
   license: z.string().max(160).optional(),
   /** When the entry was last checked against official documentation (YYYY-MM-DD). */
   verifiedAt: z
@@ -138,6 +146,9 @@ export function parseAiSettings(env: Record<string, unknown>): AiSettings {
     // OpenRouter: only explicitly free variants, so no request can ever be billed.
     if (model.provider === 'openrouter' && !model.model.endsWith(':free')) {
       throw new AiSettingsError('OpenRouter models must be :free variants');
+    }
+    if (model.reasoning === 'off' && model.provider !== 'workers-ai') {
+      throw new AiSettingsError(`Reasoning cannot be turned off for ${model.key}`);
     }
   }
   return {
