@@ -51,7 +51,12 @@
         // Same origin: no cross-origin browser access is needed.
         "CORS_ALLOWED_ORIGINS": "",
         "AI_PROVIDER_ORDER": "mock",
-        "AUTH_MODE": "demo",
+        // Creator sign-in through the shared Supabase project (docs/SUPABASE_INTEGRATION.md).
+        // The URL and the PUBLISHABLE key are not secrets (Supabase: "Safe to expose online");
+        // the Worker refuses secret keys. The database is reached through the HYPERDRIVE binding.
+        "AUTH_MODE": "supabase",
+        "SUPABASE_URL": "https://omexwbyzoguitxbanlln.supabase.co",
+        "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_wqEoU96D5ILWyjSdSm6Nbw_4tsH-uWH",
       },
     },
   },
