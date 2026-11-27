@@ -33,6 +33,12 @@ describe('the shipped model allowlist', () => {
       expect(model.limits.tpm ?? 0).toBeLessThan(8000);
       expect(model.limits.tpd ?? 0).toBeLessThan(200_000);
     }
+    // Gemini: the NGG project's own limits in Google AI Studio (2026-11-27), Flash-Lite 15 RPM,
+    // 250K TPM, 500 RPD; ceilings are at most half.
+    const flashLite = settings.models.find((m) => m.model === 'gemini-3.5-flash-lite');
+    expect(flashLite?.limits.rpm ?? 99).toBeLessThanOrEqual(7);
+    expect(flashLite?.limits.tpm ?? 999_999).toBeLessThanOrEqual(125_000);
+    expect(flashLite?.limits.rpd ?? 9999).toBeLessThanOrEqual(250);
     // OpenRouter free models: 20 RPM and 50 requests a day per account without purchased credits.
     expect(settings.providerLimits.openrouter?.rpd ?? 0).toBeLessThan(50);
     expect(settings.providerLimits.openrouter?.rpm ?? 0).toBeLessThan(20);

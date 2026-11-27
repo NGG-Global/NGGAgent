@@ -131,7 +131,7 @@ Done on 2026-11-27: the Hebrew benchmark ran with approval (Groq, Gemini, Worker
 Still open:
 
 1. **Approve the push of the live configuration.** It deploys the preview with `APP_MODE=live`: signed-in creators rehearse on real models, connection tests call the providers, and the creator demo banner disappears. The participant workspace stays the labelled scripted demo until Phase 6. Then run **בדיקת חיבור** (Test connection) for Groq, Workers AI and Gemini on **ספקי בינה מלאכותית** (AI providers).
-2. **Gemini limits** from Google AI Studio for `gemini-3.5-flash-lite` (requests per minute, tokens per minute, requests per day; not secret). Until then the allowlist uses conservative placeholders.
+2. **Gemini limits:** done 2026-11-27 (Flash-Lite 15 RPM, 250K TPM, 500 RPD in AI Studio; NGG ceilings set to half). Re-check them in AI Studio after any change to the Google project.
 3. **Reviewer scores**: two NGG reviewers score the benchmark reports (table at the end of each report).
 4. **Benchmark access, when no longer needed**: delete the Groq and Gemini keys saved for the benchmark in the cloud environment's settings, and remove the two Workers AI rows from the Cloudflare token if it should stay minimal. The deployed Worker needs neither.
 

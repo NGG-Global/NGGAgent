@@ -78,8 +78,8 @@
         "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_wqEoU96D5ILWyjSdSm6Nbw_4tsH-uWH",
         // ---- Live AI gateway (docs/AI_PROVIDERS.md). Used only while APP_MODE is "live". ----
         // Administrator-approved model allowlist. IDs, limits and terms were checked against the
-        // providers' official documentation on 2026-11-27; re-check before enabling, and set the
-        // Gemini limits from the project's own page in Google AI Studio (Google publishes none).
+        // providers' official documentation on 2026-11-27; re-check before enabling. Gemini limits
+        // come from the project's own page in Google AI Studio (Google publishes none).
         // Limits here are NGG's own ceilings, kept below the providers' published free limits.
         // Hebrew ratings stay "adequate" until the Hebrew benchmark has been run and reviewed.
         "AI_MODELS": [
@@ -144,7 +144,9 @@
             "reasoning": "low",
             // Gemini 3 always reasons and counts it in the output limit (benchmark 2026-11-27).
             "reasoningTokens": 1024,
-            "limits": { "rpm": 5, "rpd": 100, "concurrency": 3 },
+            // Half of the project's limits shown in Google AI Studio on 2026-11-27 (15 RPM, 250K TPM,
+            // 500 RPD).
+            "limits": { "rpm": 7, "rpd": 250, "tpm": 125000, "concurrency": 3 },
             "verifiedAt": "2026-11-27",
           },
           {
