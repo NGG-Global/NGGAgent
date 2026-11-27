@@ -113,6 +113,8 @@ None of the providers documents Hebrew quality for these models, so every model 
 
   One run makes about 5 calls per role-play model and 1 per evaluation model (about 30 calls with the current list), well inside the free limits. Workers AI from outside a Worker needs `CLOUDFLARE_ACCOUNT_ID` and a temporary token (section 7.4).
 
+  Options: `NGG_BENCHMARK_PROVIDERS=groq,gemini` limits a run to those providers (the report name carries them). In a cloud session whose network proxy injects keys as `Authorization: Bearer`, set the key variables to the placeholder `proxy-injected`, set `NODE_USE_ENV_PROXY=1`, and set `NGG_BENCHMARK_GEMINI_VIA=openai` so Gemini is reached through Google's OpenAI-compatible endpoint (same models; the Worker keeps the native endpoint). The Cloudflare token for Workers AI needs the account permissions Workers AI Read and Edit.
+
 - **After the run:** two NGG reviewers score each model; models scoring below 3 on fluency, gender agreement or staying in role are rated `limited` (the router then never uses them for Hebrew), and those scoring 4 or more may be rated `strong`. The change is a reviewed edit of `AI_MODELS`.
 
 ## 7. Setup: exact manual steps

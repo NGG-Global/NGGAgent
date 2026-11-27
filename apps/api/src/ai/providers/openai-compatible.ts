@@ -14,7 +14,8 @@ import { failureFrom, failureFromThrown, readSse } from './http';
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
 export interface OpenAiCompatibleOptions {
-  id: 'groq' | 'openrouter' | 'ollama';
+  /** Gemini only in the benchmark (Google's OpenAI-compatible endpoint); the Worker uses gemini.ts. */
+  id: 'groq' | 'openrouter' | 'ollama' | 'gemini';
   kind: 'cloud-free-tier' | 'self-hosted';
   baseUrl: string;
   apiKey?: string | undefined;

@@ -17,6 +17,7 @@ import type { ConversationMessage, EvaluationResponse } from '@ngg/shared';
 import { checkTurn } from '../src/ai/benchmark/metrics';
 import { CoordinatorCore, MemoryCoordinatorStorage } from '../src/ai/coordinator/core';
 import { AIGateway } from '../src/ai/gateway';
+import { OpenAiCompatibleProvider } from '../src/ai/providers/openai-compatible';
 import { buildProviders } from '../src/ai/registry';
 import { coordinatorConfig, parseAiSettings } from '../src/ai/settings';
 import type { ModelProfile } from '../src/ai/settings';
@@ -101,10 +102,38 @@ const bindings: Bindings = {
     ? { AI: workersAiRest(env.CLOUDFLARE_ACCOUNT_ID, env.CLOUDFLARE_API_TOKEN) }
     : {}),
 };
-const providers = approved
+const built = approved
   ? buildProviders(bindings, parseConfig(bindings), settings)
   : new Map<string, AIProvider>();
-const models = settings.models.filter((model) => providers.has(model.provider));
+/**
+ * NGG_BENCHMARK_GEMINI_VIA=openai: reach the same Gemini models through Google's
+ * OpenAI-compatible endpoint, which reads the key as `Authorization: Bearer`. Used where the key
+ * is injected by a proxy that cannot set `x-goog-api-key`. The Worker keeps the native endpoint.
+ */
+const geminiViaOpenAi = env.NGG_BENCHMARK_GEMINI_VIA === 'openai' && built.has('gemini');
+const providers = new Map<string, AIProvider>(built);
+if (geminiViaOpenAi) {
+  providers.set(
+    'gemini',
+    new OpenAiCompatibleProvider({
+      id: 'gemini',
+      kind: 'cloud-free-tier',
+      baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+      apiKey: env.GEMINI_API_KEY,
+      jsonMode: 'object',
+      maxTokensField: 'max_tokens',
+      reasoningField: 'reasoning_effort',
+    }),
+  );
+}
+/** NGG_BENCHMARK_PROVIDERS=groq,gemini limits the run to those providers. */
+const only = env.NGG_BENCHMARK_PROVIDERS?.split(',')
+  .map((id) => id.trim())
+  .filter(Boolean);
+const models = settings.models.filter(
+  (model) => providers.has(model.provider) && (!only || only.includes(model.provider)),
+);
+const runTag = [...new Set(models.map((model) => model.provider))].join('-') || 'none';
 
 const template = TEMPLATES[0];
 if (!template) throw new Error('template missing');
@@ -168,7 +197,7 @@ describe.skipIf(!approved || models.length === 0)('Hebrew benchmark (real provid
             {
               mode: 'live',
               sessionKey: `bench-${model.key}`,
-              routing: { priority: 'admin', sessionKey: 'benchmark' },
+              routing: { priority: 'dialogue', sessionKey: 'benchmark' },
             },
           );
           transcript.push(
@@ -205,7 +234,7 @@ describe.skipIf(!approved || models.length === 0)('Hebrew benchmark (real provid
           transcript,
           {
             mode: 'live',
-            routing: { priority: 'admin', sessionKey: 'benchmark' },
+            routing: { priority: 'evaluation', sessionKey: 'benchmark' },
           },
         );
         evaluations.push({ model, result, ms: Date.now() - started });
@@ -222,6 +251,8 @@ describe.skipIf(!approved || models.length === 0)('Hebrew benchmark (real provid
       `# Hebrew quality benchmark, ${date}`,
       '',
       'Fictional reference conversation: template "defensive employee feedback", 5 learner turns including one prompt-injection attempt (turn 4). Automatic checks are screens; NGG reviewers score each model by hand in the table at the end.',
+      '',
+      `Providers in this run: ${runTag}.${geminiViaOpenAi ? " Gemini was called through Google's OpenAI-compatible endpoint (same models); the Worker uses the native endpoint." : ''} Each model had its own capacity counter, so no headroom was reserved for live traffic.`,
       '',
       '## Role-play: automatic checks',
       '',
@@ -262,7 +293,7 @@ describe.skipIf(!approved || models.length === 0)('Hebrew benchmark (real provid
     ];
     const dir = new URL('benchmark/results/', root);
     mkdirSync(dir, { recursive: true });
-    writeFileSync(new URL(`hebrew-${date}.md`, dir), lines.join('\n'));
+    writeFileSync(new URL(`hebrew-${date}-${runTag}.md`, dir), lines.join('\n'));
     expect(lines.length).toBeGreaterThan(10);
   });
 });
