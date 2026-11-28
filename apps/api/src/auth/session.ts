@@ -67,36 +67,56 @@ export class CreatorSessions {
 
   /** The current creator, refreshing the access token once if it has expired. */
   async current(c: Context<AppEnv>): Promise<SessionResponse> {
-    const access = getCookie(c, this.names.access);
-    const refresh = getCookie(c, this.names.refresh);
-    let user: VerifiedUser | null = null;
-
-    if (access) {
-      user = await this.verifier.verify(access).catch((error: unknown) => {
-        if (error instanceof InvalidTokenError) return null;
-        throw error;
-      });
-    }
-    if (!user && refresh) {
-      const tokens = await this.client.refresh(refresh).catch((error: unknown) => {
-        if (error instanceof AppError && error.code === 'unauthenticated') return null;
-        throw error;
-      });
-      if (tokens) {
-        user = await this.verifier.verify(tokens.access_token).catch(() => null);
-        if (user) this.writeCookies(c, tokens);
-      }
-    }
-    if (!user) {
-      this.clearCookies(c);
-      throw new AppError('unauthenticated', 'Sign-in required');
-    }
+    const user = await this.authenticate(c);
     try {
       return await this.authorize(user, {});
     } catch (error) {
       if (error instanceof AppError && error.code === 'no_app_access') this.clearCookies(c);
       throw error;
     }
+  }
+
+  /**
+   * The verified Supabase identity behind the request, refreshing the access token once if it
+   * has expired. This is authentication only: callers must still check application access,
+   * which every database request does through begin_user_request.
+   */
+  async authenticate(c: Context<AppEnv>): Promise<VerifiedUser> {
+    return (await this.authenticateWithToken(c)).user;
+  }
+
+  /**
+   * As authenticate, also returning the access token for calls the Worker makes to Supabase
+   * on the user's behalf (Storage, under its policies). The token never leaves the Worker.
+   */
+  async authenticateWithToken(
+    c: Context<AppEnv>,
+  ): Promise<{ user: VerifiedUser; accessToken: string }> {
+    const access = getCookie(c, this.names.access);
+    const refresh = getCookie(c, this.names.refresh);
+
+    if (access) {
+      const user = await this.verifier.verify(access).catch((error: unknown) => {
+        if (error instanceof InvalidTokenError) return null;
+        throw error;
+      });
+      if (user) return { user, accessToken: access };
+    }
+    if (refresh) {
+      const tokens = await this.client.refresh(refresh).catch((error: unknown) => {
+        if (error instanceof AppError && error.code === 'unauthenticated') return null;
+        throw error;
+      });
+      if (tokens) {
+        const user = await this.verifier.verify(tokens.access_token).catch(() => null);
+        if (user) {
+          this.writeCookies(c, tokens);
+          return { user, accessToken: tokens.access_token };
+        }
+      }
+    }
+    this.clearCookies(c);
+    throw new AppError('unauthenticated', 'Sign-in required');
   }
 
   async signOut(c: Context<AppEnv>): Promise<void> {

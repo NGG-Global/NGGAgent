@@ -4,14 +4,20 @@ import type {
   PublicSimulation,
   Simulation,
   SimulationSummary,
-  StudioSimulationSummary,
+  StudioSimulationRow,
 } from '@ngg/shared';
 import type { AIGateway } from '../ai/gateway';
+import { DEMO_KNOWLEDGE_BASES } from '../demo/knowledge';
+import { replayDemoState } from '../demo/mock-state';
+import { definitionFromSimulation, runtimeFromSimulation } from '../demo/legacy';
 import { runEvaluation } from '../engines/evaluation';
 import { runTurn } from '../engines/roleplay';
+import type { RuntimeSimulation } from '../engines/roleplay';
 import { AppError } from '../http/errors';
 import type { AppEnv } from '../http/types';
 import { readJson } from '../http/validate';
+import { rehearsalRoutes } from '../studio/rehearsal-routes';
+import { TEMPLATES } from '../templates';
 
 export interface DemoDependencies {
   gateway: AIGateway;
@@ -40,16 +46,24 @@ export function toPublicSimulation(simulation: Simulation): PublicSimulation {
   };
 }
 
-function toStudioSummary(simulation: Simulation): StudioSimulationSummary {
+/** Register row for a built-in example. Examples are read-only: editing one creates a copy. */
+export function exampleRow(simulation: Simulation): StudioSimulationRow {
   return {
-    ...toSummary(simulation),
+    id: simulation.id,
     reference: simulation.reference,
-    version: simulation.version,
+    title: simulation.title,
+    category: simulation.category,
+    status: simulation.status,
     clientName: simulation.clientName,
-    updatedAt: simulation.updatedAt,
+    organizationId: null,
+    organizationName: null,
+    estimatedMinutes: simulation.estimatedMinutes,
     maxTurns: simulation.scenario.maxTurns,
     criteriaCount: simulation.rubric.criteria.length,
-    dataClassification: simulation.dataClassification,
+    revision: simulation.version,
+    updatedAt: simulation.updatedAt,
+    source: 'example',
+    canEdit: false,
   };
 }
 
@@ -63,14 +77,21 @@ function toSummary(simulation: Simulation): SimulationSummary {
  * They are separate from future live routes so demo behaviour can never be mistaken for real AI.
  */
 export function demoRoutes({ gateway, simulations }: DemoDependencies) {
-  const find = (rawId: string): Simulation => {
+  const runtimes = new Map<string, RuntimeSimulation>(
+    simulations.map((simulation) => [simulation.id, runtimeFromSimulation(simulation)]),
+  );
+  const byId = (rawId: string): Simulation | undefined => {
     const id = SlugSchema.safeParse(rawId);
-    const simulation = id.success
-      ? simulations.find((s) => s.id === id.data && s.status === 'published')
-      : undefined;
-    if (!simulation) throw new AppError('not_found', 'Simulation not found');
+    return id.success ? simulations.find((s) => s.id === id.data) : undefined;
+  };
+  const find = (rawId: string): Simulation => {
+    const simulation = byId(rawId);
+    if (!simulation || simulation.status !== 'published')
+      throw new AppError('not_found', 'Simulation not found');
     return simulation;
   };
+  const runtime = (simulation: Simulation): RuntimeSimulation =>
+    runtimes.get(simulation.id) ?? runtimeFromSimulation(simulation);
 
   return (
     new Hono<AppEnv>()
@@ -86,27 +107,37 @@ export function demoRoutes({ gateway, simulations }: DemoDependencies) {
       .post('/simulations/:id/turns', async (c) => {
         const simulation = find(c.req.param('id'));
         const body = await readJson(c, TurnRequestSchema);
-        return c.json(await runTurn(gateway, simulation, body, { mode: 'demo' }));
-      })
-      // Creator (studio) view: every status, full authoring model including hidden fields.
-      // Unauthenticated in demo mode only; role checks arrive with the identity phase.
-      .get('/studio/simulations', (c) =>
-        c.json({
-          simulations: [...simulations]
-            .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-            .map(toStudioSummary),
-        }),
-      )
-      .get('/studio/simulations/:id', (c) => {
-        const id = SlugSchema.safeParse(c.req.param('id'));
-        const simulation = id.success ? simulations.find((s) => s.id === id.data) : undefined;
-        if (!simulation) throw new AppError('not_found', 'Simulation not found');
-        return c.json(simulation);
+        const run = runtime(simulation);
+        // The browser keeps only the transcript; the mock's state is rebuilt from it.
+        const state = replayDemoState(run.definition, body.history);
+        return c.json(await runTurn(gateway, run, { ...body, state }, { mode: 'demo' }));
       })
       .post('/simulations/:id/evaluation', async (c) => {
         const simulation = find(c.req.param('id'));
         const body = await readJson(c, EvaluationRequestSchema);
-        return c.json(await runEvaluation(gateway, simulation, body.transcript, { mode: 'demo' }));
+        return c.json(
+          await runEvaluation(gateway, runtime(simulation), body.transcript, { mode: 'demo' }),
+        );
       })
+      // Creator (studio) view in demo mode: built-in examples, templates and rehearsal.
+      // Drafts created in demo mode are kept in the creator's browser, not on the server.
+      .get('/studio/simulations', (c) =>
+        c.json({
+          simulations: [...simulations]
+            .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+            .map(exampleRow),
+        }),
+      )
+      .get('/studio/simulations/:id', (c) => {
+        const simulation = byId(c.req.param('id'));
+        if (!simulation) throw new AppError('not_found', 'Simulation not found');
+        return c.json({
+          simulation: exampleRow(simulation),
+          definition: definitionFromSimulation(simulation),
+        });
+      })
+      .get('/studio/templates', (c) => c.json({ templates: TEMPLATES }))
+      .get('/studio/knowledge-bases', (c) => c.json({ knowledgeBases: DEMO_KNOWLEDGE_BASES }))
+      .route('/studio/rehearsal', rehearsalRoutes())
   );
 }

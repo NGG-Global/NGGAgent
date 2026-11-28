@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 
-type Route = { status?: number; body: unknown } | (() => never);
+type Route = { status?: number; body: unknown } | (() => Response | Promise<Response>);
 
 /** Stubs global fetch with a `METHOD /path` route table. Unknown routes fail the test loudly. */
 export function stubFetch(routes: Record<string, Route>) {

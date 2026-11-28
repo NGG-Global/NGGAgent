@@ -1,7 +1,11 @@
+import { Navigate } from 'react-router';
 import type { RouteObject } from 'react-router';
 import { NotFoundPage } from '../features/errors/NotFoundPage';
 import { RouteErrorPage } from '../features/errors/RouteErrorPage';
-import { ParticipantLayout } from '../features/participant/ParticipantLayout';
+import {
+  LiveParticipantLayout,
+  ParticipantLayout,
+} from '../features/participant/ParticipantLayout';
 import { CreatorLayout } from './CreatorLayout';
 import { LegacyPlayRedirect } from './LegacyPlayRedirect';
 import { RequireCreator } from './RequireCreator';
@@ -9,8 +13,12 @@ import {
   OverviewPage,
   SimulationsPage,
   EditorPage,
+  KnowledgeBasePage,
   KnowledgeBasesPage,
+  KnowledgeDocumentPage,
   WorkshopsPage,
+  ResultsPage,
+  SessionReviewPage,
   AnalyticsPage,
   ProvidersPage,
   SettingsPage,
@@ -36,6 +44,17 @@ export const routes: RouteObject[] = [
     ],
   },
   {
+    // A live session from a participant link: the published version and a server session.
+    path: '/join/:token',
+    element: <LiveParticipantLayout />,
+    errorElement: <RouteErrorPage />,
+    children: [
+      { index: true, element: <IntroPage /> },
+      { path: 'conversation', element: <ConversationPage /> },
+      { path: 'report', element: <ReportPage /> },
+    ],
+  },
+  {
     path: '/sign-in',
     element: (
       <PageSuspense>
@@ -49,18 +68,15 @@ export const routes: RouteObject[] = [
     element: <RequireCreator />,
     errorElement: <RouteErrorPage />,
     children: [
-      {
-        path: '/simulations/new',
-        element: (
-          <PageSuspense>
-            <EditorPage isNew />
-          </PageSuspense>
-        ),
-        errorElement: <RouteErrorPage />,
-      },
+      // Creating starts from the register's dialog (template, blank page or file).
+      { path: '/simulations/new', element: <Navigate to="/simulations?new=1" replace /> },
       {
         path: '/simulations/:simulationId/edit',
-        element: <EditorPage />,
+        element: (
+          <PageSuspense>
+            <EditorPage />
+          </PageSuspense>
+        ),
         errorElement: <RouteErrorPage />,
       },
       { path: '/simulations/:simulationId/play', element: <LegacyPlayRedirect /> },
@@ -71,7 +87,14 @@ export const routes: RouteObject[] = [
         children: [
           { index: true, element: <OverviewPage /> },
           { path: 'simulations', element: <SimulationsPage /> },
+          { path: 'simulations/:simulationId/results', element: <ResultsPage /> },
+          { path: 'results/:sessionId', element: <SessionReviewPage /> },
           { path: 'knowledge', element: <KnowledgeBasesPage /> },
+          { path: 'knowledge/:knowledgeBaseId', element: <KnowledgeBasePage /> },
+          {
+            path: 'knowledge/:knowledgeBaseId/documents/:documentId',
+            element: <KnowledgeDocumentPage />,
+          },
           { path: 'workshops', element: <WorkshopsPage /> },
           { path: 'analytics', element: <AnalyticsPage /> },
           { path: 'providers', element: <ProvidersPage /> },

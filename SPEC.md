@@ -1,6 +1,6 @@
 # NGG Simulation Studio - Product Specification
 
-Version 0.2 · 2026-11-26 · Status: updated at the end of Phase 2
+Version 0.4 · 2026-11-27 · Status: updated at the end of Phase 4
 
 ## 1. Purpose
 
@@ -25,20 +25,20 @@ During the pilot the creator workspace is used by NGG's own learning team, who b
 
 ## 3. Modules
 
-| #   | Module                              | Scope                                                                                                       | Phase              |
-| --- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------ |
-| 1   | Creator workspace                   | Overview, simulation register with filters and search, reference codes, statuses                            | 2 (UI), 3, 7       |
-| 2   | Organisation and access management  | Organisations, memberships, roles, invitations, strict tenant isolation in the database                     | 3                  |
-| 3   | No-code agent builder               | Full-screen editor: details, character, scenario, rubric, knowledge, test console, publish checklist        | 2 (shell), 3, 4    |
-| 4   | Knowledge base management           | Upload and manage background documents; link to simulations; retrieval during conversations                 | 2 (UI), 6          |
-| 5   | Multi-provider AI gateway           | Provider adapters, routing, fallback, session affinity, quota management, scheduling, zero-cost enforcement | 1 (core + mock), 4 |
-| 6   | Dynamic role-play engine            | Character prompting, stance tracking, context window management, guardrails                                 | 1 (demo), 4        |
-| 7   | Independent evaluation engine       | Rubric-based assessment with cited evidence, server-side scoring, strict output validation                  | 1 (demo), 2, 4     |
-| 8   | Simulation publishing               | Publish immutable versions; secure, expiring, revocable participant links                                   | 5                  |
-| 9   | Workshop orchestration              | Cohorts, scheduling under provider quotas, live facilitator view                                            | 2 (UI), 8          |
-| 10  | Learning analytics                  | Scores by criterion over time, group comparisons, exports                                                   | 2 (UI), 9          |
-| 11  | Voice interaction (optional)        | Browser speech input and output as an alternative to typing                                                 | 10                 |
-| 12  | Administration and usage management | System status, AI provider status and routing, settings, usage and quota monitoring                         | 2, 9               |
+| #   | Module                              | Scope                                                                                                                | Phase              |
+| --- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| 1   | Creator workspace                   | Overview, simulation register with filters and search, reference codes, statuses                                     | 2 (UI), 3, 7       |
+| 2   | Organisation and access management  | Organisations, memberships, roles, invitations, strict tenant isolation in the database                              | 3                  |
+| 3   | No-code agent builder               | Full-screen builder: general, character, scenario, behaviour, knowledge, evaluation, advanced, preview and rehearsal | 2 (shell), 4       |
+| 4   | Knowledge base management           | Upload and manage background documents; link to simulations; retrieval during conversations                          | 2 (UI), 6          |
+| 5   | Multi-provider AI gateway           | Provider adapters, routing, fallback, session affinity, quota management, scheduling, zero-cost enforcement          | 1 (core + mock), 4 |
+| 6   | Dynamic role-play engine            | Character prompting, stance tracking, context window management, guardrails                                          | 1 (demo), 4        |
+| 7   | Independent evaluation engine       | Rubric-based assessment with cited evidence, server-side scoring, strict output validation                           | 1 (demo), 2, 4     |
+| 8   | Simulation publishing               | Publish immutable versions; secure, expiring, revocable participant links                                            | 5                  |
+| 9   | Workshop orchestration              | Cohorts, scheduling under provider quotas, live facilitator view                                                     | 2 (UI), 8          |
+| 10  | Learning analytics                  | Scores by criterion over time, group comparisons, exports                                                            | 2 (UI), 9          |
+| 11  | Voice interaction (optional)        | Browser speech input and output as an alternative to typing                                                          | 10                 |
+| 12  | Administration and usage management | System status, AI provider status and routing, settings, usage and quota monitoring                                  | 2, 9               |
 
 ## 4. Core concepts
 
@@ -132,3 +132,95 @@ Scope, as redefined by the product owner on 2026-11-26: integrate with an existi
 - Additive, reviewed migrations with a migration plan, rollback plan and manual instructions; nothing applied automatically.
 
 Acceptance: automated tests cover cross-application access, cross-organisation access, unauthorised signed-in users, anonymous participants, private documents, hidden prompts and storage isolation; a catalog fingerprint proves other applications' objects unchanged after migration and rollback; demo mode is preserved; `npm run check` and the end-to-end tests pass.
+
+## 14. Phase 4 scope and acceptance criteria (no-code agent and simulation builder)
+
+Scope, as defined by the product owner on 2026-11-27: let instructional designers build sophisticated conversational role-play agents without writing code or understanding LLM architecture, with guided configuration for beginners and custom instructions for experienced designers.
+
+- **Configuration sections.** General (name, description, category, audience, participant role, learning objectives, duration, cover image); Character (name, avatar, role and title, background, experience, personality, motivations, concerns, communication style, initial emotional state, language, opening message); Scenario (context, central conflict, what the participant knows, private information, expected challenges, boundaries, possible outcomes); Behaviour (difficulty, resistance, openness, emotional triggers, required and prohibited behaviours, semantic conditional rules, gradual disclosure, termination conditions); Knowledge (character and independent evaluator knowledge bases); Evaluation (criteria, observable behaviours, weights, scoring anchors, critical mistakes, qualitative-only option); Advanced (custom character and evaluator instructions, model preferences, maximum turns, response length, conversation modality).
+- **Features.** Create (template, blank page, file import), edit, duplicate, archive and restore; autosave with save status; unsaved-change protection; validation with a readiness list; participant preview and rehearsal of unsaved drafts; versioned JSON import and export; database persistence.
+- **Templates.** Three editable, fictional Hebrew templates on the generic schema: feedback to a defensive employee, managing promotion expectations, resolving a workplace conflict.
+- **Rules are semantic.** Behaviour rules and disclosure conditions are plain-language instructions compiled into the character's prompt and interpreted by the model; they are not keyword matching.
+- **Mock first.** Until live providers are configured, rehearsals run through the real engines with the deterministic mock provider and are labelled simulated.
+
+Decisions: covers and avatars come from a built-in gallery in this phase; uploads arrive with the knowledge-base phase (product owner, 2026-11-27).
+
+Acceptance: automated tests cover creation, editing, duplication, persistence (database and browser), validation, organisation permissions (creator, viewer, other organisation, no access, signed out, cross-site writes) and import and export; the templates pass the completeness check; the character and evaluator prompts keep their audiences separate; `npm run check` and the end-to-end tests pass on desktop, tablet and mobile.
+
+## 15. Phase 5 scope and acceptance criteria (zero-budget multi-provider AI gateway)
+
+Scope, as defined by the product owner on 2026-11-27: a secure gateway that keeps the platform usable for workshops of 20-50 simultaneous participants as far as free tiers allow, without depending on one provider and without any budget.
+
+- **Providers.** Gemini, Groq, Cloudflare Workers AI, OpenRouter free models, the deterministic mock, and optionally Ollama, behind one interface: multi-turn conversations, system instructions, streaming where supported, structured JSON, timeouts, cancellation, usage reporting, standardised errors and capability metadata.
+- **Verified configuration.** Model IDs, licences, free-tier terms, privacy terms and limits are checked against official documentation and recorded with the date; models are used only from an administrator-approved allowlist; published limits are not assumed to match the account.
+- **Secrets.** Keys only in Worker secrets (`.dev.vars` locally); never in frontend variables, commits, browser storage, logs or API responses.
+- **Distributed quota management.** Atomic reservations against requests per minute and per day, input and output tokens, model, provider and account quotas, and concurrency; cooldowns; estimated versus observed consumption reconciled; one shared authority rather than per-instance memory.
+- **Routing.** By capacity, Hebrew capability, latency, health, structured-output support, context size and data classification; session affinity; failover from the canonical conversation state; no silent switch between incompatible privacy policies or quality levels.
+- **Scheduling.** Fair scheduling, bounded queues, concurrency limits, idempotency, cancellation, circuit breakers, `Retry-After`, bounded retries with exponential backoff and jitter; persisted, client-resumed jobs where durable background work is not available. Priority: live dialogue, session recovery, completed-session evaluations, administrative tests.
+- **Cost protection.** No paid fallbacks, no automatic billing, no quota circumvention through extra accounts or projects; fail closed without verified free capacity; global kill switch; daily and per-workshop limits.
+- **Administration.** Configured providers, enabled models, connection status, approved data classes, quotas, observed usage, estimated remaining capacity (never presented as provider-reported), latency, failure rates, cooldowns and a connection test per provider.
+
+Acceptance: automated tests cover quota exhaustion, HTTP 429 with `Retry-After`, concurrency races, provider failure and failover, malformed output, cancellation and duplicate requests; real provider smoke tests and the Hebrew benchmark run only with credentials and explicit approval; `npm run check` and the end-to-end tests pass. Provider details and setup: docs/AI_PROVIDERS.md.
+
+## 16. Phase 6 scope and acceptance criteria (knowledge base management)
+
+Scope, as defined by the product owner on 2026-11-27: reusable, organisation-scoped knowledge bases for the character and the evaluator, on free infrastructure only.
+
+- **Formats.** PDF, Word (DOCX), plain text and Markdown files, and manually entered text. PowerPoint (PPTX) was in the original request and left out by the product owner on 2026-11-27. Readable text is extracted with lightweight libraries; extraction runs in the browser to keep server CPU low, and the API validates everything it receives. No paid OCR, document-processing or embedding services. Scanned PDFs that cannot be read without OCR are identified as such.
+- **Features.** Create, rename and archive knowledge bases; upload and remove documents; extraction status and error handling; extracted text preview; manual correction; Hebrew and English; file metadata; document versions; knowledge bases reusable across simulations.
+- **Retrieval.** Lightweight first: text normalisation, meaningful chunking, Hebrew-aware search, selection of relevant excerpts within strict context budgets, source metadata and preserved versions; PostgreSQL-based, behind an interface that a vector search can implement later. Whole documents are never sent with every request.
+- **Separation.** Character knowledge and evaluator knowledge are independent: the character never receives evaluator-only content, and participants never access private character notes directly. Documents are untrusted reference content, never instructions.
+- **Privacy and storage.** Private buckets, tenant isolation, file validation, configurable size limits, storage quota protection, retention and deletion. Only fictional or non-confidential documents until NGG's privacy review approves other data.
+
+Acceptance: tests cover PDF, DOCX and text extraction, the refusal of PowerPoint files, Hebrew retrieval, irrelevant documents, scanned PDF limitations, malicious document content and cross-tenant access attempts; `npm run check` and the end-to-end tests pass. Design and operations: ARCHITECTURE.md (section 3a, ADR-028 to ADR-032), docs/MANUAL_ACTIONS.md (A10).
+
+## 17. Phase 7 scope and acceptance criteria (dynamic conversational role-play engine)
+
+Scope, as defined by the product owner on 2026-11-28: believable, configurable interpersonal simulations on the existing builder, knowledge bases and AI gateway. The character is an actor, not a helpful assistant. The product owner also approved, the same day, publishing with participant links and a feedback report after each session as part of this phase.
+
+- **Session lifecycle.** Introduction; start; an immutable published version; a predefined opening message without an AI request; multi-turn conversation; streaming where the provider supports it; persisted sessions that resume after an interruption; completion by the participant; configurable automatic completion (message limit, time limit, the character's own ending, thresholds on state variables); restart.
+- **Prompt compiler.** Backend only. Non-overridable platform rules, character identity, personality and motivations, scenario facts, hidden information, behavioural constraints, difficulty, current session state, retrieved character knowledge, designer instructions and the relevant conversation history. Participant messages and documents are untrusted data. Hidden prompts, rubrics and evaluator instructions are never exposed.
+- **Character behaviour.** Stays in role; natural Hebrew when configured; no unsolicited coaching; no premature resolution; private motivations revealed gradually; credible reactions; factual consistency; vague communication challenged; bounded length; successful and unsuccessful outcomes both possible.
+- **Dynamic state.** Bounded, configurable variables (trust, resistance, emotional intensity, openness, willingness to cooperate), as simulation mechanics, not assessments. Model-proposed changes are validated on the server. Dialogue and state come from one model call.
+- **Token efficiency.** Static opening message, compact state, relevant knowledge only, bounded recent history with important facts preserved as notes, configurable output limits, full transcript stored outside the runtime context; nothing dropped silently; the effect of context reduction on consistency is measured.
+- **Participant experience.** Character identity and avatar, conversation stream, accessible input, natural waiting messages, retry and recovery, clear end controls; no fabricated character responses while waiting for capacity.
+
+Acceptance: deterministic tests for the application (contrasting participant behaviour, attempts to break character or reveal instructions, long conversations, provider switching, network interruption) separate from probabilistic tests on real models, which run only within approved free quotas; observed weaknesses documented; `npm run check` and the end-to-end tests pass. Design and operations: ARCHITECTURE.md (sections 2 and 4, ADR-033 to ADR-038), docs/MANUAL_ACTIONS.md (A11).
+
+## 18. Phase 8 scope and acceptance criteria (independent evidence-based pedagogical evaluation)
+
+Scope, as defined by the product owner on 2026-11-28: feedback that participants can trust because every judgement rests on what they actually said. AI-generated scores are for learning and development, not formal personnel evaluation.
+
+- **Architecture.** The evaluator is independent of the character. After the conversation it receives the complete transcript, the learning objectives, the rubric, relevant evaluator-only knowledge, relevant scenario information and completion metadata, through the existing AI gateway at a lower priority than live dialogue. Evaluations are queued and resumable jobs.
+- **Rubric.** Criterion names, descriptions, observable behaviour, weights, numeric scales (1-4, 1-5, 0-10, 0-100), behavioural anchors per band of the scale, strong and weak examples, critical mistakes, and a qualitative-only mode. The configuration is validated. Weighted results are calculated in application code, never by the model. A criterion without sufficient evidence is "not assessable": it carries no score and does not count; below half of the rubric weight there is no overall result.
+- **Structured evaluation.** Validated output with criterion scores, supporting message numbers, verified transcript excerpts, score explanations, strengths, improvement opportunities, alternative formulations, practical next steps, assessment limitations and an overall summary. Quotations are never fabricated (the server verifies them), personality is never inferred, insufficient evidence is marked as such, no psychometric validity is claimed, and the transcript is evidence, never instructions.
+- **Feedback experience.** A Hebrew report with the overall result, the criterion breakdown on the rubric's scale, evidence-based observations with quotations linked to the transcript, alternative formulations, practical next steps, limitations, the learning-and-development disclaimer and an option to practise again; numeric and qualitative-only presentation.
+- **Reliability.** Strict schema validation, bounded retries, duplicate prevention, prompt-injection defences, evaluation versioning, provider-failure recovery, authorised human review and overrides with audit history. When no free capacity is available, the participant sees that the feedback is pending, never an invented report.
+
+Acceptance: fictional reference conversations with expected behaviour and score ranges defined by hand; deterministic tests for strong, weak, incomplete and insufficient-evidence conversations, fabricated quotations, malicious transcript instructions, invalid JSON and quota exhaustion; real-model evaluation only with approval; `npm run check` and the end-to-end tests pass. Design and operations: ARCHITECTURE.md (section 5, ADR-040 to ADR-045), docs/MANUAL_ACTIONS.md (A12).
+
+## 19. Phase 9 scope and acceptance criteria (Workshop Mode, capacity planning and concurrent simulation management)
+
+Scope, as defined by the product owner on 2026-11-28: a facilitator-facing workshop layer on top of the multi-provider gateway and its distributed quota management.
+
+- **Workshop configuration.** Name, the published simulation version, expected participants, the most participants in conversation at once, expected conversation length, the most participant messages, the admission policy (open, gradual, manual), feedback timing (immediate, after most conversations end, started by the facilitator), the admission window and a total request budget.
+- **Capacity estimation.** Average and peak request demand, dialogue and evaluation requests, input and output tokens, provider-specific constraints, the remaining free allowance and a conservative participant capacity, accounting for shared quotas, daily and token limits, failover, synchronised starts, simultaneous completion, model speeds, today's use, infrastructure and database limits and a safety margin. Configured, observed, measured and estimated figures are kept apart; the sum of nominal quotas is never presented as usable capacity.
+- **Facilitator dashboard.** Waiting, active and finished participants, pending feedback, the request queue, provider health, the remaining allowance, median and p95 response times and the admission state, with controls to pause admissions, admit gradually, close access, defer and resume feedback, lower capacity limits and cancel pending work.
+- **Admission control.** Never more participants in conversation than the configured capacity, never a shortened conversation, natural Hebrew waiting messages, and fair, first-come-first-served access.
+- **Evaluation scheduling.** Immediate, after dialogue demand decreases, or started by the facilitator; pending work is durable and recovers from interruption without unreliable background execution.
+- **Load testing.** Reproducible tests for 10, 20, 30, 50 and 100 participants covering simultaneous and staggered starts, throttling, provider failure, daily quota exhaustion, database contention, reconnections, duplicate submissions and simultaneous evaluations, measuring latency, success rate, queue length, provider distribution and completion rate, with deterministic mocks; live-provider tests only with explicit approval and within free quotas; no production capacity claimed from mock tests.
+
+Acceptance: the deliverables above, docs/CAPACITY_PLANNING.md and docs/WORKSHOP_RUNBOOK.md with the actual limitations and remaining uncertainty; `npm run check`, the end-to-end tests and `npm run test:load` pass. Design and operations: ARCHITECTURE.md (section 5a, ADR-046 to ADR-051), docs/MANUAL_ACTIONS.md (A13).
+
+## 20. Phase 10 scope and acceptance criteria (publishing, secure participant access and organisational branding)
+
+Scope, as defined by the product owner on 2026-11-28: the path from a creator's draft to a participant's conversation, with access control, branding and privacy.
+
+- **Publishing workflow.** Creators preview drafts (rehearsal), publish validated configurations as immutable versions, create shareable links, revoke links, unpublish a simulation, and publish updated versions without changing sessions already started on earlier versions.
+- **Participant access.** Anonymous secure links by default (no account), workshop links, optional access codes, and sign-in where configured (members of the link's organisation). Links are unguessable, scoped to one version, revocable and expiring. Public clients receive neither database privileges nor internal simulation configuration; authorisation is narrow and enforced by the backend.
+- **Access controls.** Maximum sessions per link, maximum conversations in progress per link, link expiration, workshop admission requirements and restart allowances per link; protection against automated abuse.
+- **Branding.** Per organisation: logo, display name, primary colour, welcome message and completion message. NGG is the default platform identity.
+- **Participant flow.** Open the link, read the introduction, review the participant role and privacy information, enter, converse, end, receive feedback when available, optionally retry. Participant URLs never expose creator interfaces.
+- **Privacy.** Pseudonymous participation (optional nickname), only necessary information collected, a clear statement of what facilitators see, retention per organisation (shorter than the platform's only) and deletion by the participant.
+
+Acceptance: the creator-to-participant lifecycle is tested end to end, including anonymous access, expired links, revocation, unauthorised data access, concurrent admission and version preservation; `npm run check` and the end-to-end tests pass. Design: ARCHITECTURE.md (section 5b, ADR-052 to ADR-057); operations: docs/MANUAL_ACTIONS.md (A14).

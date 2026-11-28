@@ -4,11 +4,13 @@ import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { requestId } from 'hono/request-id';
 import { secureHeaders } from 'hono/secure-headers';
-import { LIMITS } from '@ngg/shared';
+import { KNOWLEDGE_LIMITS, LIMITS } from '@ngg/shared';
 import type { ApiError, ApiErrorCode, DatabaseHealth, Simulation } from '@ngg/shared';
 import { AIGateway, GatewayUnavailableError } from './ai/gateway';
+import type { CoordinatorClient } from './ai/gateway';
+import { buildAiBase, coordinatorFromEnv, withCoordinator } from './ai/services';
+import type { AiBase, AiServices } from './ai/services';
 import { MockProvider } from './ai/providers/mock';
-import { InMemoryAffinityStore, InMemoryQuotaGuard } from './ai/stores';
 import { CreatorSessions } from './auth/session';
 import { SupabaseAuthClient } from './auth/supabase-auth';
 import type { FetchLike } from './auth/supabase-auth';
@@ -25,9 +27,24 @@ import { DEMO_SIMULATIONS, findDemoSimulation } from './demo/simulations';
 import { AppError } from './http/errors';
 import type { ValidationIssue } from './http/errors';
 import type { AppEnv } from './http/types';
+import { KnowledgeRepository } from './knowledge/repository';
+import { PostgresKnowledgeRetriever } from './knowledge/retrieval';
+import { SupabaseKnowledgeStorage } from './knowledge/storage';
+import type { KnowledgeStorage } from './knowledge/storage';
 import { authRoutes } from './routes/auth';
 import { demoRoutes } from './routes/demo';
 import { healthRoutes } from './routes/health';
+import { knowledgeRoutes } from './routes/knowledge';
+import type { KnowledgeServices } from './routes/knowledge';
+import { adminAiRoutes } from './routes/admin-ai';
+import { studioRoutes } from './routes/studio';
+import type { StudioServices } from './routes/studio';
+import { ParticipantRepository } from './participant/repository';
+import { participantRoutes } from './participant/routes';
+import { rehearsalGateway } from './demo/rehearsal';
+import { PublishingRepository } from './studio/publishing';
+import { ResultsRepository } from './studio/results';
+import { StudioRepository } from './studio/repository';
 
 export interface AppDependencies {
   demoGateway: AIGateway;
@@ -36,6 +53,12 @@ export interface AppDependencies {
   fetch?: FetchLike;
   /** Database connector for the configured environment. Replaced in tests. */
   connectDatabase?: (env: Bindings) => Connect;
+  /** Outbound fetch for AI providers. Replaced in tests. */
+  aiFetch?: FetchLike;
+  /** Replaces the coordinator Durable Object in tests. */
+  aiCoordinator?: CoordinatorClient;
+  /** Replaces Supabase Storage for knowledge files in tests. */
+  knowledgeStorage?: KnowledgeStorage;
 }
 
 /**
@@ -63,8 +86,6 @@ export function createDefaultDependencies(): AppDependencies {
     demoGateway: new AIGateway({
       providers: [mock],
       order: ['mock'],
-      quota: new InMemoryQuotaGuard(),
-      affinity: new InMemoryAffinityStore(),
       timeoutMs: 5000,
     }),
     demoSimulations: DEMO_SIMULATIONS,
@@ -101,28 +122,75 @@ function getConfig(env: Bindings | undefined): AppConfig {
 export function createApp(deps: AppDependencies = createDefaultDependencies()) {
   const app = new Hono<AppEnv>();
 
-  // One set of auth services per configuration (the JWKS cache lives here).
-  const sessionsByConfig = new WeakMap<AppConfig, CreatorSessions>();
-  const resolveSessions = (c: Context<AppEnv>): CreatorSessions | null => {
+  // One set of auth and storage services per configuration (the JWKS cache lives here).
+  type Services = StudioServices & {
+    database: Database;
+    knowledge: KnowledgeRepository;
+    storage: KnowledgeStorage;
+    participants: ParticipantRepository;
+  };
+  const servicesByConfig = new WeakMap<AppConfig, Services>();
+  const resolveServices = (c: Context<AppEnv>): Services | null => {
     const config = c.get('config');
     if (config.auth.mode !== 'supabase') return null;
-    let sessions = sessionsByConfig.get(config);
-    if (!sessions) {
+    let services = servicesByConfig.get(config);
+    if (!services) {
       const client = new SupabaseAuthClient(
         config.auth.supabaseUrl,
         config.auth.publishableKey,
         deps.fetch,
       );
       const connect = (deps.connectDatabase ?? databaseConnector)(c.env ?? {});
-      sessions = new CreatorSessions(
-        config.auth,
-        client,
-        new AccessTokenVerifier(client, config.auth.issuer),
-        new Database(connect),
-      );
-      sessionsByConfig.set(config, sessions);
+      const database = new Database(connect);
+      services = {
+        sessions: new CreatorSessions(
+          config.auth,
+          client,
+          new AccessTokenVerifier(client, config.auth.issuer),
+          database,
+        ),
+        repository: new StudioRepository(database),
+        publishing: new PublishingRepository(database),
+        results: new ResultsRepository(database),
+        participants: new ParticipantRepository(database),
+        database,
+        knowledge: new KnowledgeRepository(database),
+        storage:
+          deps.knowledgeStorage ??
+          new SupabaseKnowledgeStorage(
+            config.auth.supabaseUrl,
+            config.auth.publishableKey,
+            deps.fetch,
+          ),
+      };
+      servicesByConfig.set(config, services);
     }
-    return sessions;
+    return services;
+  };
+  const resolveSessions = (c: Context<AppEnv>): CreatorSessions | null =>
+    resolveServices(c)?.sessions ?? null;
+  const resolveKnowledge = (c: Context<AppEnv>): KnowledgeServices | null => {
+    const services = resolveServices(c);
+    if (!services) return null;
+    return {
+      sessions: services.sessions,
+      knowledge: services.knowledge,
+      storage: services.storage,
+      retrieverFor: (userId) => new PostgresKnowledgeRetriever(services.database, userId),
+    };
+  };
+
+  // Live AI: settings and adapters are cached per configuration; the coordinator stub and the
+  // gateway that uses it are created per request (a Durable Object stub is bound to its request).
+  const aiBaseByConfig = new WeakMap<AppConfig, AiBase>();
+  const resolveAi = (c: Context<AppEnv>): AiServices => {
+    const config = c.get('config');
+    let base = aiBaseByConfig.get(config);
+    if (!base) {
+      base = buildAiBase(c.env ?? {}, config, deps.aiFetch ? { fetch: deps.aiFetch } : {});
+      aiBaseByConfig.set(config, base);
+    }
+    return withCoordinator(base, config, deps.aiCoordinator ?? coordinatorFromEnv(c.env ?? {}));
   };
 
   app.use('*', requestId());
@@ -142,23 +210,37 @@ export function createApp(deps: AppDependencies = createDefaultDependencies()) {
     '/api/*',
     cors({
       origin: (origin, c) => (c.get('config').corsAllowedOrigins.includes(origin) ? origin : null),
-      allowMethods: ['GET', 'POST', 'OPTIONS'],
-      allowHeaders: ['Content-Type', 'Authorization'],
+      allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key', 'X-NGG-Conversation'],
       exposeHeaders: ['X-Request-Id'],
       maxAge: 600,
     }),
   );
-  app.use(
-    '/api/*',
-    bodyLimit({
-      maxSize: LIMITS.requestBodyMaxBytes,
-      onError: (c) =>
-        c.json(
-          errorBody('payload_too_large', 'Request body is too large', c.get('requestId')),
-          413,
-        ),
-    }),
-  );
+  const tooLarge = (c: Context<AppEnv>) =>
+    c.json(errorBody('payload_too_large', 'Request body is too large', c.get('requestId')), 413);
+  const defaultBodyLimit = bodyLimit({ maxSize: LIMITS.requestBodyMaxBytes, onError: tooLarge });
+  const studioBodyLimit = bodyLimit({
+    maxSize: LIMITS.studioRequestBodyMaxBytes,
+    onError: tooLarge,
+  });
+  const knowledgeBodyLimit = bodyLimit({
+    maxSize: LIMITS.knowledgeRequestBodyMaxBytes,
+    onError: tooLarge,
+  });
+  // File uploads: the database's per-file limit is checked against the registered size too.
+  const knowledgeUploadLimit = bodyLimit({
+    maxSize: KNOWLEDGE_LIMITS.maxFileBytes,
+    onError: tooLarge,
+  });
+  app.use('/api/*', (c, next) => {
+    if (/^\/api\/knowledge\/versions\/[^/]+\/file$/.test(c.req.path)) {
+      return knowledgeUploadLimit(c, next);
+    }
+    if (c.req.path.startsWith('/api/knowledge/')) return knowledgeBodyLimit(c, next);
+    return /^\/api\/(?:demo\/)?studio\//.test(c.req.path)
+      ? studioBodyLimit(c, next)
+      : defaultBodyLimit(c, next);
+  });
   app.use('/api/*', async (c, next) => {
     await next();
     c.header('Cache-Control', 'no-store');
@@ -185,6 +267,49 @@ export function createApp(deps: AppDependencies = createDefaultDependencies()) {
   });
   app.route('/api/auth', authRoutes(resolveSessions));
   app.route(
+    '/api/studio',
+    studioRoutes(
+      resolveServices,
+      async (c) => {
+        const ai = resolveAi(c);
+        const userId = c.get('userId');
+        if (!ai.gateway || !ai.coordinator || !userId) return null;
+        return { gateway: ai.gateway, coordinator: ai.coordinator, userKey: userId };
+      },
+      async (c) => {
+        // Knowledge for rehearsals, as the signed-in creator (row level security applies).
+        const services = resolveServices(c);
+        const userId = c.get('userId');
+        return services && userId
+          ? new PostgresKnowledgeRetriever(services.database, userId)
+          : null;
+      },
+    ),
+  );
+  app.route(
+    '/api',
+    participantRoutes(
+      (c) => {
+        const services = resolveServices(c);
+        return services ? { repository: services.participants } : null;
+      },
+      (c, definition) => {
+        const ai = resolveAi(c);
+        if (ai.gateway && ai.coordinator) {
+          return { gateway: ai.gateway, coordinator: ai.coordinator, mode: 'live' };
+        }
+        if (c.get('config').mode === 'live') {
+          // Live mode never falls back to the mock for participants.
+          throw new AppError('ai_unavailable', 'Live AI is not available');
+        }
+        // Demo mode with a database: the deterministic mock, always labelled simulated.
+        return { gateway: rehearsalGateway(definition), coordinator: null, mode: 'demo' };
+      },
+    ),
+  );
+  app.route('/api/admin/ai', adminAiRoutes({ resolveAi, resolveSessions }));
+  app.route('/api/knowledge', knowledgeRoutes(resolveKnowledge));
+  app.route(
     '/api/demo',
     demoRoutes({ gateway: deps.demoGateway, simulations: deps.demoSimulations }),
   );
@@ -198,8 +323,28 @@ export function createApp(deps: AppDependencies = createDefaultDependencies()) {
     }
     if (error instanceof GatewayUnavailableError) {
       console.warn(
-        JSON.stringify({ event: 'ai_unavailable', requestId: id, attempts: error.attempts }),
+        JSON.stringify({
+          event: 'ai_unavailable',
+          requestId: id,
+          reason: error.reason,
+          attempts: error.attempts,
+        }),
       );
+      if (error.retryAfterMs !== undefined) {
+        c.header('Retry-After', String(Math.max(1, Math.ceil(error.retryAfterMs / 1000))));
+      }
+      if (error.reason === 'kill_switch') {
+        return c.json(
+          errorBody('ai_paused', 'The AI service is paused by an administrator.', id),
+          503,
+        );
+      }
+      if (error.reason === 'budget_exhausted') {
+        return c.json(
+          errorBody('capacity_exceeded', 'The daily AI limit has been reached.', id),
+          503,
+        );
+      }
       return c.json(
         errorBody(
           'ai_unavailable',

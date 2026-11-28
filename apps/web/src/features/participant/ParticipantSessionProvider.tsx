@@ -14,7 +14,8 @@ const StoredSessionSchema = z.object({
   evaluation: EvaluationResponseSchema.nullable(),
 });
 
-const storageKey = (id: string) => `ngg.participant.v1.${id}`;
+// v2: feedback reports in the Phase 8 format. Earlier stored attempts are not read.
+const storageKey = (id: string) => `ngg.participant.v2.${id}`;
 
 /** Holds one participant attempt. Kept in sessionStorage so a refresh does not lose the conversation. */
 export function ParticipantSessionProvider({
@@ -33,6 +34,7 @@ export function ParticipantSessionProvider({
   });
   const [busy, setBusy] = useState<ParticipantSession['busy']>('idle');
   const [error, setError] = useState<ApiRequestError | null>(null);
+  const [feedbackFailed, setFeedbackFailed] = useState(false);
   /** The learner's message, shown immediately while the reply is prepared. */
   const [pending, setPending] = useState<string | null>(null);
 
@@ -82,6 +84,7 @@ export function ParticipantSessionProvider({
   const end = useCallback(async () => {
     setBusy('evaluating');
     setError(null);
+    setFeedbackFailed(false);
     try {
       const evaluation: EvaluationResponse = await api.evaluateDemo(simulation.id, {
         transcript: history,
@@ -90,16 +93,20 @@ export function ParticipantSessionProvider({
       return true;
     } catch (caught) {
       setError(toApiRequestError(caught));
+      setFeedbackFailed(true);
       return false;
     } finally {
       setBusy('idle');
     }
   }, [simulation.id, history]);
+  const requestFeedback = useCallback(() => void end(), [end]);
 
   const restart = useCallback(() => {
     setState({ exchanges: [], evaluation: null });
     setError(null);
+    return Promise.resolve(true);
   }, []);
+  const begin = useCallback(() => Promise.resolve(true), []);
 
   const value: ParticipantSession = {
     simulation,
@@ -107,11 +114,30 @@ export function ParticipantSessionProvider({
     learnerTurns,
     turnsRemaining: Math.max(0, simulation.maxTurns - learnerTurns),
     started: state.exchanges.length > 0,
+    ready: true,
     evaluation: state.evaluation,
+    feedback: {
+      status: state.evaluation
+        ? 'ready'
+        : busy === 'evaluating'
+          ? 'pending'
+          : feedbackFailed
+            ? 'failed'
+            : 'none',
+      nextCheckAt: null,
+    },
     busy,
     error,
+    simulated: true,
+    streaming: null,
+    waitingUntil: null,
+    completion: null,
+    endsAt: null,
+    canRestart: true,
+    begin,
     send,
     end,
+    requestFeedback,
     restart,
   };
 

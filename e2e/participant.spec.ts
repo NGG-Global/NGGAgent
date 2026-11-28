@@ -13,7 +13,7 @@ test.describe('participant workspace (deterministic mock, real Worker)', () => {
     await expectNoHorizontalScroll(page);
     await expectNoSeriousA11yViolations(page);
 
-    await page.getByRole('link', { name: 'התחלת השיחה' }).click();
+    await page.getByRole('button', { name: 'התחלת השיחה' }).click();
     const input = page.getByRole('textbox', { name: 'הודעה' });
     const transcript = page.getByRole('list', { name: 'תמליל השיחה' });
     await expect(transcript.getByRole('listitem')).toHaveCount(1);

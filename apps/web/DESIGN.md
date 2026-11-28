@@ -377,10 +377,18 @@ The numbered transcript is the system's spine.
 
 ### Evidence Citations (signature)
 
-- Under each criterion, the evidence text is followed by "from the conversation" and one citation pill per cited turn: highlight tint, accent-hover text, highlight-rule ring.
+- Under each criterion, the assessor's explanation is followed by its verified quotations: each quotation in typographic quotes after a plum-300 quote mark, ending with one citation pill for its turn (highlight tint, accent-hover text, highlight-rule ring). Quotations are the participant's own words, checked by the server; nothing is paraphrased inside quotes.
 - Selecting a citation fills it with accessible magenta and highlights the cited turn in the transcript. The highlight holds until another citation is chosen.
 - From 1024px, where the transcript sits beside the criteria, the citation scrolls that turn into view in the side transcript.
 - Below 1024px the page does not jump: the cited turn is shown in place under its criterion (magenta number disc, speaker label, full text, highlight tint and highlight-rule ring), and the transcript further down still highlights it.
+
+### Feedback Report (Phase 8)
+
+- The report reads top to bottom as an observation form: overall result, criteria on the rubric's scale ("4 of 5", isolated left to right), critical mistakes in a danger-tinted ruled box, strengths and areas to improve, alternative formulations (what was said beside what could be said), numbered next steps, limitations and the learning-and-development disclaimer, then the practise-again prompt.
+- A criterion that could not be assessed has no bar: a neutral "not assessable" badge and the reason, never a zero.
+- Without enough evidence the overall figure is replaced by a short statement and the coverage line ("2 of 4 criteria assessed"). Qualitative reports show a badge instead of a figure.
+- While the feedback is prepared, the page shows a calm pending state (heading, explanation, spinner with the next check); a failure says the conversation is saved and offers a retry. No report is ever invented.
+- The creator's review screen shows the same report inside a sheet (the embedded variant uses rules instead of boxes, so sheets never nest), a review form in its own sheet, and the review history as a ruled list.
 
 ### Criteria Meters and Charts
 
@@ -393,6 +401,17 @@ Key figures for a page sit in one ruled line, not in tiles. Each figure has a 13
 ### Loading and Empty States
 
 Skeletons are plum-100 blocks at 70% with a 4px radius; inline loading uses a small spinner with text. The participant typing indicator is three plum-quiet dots in the next numbered row.
+
+### Builder Controls (Phase 4)
+
+- **Progressive disclosure:** settings a beginner can skip sit behind a quiet accent text button that names what it reveals ("הצגת פרטים נוספים על הדמות"), with a chevron that turns over 150 ms. It opens by itself when a field inside has an error. Never a nested sheet or an accordion of cards.
+- **Audience marker:** every builder field says who sees it, aligned to the end of the label row: an eye with "מוצג למשתתפים" or a crossed eye with "לא מוצג למשתתפים", in 13px muted text.
+- **Choice row:** a small set of options (difficulty, 1-5 scales, evaluation mode, response length) as 36px bordered radio chips; the selected chip is plum-900 with white text. Native radios keep keyboard behaviour.
+- **List field:** numbered rows of single-line inputs with a remove icon button and a ghost "הוספת …" button. Item numbers are tabular and muted.
+- **Rule and stage items:** numbered items separated by hairlines inside one sheet, each with a semibold title and a remove action; a rule pairs "מצב" with "תגובת הדמות".
+- **Cover gallery:** six built-in artworks drawn from the plum and magenta tokens, as radio tiles with a caption; the selected tile has a 2px plum ring and a check. Artwork is decorative; the name is always text.
+- **Avatar tones:** initials on plum-900, accent, plum-500 or ink-muted (white text 5.9:1 to 16.3:1).
+- **Save status:** one polite live region in the editor header ("שומר…", "כל השינויים נשמרו", "יש שינויים שטרם נשמרו"); visually hidden on phones, where a copy sits under the title. Conflicts and read-only states are full-width notices with their actions.
 
 ## Do's and Don'ts
 

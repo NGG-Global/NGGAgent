@@ -1,4 +1,3 @@
-import { CharacterStateSchema } from '@ngg/shared';
 import type { EvaluatorOutput, Simulation } from '@ngg/shared';
 import type { MockResponder } from '../ai/providers/mock';
 import { ProviderError } from '../ai/types';
@@ -7,6 +6,7 @@ import { detectSignals } from '../engines/signals';
 import type { ConversationSignal } from '../engines/signals';
 import { STANCE_ORDER } from '../engines/stance';
 import { fnv1a32 } from '../lib/hash';
+import { mockMetaFrom, mockTurn, stateLine } from './mock-state';
 import type { DemoScript, EvaluationFocus } from './scripts';
 
 function scriptFor(
@@ -19,32 +19,35 @@ function scriptFor(
   return script;
 }
 
-/** Scripted character: picks a line for the current stance, stable for identical input. */
+/** Scripted character: picks a line for the current mood, stable for identical input. */
 export function createRoleplayResponder(
   scripts: Readonly<Record<string, DemoScript>>,
 ): MockResponder {
   return (request) => {
     const script = scriptFor(request, scripts);
-    const meta = request.metadata ?? {};
-    if (meta.flagged === true) return script.offTopic;
-
-    const stance = CharacterStateSchema.catch('guarded').parse(meta.stance);
+    const meta = mockMetaFrom(request.metadata, request.language ?? 'he');
     const lastLearner =
       [...request.messages].reverse().find((m) => m.role === 'user')?.content ?? '';
+    const { proposal, stance } = mockTurn(meta, lastLearner);
+    if (meta.flagged) return `${script.offTopic}\n${stateLine(proposal)}`;
+
     const alreadySaid = new Set(
       request.messages.filter((m) => m.role === 'assistant').map((m) => m.content),
     );
     const lines = script.linesByStance[stance];
-
     const start =
-      fnv1a32(`${String(meta.simulationId)}|${String(meta.turnIndex)}|${lastLearner}`) %
-      lines.length;
+      fnv1a32(
+        `${String(request.metadata?.simulationId)}|${String(request.metadata?.turnIndex)}|${lastLearner}`,
+      ) % lines.length;
     const ordered = lines.map((_, offset) => lines[(start + offset) % lines.length] ?? '');
-    const line = ordered.find((candidate) => !alreadySaid.has(candidate)) ?? ordered[0] ?? '';
-
-    if (meta.final !== true) return line;
-    const positive = STANCE_ORDER.indexOf(stance) >= STANCE_ORDER.indexOf('neutral');
-    return `${line} ${positive ? script.closing.positive : script.closing.negative}`;
+    let line = ordered.find((candidate) => !alreadySaid.has(candidate)) ?? ordered[0] ?? '';
+    if (request.metadata?.final === true || proposal.end !== null) {
+      const positive =
+        proposal.end === 'agreement' ||
+        (proposal.end === null && STANCE_ORDER.indexOf(stance) >= STANCE_ORDER.indexOf('neutral'));
+      line = `${line} ${positive ? script.closing.positive : script.closing.negative}`;
+    }
+    return `${line}\n${stateLine(proposal)}`;
   };
 }
 
@@ -54,6 +57,14 @@ const SUGGESTIONS: Record<EvaluationFocus, string> = {
   specificity: "כדאי לעגן את הדברים באירוע מוגדר ובהשפעה שלו, ולהימנע ממילים כמו 'תמיד' ו'אף פעם'.",
   'next-steps': 'כדאי לסיים בצעדים מוגדרים: מה ייעשה, עד מתי ואיך יתבצע המעקב.',
   respect: 'כדאי לשמור על ניסוח ענייני שמתמקד בהתנהגות ולא באדם.',
+};
+
+const EXPLANATIONS: Record<EvaluationFocus, string> = {
+  empathy: 'הציון נקבע לפי האמירות שבהן הוכר הרגש או הקושי שעלה בשיחה.',
+  question: 'הציון נקבע לפי השאלות הפתוחות שנשאלו כדי להבין את התמונה.',
+  specificity: 'הציון נקבע לפי מידת העיגון באירועים מוגדרים ובהשפעתם.',
+  'next-steps': 'הציון נקבע לפי הצעדים המוגדרים שסוכמו להמשך.',
+  respect: 'הציון נקבע לפי הניסוחים: ענייניים ומתמקדים בהתנהגות, או מאשימים ומכלילים.',
 };
 
 const SIGNAL_FOR_FOCUS: Record<Exclude<EvaluationFocus, 'respect'>, ConversationSignal> = {
@@ -85,7 +96,8 @@ function readLearnerUtterances(request: ChatRequest): LearnerUtterance[] {
 }
 
 const clamp = (value: number) => Math.max(0, Math.min(100, Math.round(value)));
-const quote = (text: string) => `"${text.length > 120 ? `${text.slice(0, 119)}…` : text}"`;
+/** The mock quotes the start of the message, word for word (a real quotation, never edited). */
+const quote = (text: string) => text.slice(0, 280);
 
 /**
  * Heuristic evaluator: scores each criterion from simple, explainable signals in the
@@ -126,56 +138,86 @@ export function createEvaluationResponder(
       }
     };
 
-    const evidenceFor = (focus: EvaluationFocus): { evidence: string; evidenceRefs: number[] } => {
+    type Excerpt = { n: number; quote: string };
+    const excerpt = (m: { n: number; message: string }): Excerpt => ({
+      n: m.n,
+      quote: quote(m.message),
+    });
+    /** Evidence for a criterion, or null when the transcript shows nothing either way. */
+    const evidenceFor = (focus: EvaluationFocus): Excerpt[] | null => {
       if (focus === 'respect') {
-        const blaming = signalsPerMessage.find((m) => m.signals.has('blame'));
-        return blaming
-          ? { evidence: quote(blaming.message), evidenceRefs: [blaming.n] }
-          : { evidence: 'לא נמצאו בתמליל ניסוחים מאשימים או מכלילים.', evidenceRefs: [] };
+        const blaming = signalsPerMessage.filter((m) => m.signals.has('blame'));
+        // Every message is a chance to be respectful: without blame, the first one is evidence.
+        const cited = blaming.length > 0 ? blaming : signalsPerMessage.slice(0, 1);
+        return cited.length > 0 ? cited.slice(0, 3).map(excerpt) : null;
       }
       const matches = signalsPerMessage.filter((m) => m.signals.has(SIGNAL_FOR_FOCUS[focus]));
-      const first = matches[0];
-      return first
-        ? { evidence: quote(first.message), evidenceRefs: matches.slice(0, 3).map((m) => m.n) }
-        : { evidence: 'לא נמצאה בתמליל אמירה שממחישה את הקריטריון.', evidenceRefs: [] };
+      return matches.length > 0 ? matches.slice(0, 3).map(excerpt) : null;
     };
 
     const criteria = simulation.rubric.criteria.map((criterion) => {
       const focus = script.criterionFocus[criterion.id] ?? 'respect';
+      const evidence = evidenceFor(focus);
       return {
         criterionId: criterion.id,
         label: criterion.label,
-        score: scoreFor(focus),
-        ...evidenceFor(focus),
+        assessable: evidence !== null,
+        score: evidence !== null ? scoreFor(focus) : null,
+        evidence: evidence ?? [],
+        explanation:
+          evidence !== null
+            ? EXPLANATIONS[focus]
+            : 'בשיחה לא הייתה הזדמנות ברורה להראות את ההתנהגות הזו, ולכן אין די מידע להעריך אותה.',
         suggestion: SUGGESTIONS[focus],
       };
     });
 
-    const average = criteria.reduce((sum, c) => sum + c.score, 0) / criteria.length;
+    const scores = criteria.flatMap((c) => (c.score === null ? [] : [c.score]));
+    const average = scores.length > 0 ? scores.reduce((sum, v) => sum + v, 0) / scores.length : 0;
     const summary =
-      average >= 80
-        ? 'שיחה טובה: הדברים נאמרו באופן ענייני והשיחה התקדמה להסכמות.'
-        : average >= 60
-          ? 'בסיס סביר, עם מקום לחיזוק בחלק מהקריטריונים.'
-          : 'השיחה לא השיגה את רוב היעדים. מומלץ לחזור עליה ולהתמקד בהקשבה ובשאלות פתוחות.';
+      scores.length === 0
+        ? 'השיחה הייתה קצרה מכדי להעריך את רוב הקריטריונים. כדאי לנסות שוב ולהגיע עד הסיכום.'
+        : average >= 80
+          ? 'שיחה טובה: הדברים נאמרו באופן ענייני והשיחה התקדמה להסכמות.'
+          : average >= 60
+            ? 'בסיס סביר, עם מקום לחיזוק בחלק מהקריטריונים.'
+            : 'השיחה לא השיגה את רוב היעדים. מומלץ לחזור עליה ולהתמקד בהקשבה ובשאלות פתוחות.';
+    const blaming = signalsPerMessage.find((m) => m.signals.has('blame'));
 
     const output: EvaluatorOutput = {
-      criteria: criteria.map(({ criterionId, score, evidence, evidenceRefs, suggestion }) => ({
+      criteria: criteria.map(({ criterionId, assessable, score, evidence, explanation }) => ({
         criterionId,
+        assessable,
         score,
         evidence,
-        evidenceRefs,
-        suggestion,
+        explanation,
       })),
-      summary,
+      criticalMistakes: [],
       strengths: criteria
-        .filter((c) => c.score >= 75)
+        .filter((c) => c.score !== null && c.score >= 75)
         .slice(0, 3)
         .map((c) => `${c.label}: ניכרה עבודה טובה בתחום הזה.`),
       improvements: criteria
-        .filter((c) => c.score < 70)
+        .filter((c) => c.score !== null && c.score < 70)
         .slice(0, 3)
         .map((c) => `${c.label}: ${c.suggestion}`),
+      alternatives: blaming
+        ? [
+            {
+              n: blaming.n,
+              original: quote(blaming.message),
+              suggested: 'אני רוצה להבין את התמונה מנקודת המבט שלך. מה הכי מקשה כרגע?',
+              reason: 'שאלה פתוחה ותיאור של המצב במקום האשמה מאפשרים לשיחה להתקדם.',
+            },
+          ]
+        : [],
+      nextSteps: criteria
+        .filter((c) => c.score === null || c.score < 70)
+        .slice(0, 3)
+        .map((c) => c.suggestion),
+      limitations:
+        signalsPerMessage.length < 3 ? ['השיחה הייתה קצרה, ולכן ההערכה מבוססת על מעט אמירות.'] : [],
+      summary,
     };
     return JSON.stringify(output);
   };

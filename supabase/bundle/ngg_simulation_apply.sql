@@ -2278,4 +2278,2521 @@ create policy ngg_simulation_objects_delete on storage.objects
   );
 -- <<< 20261126120400_ngg_simulation_storage.sql
 
+-- >>> 20261127120000_ngg_simulation_builder.sql (sha256 691bb2ebcc5036bf3c36587fbfe1b82651261b5834b5121bf23c1f0fdf3d3690)
+-- =============================================================================
+-- NGG Simulation Studio · migration 6 · no-code builder drafts
+--
+-- Effect on other applications: none. Creates one table, one trigger function and
+-- triggers inside schema ngg_simulation, and grants on that table to ngg_simulation_api.
+--
+-- What it adds:
+--   * ngg_simulation.simulation_drafts: the working copy of a simulation as a versioned
+--     builder definition (JSON). Drafts may be incomplete, so the document is validated by
+--     the API (shared Zod schema) rather than by column constraints. A revision number
+--     increases on every save and lets the API detect concurrent edits.
+--   * Audit of simulation creation and status changes (archive, restore), with
+--     identifiers and status only, never content.
+--
+-- Access: drafts contain hidden character and evaluator instructions, so only
+-- organisation administrators and creators of the simulation's organisation can read or
+-- write them. Viewers and participants have no access. Published versions keep using the
+-- separate, immutable tables from migration 2.
+--
+-- Apply manually after review (docs/SUPABASE_INTEGRATION.md). On a project where
+-- migrations 1-5 are applied, run supabase/bundle/upgrade_20261127120000_builder.sql.
+-- =============================================================================
+
+do $guard$
+begin
+  if not exists (select 1 from ngg_simulation.schema_migrations where version = '20261126120400') then
+    raise exception 'apply migrations 20261126120000 to 20261126120400 first';
+  end if;
+  if exists (select 1 from ngg_simulation.schema_migrations where version = '20261127120000') then
+    raise exception 'migration 20261127120000 was already applied';
+  end if;
+  if exists (
+    select 1 from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'ngg_simulation' and c.relname = 'simulation_drafts'
+  ) then
+    raise exception 'ngg_simulation.simulation_drafts already exists';
+  end if;
+end
+$guard$;
+insert into ngg_simulation.schema_migrations (version, name) values ('20261127120000', 'builder');
+
+create table ngg_simulation.simulation_drafts (
+  simulation_id uuid primary key,
+  organization_id uuid not null,
+  schema_version integer not null check (schema_version between 1 and 1000),
+  definition jsonb not null
+    check (jsonb_typeof(definition) = 'object' and pg_column_size(definition) <= 393216),
+  revision integer not null default 1 check (revision > 0),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  updated_by uuid references ngg_simulation.profiles (user_id) on delete set null,
+  foreign key (simulation_id, organization_id)
+    references ngg_simulation.simulations (id, organization_id) on delete cascade
+);
+comment on table ngg_simulation.simulation_drafts is
+  'Working copy of a simulation as a builder definition (JSON, validated by the API). Editors only.';
+create index simulation_drafts_org_idx on ngg_simulation.simulation_drafts (organization_id);
+create index simulation_drafts_updated_by_idx on ngg_simulation.simulation_drafts (updated_by);
+
+-- Every save increases the revision and the timestamp, whatever the request contained.
+create function ngg_simulation.bump_draft_revision()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  new.revision := old.revision + 1;
+  new.updated_at := pg_catalog.now();
+  return new;
+end
+$$;
+create trigger simulation_drafts_revision before update on ngg_simulation.simulation_drafts
+  for each row execute function ngg_simulation.bump_draft_revision();
+create trigger simulation_drafts_stamp before insert or update on ngg_simulation.simulation_drafts
+  for each row execute function ngg_simulation.stamp_actor();
+
+-- Creation, archive and restore of simulations are audited (identifiers and status only).
+create trigger simulations_audit after insert or update of status on ngg_simulation.simulations
+  for each row execute function ngg_simulation.audit_row_change();
+
+-- New objects get no default access for anyone else (as in migration 4).
+revoke all on all tables in schema ngg_simulation from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.bump_draft_revision() from public, anon, authenticated, service_role;
+
+grant select on ngg_simulation.simulation_drafts to ngg_simulation_api;
+grant insert (simulation_id, organization_id, schema_version, definition)
+  on ngg_simulation.simulation_drafts to ngg_simulation_api;
+grant update (schema_version, definition) on ngg_simulation.simulation_drafts to ngg_simulation_api;
+
+alter table ngg_simulation.simulation_drafts enable row level security;
+
+create policy simulation_drafts_editors on ngg_simulation.simulation_drafts for all to ngg_simulation_api
+  using (organization_id in (select ngg_simulation.actor_org_ids(array['org_admin', 'creator'])))
+  with check (organization_id in (select ngg_simulation.actor_org_ids(array['org_admin', 'creator'])));
+-- <<< 20261127120000_ngg_simulation_builder.sql
+
+-- >>> 20261128120000_ngg_simulation_knowledge.sql (sha256 ae658caaf1c5b90dea2bad8371960c4ec2aaf88f51c0d91efeda11410cd4497a)
+-- =============================================================================
+-- NGG Simulation Studio · migration 7 · knowledge base management and retrieval
+--
+-- Effect on other applications: none. Creates three tables, seven functions and their
+-- triggers inside schema ngg_simulation, adds columns to NGG's own app_limits and
+-- knowledge_bases tables, and adds one unique key to NGG's own knowledge_documents table
+-- (no data is changed).
+-- Nothing outside schema ngg_simulation is created or altered.
+--
+-- What it adds:
+--   * knowledge_sources: a document in a knowledge base (a file or manually entered
+--     text), with soft removal and a retention date before permanent deletion.
+--   * knowledge_versions: every version of a document (upload, manual text, correction),
+--     with its extraction status, metadata and normalised text. Versions are immutable
+--     once processed; corrections create a new version.
+--   * knowledge_chunks: searchable passages of the current version, with a full-text
+--     search vector built by ngg_simulation.kb_search_vector (Hebrew-aware: niqqud and
+--     final letters normalised, common prefixes and plural suffixes added as variants).
+--   * search_knowledge(): ranked passages for given knowledge bases, under the caller's
+--     row level security. Built-in PostgreSQL full-text search only (no extension).
+--   * Quotas in app_limits: text per version and per organisation, versions per
+--     document, and the retention period of removed documents.
+--
+-- Files stay in the private bucket ngg-simulation-knowledge, one object per uploaded file
+-- (knowledge_documents, migration 2), so the existing storage policies and storage quotas
+-- apply to every version. The accepted file types are unchanged: PDF, Word, text and
+-- Markdown.
+--
+-- Access: documents, versions and passages are private material, readable and writable by
+-- organisation administrators and creators only, as knowledge_documents already is.
+--
+-- Apply manually after review. On a project where migrations 1-6 are applied, run
+-- supabase/bundle/upgrade_20261128120000_knowledge.sql.
+-- =============================================================================
+
+do $guard$
+begin
+  if not exists (select 1 from ngg_simulation.schema_migrations where version = '20261127120000') then
+    raise exception 'apply migration 20261127120000 (builder) first';
+  end if;
+  if exists (select 1 from ngg_simulation.schema_migrations where version = '20261128120000') then
+    raise exception 'migration 20261128120000 was already applied';
+  end if;
+  if exists (
+    select 1 from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'ngg_simulation'
+      and c.relname in ('knowledge_sources', 'knowledge_versions', 'knowledge_chunks')
+  ) then
+    raise exception 'the knowledge tables already exist';
+  end if;
+end
+$guard$;
+insert into ngg_simulation.schema_migrations (version, name) values ('20261128120000', 'knowledge');
+
+-- -----------------------------------------------------------------------------
+-- Limits (one row, edited by an administrator in the SQL editor)
+-- -----------------------------------------------------------------------------
+alter table ngg_simulation.app_limits
+  add column max_knowledge_chars_per_version integer not null default 150000
+    check (max_knowledge_chars_per_version between 1000 and 1000000),
+  add column max_knowledge_chars_per_org bigint not null default 3000000
+    check (max_knowledge_chars_per_org > 0),
+  add column max_knowledge_versions_per_document integer not null default 20
+    check (max_knowledge_versions_per_document between 1 and 1000),
+  add column knowledge_removal_retention_days integer not null default 30
+    check (knowledge_removal_retention_days between 0 and 3650);
+
+-- -----------------------------------------------------------------------------
+-- Existing tables: archive knowledge bases; composite key for versions
+-- -----------------------------------------------------------------------------
+alter table ngg_simulation.knowledge_bases
+  add column status text not null default 'active' check (status in ('active', 'archived'));
+
+alter table ngg_simulation.knowledge_documents
+  add constraint knowledge_documents_id_org_key unique (id, organization_id);
+
+-- -----------------------------------------------------------------------------
+-- Hebrew-aware search text. Immutable, so they can build a stored search vector.
+-- -----------------------------------------------------------------------------
+-- Lower case; niqqud and cantillation removed; geresh and gershayim inside words removed
+-- (מנכ"ל -> מנכל); final letters mapped to their regular forms so suffixes line up.
+create function ngg_simulation.kb_normalize(p_text text)
+returns text
+language sql
+immutable
+parallel safe
+set search_path = ''
+as $$
+  select pg_catalog.translate(
+    pg_catalog.regexp_replace(
+      pg_catalog.regexp_replace(pg_catalog.lower(coalesce(p_text, '')), '[\u0591-\u05C7]', '', 'g'),
+      '([\u05D0-\u05EA])["\u05F3\u05F4''\u2019](?=[\u05D0-\u05EA])', '\1', 'g'),
+    'ךםןףץ', 'כמנפצ')
+$$;
+
+-- Words of two or more letters or digits, without common Hebrew and English stopwords.
+create function ngg_simulation.kb_tokens(p_text text)
+returns text[]
+language sql
+immutable
+parallel safe
+set search_path = ''
+as $$
+  select coalesce(pg_catalog.array_agg(t), '{}')
+  from pg_catalog.regexp_split_to_table(ngg_simulation.kb_normalize(p_text), '[^a-z0-9\u05D0-\u05EA]+') as t
+  where pg_catalog.char_length(t) >= 2
+    and t <> all (array['a', 'an', 'and', 'are', 'as', 'at', 'be', 'been', 'but', 'by', 'can', 'could', 'did', 'do', 'does', 'for', 'from', 'had', 'has', 'have', 'he', 'her', 'his', 'i', 'if', 'in', 'is', 'it', 'its', 'me', 'my', 'no', 'not', 'of', 'on', 'or', 'our', 'she', 'should', 'so', 'than', 'that', 'the', 'their', 'them', 'then', 'these', 'they', 'this', 'those', 'to', 'too', 'us', 'very', 'was', 'we', 'were', 'will', 'with', 'would', 'yes', 'you', 'your', 'אבל', 'או', 'אותה', 'אותו', 'אותמ', 'אז', 'אחד', 'אחרי', 'אחת', 'איכ', 'אינ', 'אל', 'אלה', 'אמ', 'אנחנו', 'אני', 'אצל', 'את', 'אתה', 'אתמ', 'בה', 'בהמ', 'בו', 'בינ', 'בלי', 'גמ', 'האלה', 'הוא', 'הזאת', 'הזה', 'היא', 'היה', 'היו', 'הייתה', 'המ', 'הנ', 'זאת', 'זה', 'זו', 'יותר', 'יש', 'כאנ', 'כבר', 'כדי', 'כי', 'ככ', 'כל', 'כמו', 'כנ', 'לא', 'לה', 'להיות', 'להמ', 'לו', 'לי', 'לכ', 'ללא', 'למה', 'לנו', 'לפני', 'מאוד', 'מה', 'מי', 'מעל', 'עד', 'עוד', 'על', 'עמ', 'פחות', 'רק', 'של', 'שלה', 'שלו', 'שלי', 'שלכ', 'שלנו', 'שמ', 'תחת'])
+$$;
+
+-- Variants of a Hebrew word: without one or two leading prefix letters (ו ה ב כ ל מ ש)
+-- and without a plural or feminine ending (ים, ות, ה), keeping at least three letters.
+-- Variants are indexed with a lower weight than the words themselves.
+create function ngg_simulation.kb_variants(p_token text)
+returns text[]
+language plpgsql
+immutable
+parallel safe
+set search_path = ''
+as $$
+declare
+  bases text[] := array[p_token];
+  result text[] := '{}';
+  b text;
+begin
+  if p_token !~ '^[\u05D0-\u05EA]+$' then
+    return result;
+  end if;
+  if p_token ~ '^[והבכלמש][\u05D0-\u05EA]{3,}$' then
+    bases := bases || pg_catalog.substr(p_token, 2);
+  end if;
+  if p_token ~ '^[והבכלמש]{2}[\u05D0-\u05EA]{3,}$' then
+    bases := bases || pg_catalog.substr(p_token, 3);
+  end if;
+  foreach b in array bases loop
+    if b <> p_token then
+      result := result || b;
+    end if;
+    if b ~ '^[\u05D0-\u05EA]{3,}(ימ|ות)$' then
+      result := result || pg_catalog.substr(b, 1, pg_catalog.char_length(b) - 2);
+    elsif b ~ '^[\u05D0-\u05EA]{3,}ה$' then
+      result := result || pg_catalog.substr(b, 1, pg_catalog.char_length(b) - 1);
+    end if;
+  end loop;
+  return result;
+end
+$$;
+
+-- Search vector: words (weight A), Hebrew variants (B), English stems of Latin words (C).
+create function ngg_simulation.kb_search_vector(p_text text)
+returns tsvector
+language sql
+immutable
+parallel safe
+set search_path = ''
+as $$
+  with t as (select ngg_simulation.kb_tokens(p_text) as tokens)
+  select pg_catalog.setweight(pg_catalog.to_tsvector('simple', pg_catalog.array_to_string(t.tokens, ' ')), 'A')
+      || pg_catalog.setweight(pg_catalog.to_tsvector('simple', pg_catalog.array_to_string(
+           array(select v from pg_catalog.unnest(t.tokens) as w,
+                 pg_catalog.unnest(ngg_simulation.kb_variants(w)) as v), ' ')), 'B')
+      || pg_catalog.setweight(pg_catalog.to_tsvector('english', pg_catalog.array_to_string(
+           array(select w from pg_catalog.unnest(t.tokens) as w where w ~ '^[a-z]'), ' ')), 'C')
+  from t
+$$;
+
+-- Query: any of the first 40 words, their variants or their English stems (OR), so a
+-- question matches passages that share its key terms. NULL when nothing is searchable.
+create function ngg_simulation.kb_query(p_text text)
+returns tsquery
+language sql
+immutable
+parallel safe
+set search_path = ''
+as $$
+  with w as (
+    select tokens[1:40] as tokens from (select ngg_simulation.kb_tokens(pg_catalog.left(p_text, 4000)) as tokens) s
+  ), terms as (
+    select distinct term from (
+      select pg_catalog.unnest(w.tokens) as term from w
+      union all
+      select pg_catalog.unnest(ngg_simulation.kb_variants(x)) from w, pg_catalog.unnest(w.tokens) as x
+      union all
+      select pg_catalog.unnest(pg_catalog.tsvector_to_array(pg_catalog.to_tsvector('english',
+        pg_catalog.array_to_string(array(select x from pg_catalog.unnest(w.tokens) as x where x ~ '^[a-z]'), ' '))))
+      from w
+    ) all_terms
+    where term ~ '^[a-z0-9\u05D0-\u05EA]+$'
+  )
+  select case when count(*) = 0 then null
+              else pg_catalog.to_tsquery('simple', pg_catalog.string_agg(pg_catalog.quote_literal(term), ' | '))
+         end
+  from terms
+$$;
+
+-- -----------------------------------------------------------------------------
+-- Documents, versions and passages
+-- -----------------------------------------------------------------------------
+create table ngg_simulation.knowledge_sources (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null,
+  knowledge_base_id uuid not null,
+  title text not null check (char_length(title) between 1 and 200),
+  kind text not null check (kind in ('file', 'text')),
+  status text not null default 'active' check (status in ('active', 'removed')),
+  data_classification text not null default 'fictional'
+    check (data_classification in ('fictional', 'internal', 'personal')),
+  current_version_id uuid,
+  removed_at timestamptz,
+  purge_after timestamptz,
+  created_at timestamptz not null default now(),
+  created_by uuid references ngg_simulation.profiles (user_id) on delete set null,
+  updated_at timestamptz not null default now(),
+  foreign key (knowledge_base_id, organization_id)
+    references ngg_simulation.knowledge_bases (id, organization_id) on delete cascade,
+  unique (id, organization_id),
+  unique (id, knowledge_base_id, organization_id),
+  check ((status = 'removed') = (removed_at is not null and purge_after is not null))
+);
+comment on table ngg_simulation.knowledge_sources is
+  'A document in a knowledge base (file or manual text). Private material: editors only.';
+create index knowledge_sources_org_idx on ngg_simulation.knowledge_sources (organization_id);
+create index knowledge_sources_kb_idx on ngg_simulation.knowledge_sources (knowledge_base_id);
+create index knowledge_sources_created_by_idx on ngg_simulation.knowledge_sources (created_by);
+create index knowledge_sources_purge_idx on ngg_simulation.knowledge_sources (purge_after)
+  where status = 'removed';
+
+create table ngg_simulation.knowledge_versions (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null,
+  source_id uuid not null,
+  version_no integer not null check (version_no between 1 and 1000),
+  origin text not null check (origin in ('upload', 'manual', 'correction')),
+  file_id uuid,
+  based_on_version_id uuid,
+  status text not null default 'awaiting_file'
+    check (status in ('awaiting_file', 'awaiting_text', 'ready', 'needs_ocr', 'empty', 'failed')),
+  extraction_method text check (extraction_method in ('pdf', 'docx', 'text', 'markdown', 'manual')),
+  page_count integer check (page_count between 0 and 100000),
+  pages_with_text integer check (pages_with_text between 0 and 100000),
+  warnings text[] not null default '{}' check (cardinality(warnings) <= 20),
+  failure_code text check (failure_code ~ '^[a-z_]{1,40}$'),
+  language text check (language in ('he', 'en', 'mixed', 'unknown')),
+  char_count integer not null default 0 check (char_count >= 0),
+  content text check (content is null or char_length(content) <= 1000000),
+  created_at timestamptz not null default now(),
+  created_by uuid references ngg_simulation.profiles (user_id) on delete set null,
+  updated_at timestamptz not null default now(),
+  unique (id, organization_id),
+  unique (id, source_id, organization_id),
+  unique (source_id, version_no),
+  foreign key (source_id, organization_id)
+    references ngg_simulation.knowledge_sources (id, organization_id) on delete cascade,
+  foreign key (file_id, organization_id)
+    references ngg_simulation.knowledge_documents (id, organization_id),
+  foreign key (based_on_version_id, source_id, organization_id)
+    references ngg_simulation.knowledge_versions (id, source_id, organization_id)
+    on delete set null (based_on_version_id),
+  check ((origin = 'upload') = (file_id is not null) or origin = 'correction')
+);
+comment on table ngg_simulation.knowledge_versions is
+  'Versions of a knowledge document with extraction status and normalised text. Immutable once processed.';
+create index knowledge_versions_org_idx on ngg_simulation.knowledge_versions (organization_id);
+create index knowledge_versions_source_idx on ngg_simulation.knowledge_versions (source_id);
+create index knowledge_versions_file_idx on ngg_simulation.knowledge_versions (file_id);
+create index knowledge_versions_based_on_idx on ngg_simulation.knowledge_versions (based_on_version_id);
+create index knowledge_versions_created_by_idx on ngg_simulation.knowledge_versions (created_by);
+
+-- The current version must belong to the same document.
+alter table ngg_simulation.knowledge_sources
+  add constraint knowledge_sources_current_version_fkey
+  foreign key (current_version_id, id, organization_id)
+  references ngg_simulation.knowledge_versions (id, source_id, organization_id)
+  on delete set null (current_version_id);
+create index knowledge_sources_current_version_idx on ngg_simulation.knowledge_sources (current_version_id);
+
+create table ngg_simulation.knowledge_chunks (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null,
+  knowledge_base_id uuid not null,
+  source_id uuid not null,
+  version_id uuid not null,
+  ordinal integer not null check (ordinal between 0 and 100000),
+  heading text check (heading is null or char_length(heading) <= 300),
+  content text not null check (char_length(content) between 1 and 4000),
+  char_start integer not null check (char_start >= 0),
+  char_end integer not null check (char_end > char_start),
+  search_vector tsvector generated always as
+    (ngg_simulation.kb_search_vector(coalesce(heading, '') || ' ' || content)) stored,
+  unique (version_id, ordinal),
+  foreign key (version_id, source_id, organization_id)
+    references ngg_simulation.knowledge_versions (id, source_id, organization_id) on delete cascade,
+  foreign key (source_id, knowledge_base_id, organization_id)
+    references ngg_simulation.knowledge_sources (id, knowledge_base_id, organization_id) on delete cascade
+);
+comment on table ngg_simulation.knowledge_chunks is
+  'Searchable passages of knowledge document versions (PostgreSQL full-text search). Editors only.';
+create index knowledge_chunks_search_idx on ngg_simulation.knowledge_chunks using gin (search_vector);
+create index knowledge_chunks_org_idx on ngg_simulation.knowledge_chunks (organization_id);
+create index knowledge_chunks_kb_idx on ngg_simulation.knowledge_chunks (knowledge_base_id);
+create index knowledge_chunks_source_idx on ngg_simulation.knowledge_chunks (source_id);
+
+-- -----------------------------------------------------------------------------
+-- Rules enforced by the database
+-- -----------------------------------------------------------------------------
+-- Documents: only in active knowledge bases; removal sets the retention date from
+-- app_limits; the current version must be processed and ready.
+create function ngg_simulation.knowledge_source_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  lim ngg_simulation.app_limits := ngg_simulation.limits();
+begin
+  if tg_op = 'INSERT' then
+    if not exists (select 1 from ngg_simulation.knowledge_bases kb
+                   where kb.id = new.knowledge_base_id and kb.organization_id = new.organization_id
+                     and kb.status = 'active') then
+      raise exception 'the knowledge base is archived' using errcode = 'NG409';
+    end if;
+    new.status := 'active';
+    new.removed_at := null;
+    new.purge_after := null;
+    new.current_version_id := null;
+    return new;
+  end if;
+
+  if new.status = 'removed' and old.status = 'active' then
+    new.removed_at := pg_catalog.now();
+    new.purge_after := pg_catalog.now() + pg_catalog.make_interval(days => lim.knowledge_removal_retention_days);
+  elsif new.status = 'active' and old.status = 'removed' then
+    new.removed_at := null;
+    new.purge_after := null;
+  else
+    new.removed_at := old.removed_at;
+    new.purge_after := old.purge_after;
+  end if;
+
+  if new.current_version_id is distinct from old.current_version_id and new.current_version_id is not null
+     and not exists (select 1 from ngg_simulation.knowledge_versions v
+                     where v.id = new.current_version_id and v.source_id = new.id and v.status = 'ready') then
+    raise exception 'only a ready version can be current' using errcode = 'NG409';
+  end if;
+  return new;
+end
+$$;
+create trigger knowledge_sources_guard before insert or update on ngg_simulation.knowledge_sources
+  for each row execute function ngg_simulation.knowledge_source_guard();
+
+-- Versions: numbered by the database; text measured by the database; quotas for text per
+-- version and per organisation and for versions per document; immutable once processed.
+create function ngg_simulation.knowledge_version_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  lim ngg_simulation.app_limits := ngg_simulation.limits();
+  org_chars bigint;
+  versions integer;
+begin
+  if tg_op = 'UPDATE' then
+    if old.status not in ('awaiting_file', 'awaiting_text', 'failed') then
+      raise exception 'a processed version cannot be changed; save a correction as a new version'
+        using errcode = 'NG409';
+    end if;
+    new.version_no := old.version_no;
+    new.origin := old.origin;
+    new.file_id := old.file_id;
+    new.based_on_version_id := old.based_on_version_id;
+  end if;
+
+  new.char_count := coalesce(pg_catalog.char_length(new.content), 0);
+  if new.char_count > lim.max_knowledge_chars_per_version then
+    raise exception 'the text exceeds the limit per version' using errcode = 'NG413';
+  end if;
+
+  -- Serialise per organisation so concurrent saves cannot overshoot the quotas.
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('ngg_simulation.knowledge:' || new.organization_id::text, 0));
+
+  select coalesce(sum(v.char_count), 0) into org_chars
+  from ngg_simulation.knowledge_versions v
+  where v.organization_id = new.organization_id and v.id <> new.id;
+  if org_chars + new.char_count > lim.max_knowledge_chars_per_org then
+    raise exception 'knowledge text quota exceeded' using errcode = 'NG507';
+  end if;
+
+  if tg_op = 'INSERT' then
+    select count(*), coalesce(max(v.version_no), 0) + 1 into versions, new.version_no
+    from ngg_simulation.knowledge_versions v where v.source_id = new.source_id;
+    if versions >= lim.max_knowledge_versions_per_document then
+      raise exception 'version limit per document reached' using errcode = 'NG507';
+    end if;
+  end if;
+  return new;
+end
+$$;
+create trigger knowledge_versions_guard before insert or update on ngg_simulation.knowledge_versions
+  for each row execute function ngg_simulation.knowledge_version_guard();
+
+-- Passages are written only while their version is being processed.
+create function ngg_simulation.knowledge_chunk_guard()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if not exists (select 1 from ngg_simulation.knowledge_versions v
+                 where v.id = new.version_id and v.status in ('awaiting_text', 'failed')) then
+    raise exception 'passages can only be added while a version is processed' using errcode = 'NG409';
+  end if;
+  return new;
+end
+$$;
+create trigger knowledge_chunks_guard before insert on ngg_simulation.knowledge_chunks
+  for each row execute function ngg_simulation.knowledge_chunk_guard();
+
+create trigger knowledge_sources_stamp before insert on ngg_simulation.knowledge_sources
+  for each row execute function ngg_simulation.stamp_actor();
+create trigger knowledge_versions_stamp before insert on ngg_simulation.knowledge_versions
+  for each row execute function ngg_simulation.stamp_actor();
+create trigger knowledge_sources_touch before update on ngg_simulation.knowledge_sources
+  for each row execute function ngg_simulation.touch_updated_at();
+create trigger knowledge_versions_touch before update on ngg_simulation.knowledge_versions
+  for each row execute function ngg_simulation.touch_updated_at();
+
+-- Creation, removal, restore, deletion and archiving are audited (identifiers and status only).
+create trigger knowledge_sources_audit after insert or update of status or delete on ngg_simulation.knowledge_sources
+  for each row execute function ngg_simulation.audit_row_change();
+create trigger knowledge_bases_audit after insert or update of status or delete on ngg_simulation.knowledge_bases
+  for each row execute function ngg_simulation.audit_row_change();
+
+-- -----------------------------------------------------------------------------
+-- Retrieval: ranked passages of the current, ready version of active documents in active
+-- knowledge bases, limited to the given data classes. Runs under the caller's row level
+-- security, so it only ever sees the caller's organisations.
+-- -----------------------------------------------------------------------------
+create function ngg_simulation.search_knowledge(
+  p_knowledge_base_ids uuid[],
+  p_query text,
+  p_data_classes text[],
+  p_limit integer
+)
+returns table (
+  chunk_id uuid,
+  knowledge_base_id uuid,
+  knowledge_base_name text,
+  source_id uuid,
+  source_title text,
+  version_id uuid,
+  version_no integer,
+  ordinal integer,
+  heading text,
+  content text,
+  rank real
+)
+language sql
+stable
+set search_path = ''
+as $$
+  with q as (select ngg_simulation.kb_query(p_query) as tsq)
+  select c.id, c.knowledge_base_id, kb.name, s.id, s.title, v.id, v.version_no, c.ordinal, c.heading, c.content,
+         pg_catalog.ts_rank_cd(c.search_vector, q.tsq, 1)
+  from q
+  join ngg_simulation.knowledge_chunks c on c.search_vector @@ q.tsq
+  join ngg_simulation.knowledge_sources s
+    on s.id = c.source_id and s.organization_id = c.organization_id and s.current_version_id = c.version_id
+  join ngg_simulation.knowledge_versions v on v.id = c.version_id and v.organization_id = c.organization_id
+  join ngg_simulation.knowledge_bases kb on kb.id = c.knowledge_base_id and kb.organization_id = c.organization_id
+  where q.tsq is not null
+    and c.knowledge_base_id = any (p_knowledge_base_ids)
+    and kb.status = 'active'
+    and s.status = 'active'
+    and v.status = 'ready'
+    and s.data_classification = any (p_data_classes)
+  order by 11 desc, c.source_id, c.ordinal
+  limit least(greatest(coalesce(p_limit, 10), 1), 50)
+$$;
+comment on function ngg_simulation.search_knowledge(uuid[], text, text[], integer) is
+  'Ranked knowledge passages for the given knowledge bases, under the caller''s row level security.';
+
+-- -----------------------------------------------------------------------------
+-- Privileges and row level security
+-- -----------------------------------------------------------------------------
+revoke all on all tables in schema ngg_simulation from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.kb_normalize(text) from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.kb_tokens(text) from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.kb_variants(text) from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.kb_search_vector(text) from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.kb_query(text) from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.knowledge_source_guard() from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.knowledge_version_guard() from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.knowledge_chunk_guard() from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.search_knowledge(uuid[], text, text[], integer) from public, anon, authenticated, service_role;
+
+grant execute on function ngg_simulation.kb_normalize(text) to ngg_simulation_api;
+grant execute on function ngg_simulation.kb_tokens(text) to ngg_simulation_api;
+grant execute on function ngg_simulation.kb_variants(text) to ngg_simulation_api;
+grant execute on function ngg_simulation.kb_search_vector(text) to ngg_simulation_api;
+grant execute on function ngg_simulation.kb_query(text) to ngg_simulation_api;
+grant execute on function ngg_simulation.search_knowledge(uuid[], text, text[], integer) to ngg_simulation_api;
+
+grant update (status) on ngg_simulation.knowledge_bases to ngg_simulation_api;
+
+grant select, delete on ngg_simulation.knowledge_sources to ngg_simulation_api;
+grant insert (organization_id, knowledge_base_id, title, kind, data_classification)
+  on ngg_simulation.knowledge_sources to ngg_simulation_api;
+grant update (title, status, current_version_id) on ngg_simulation.knowledge_sources to ngg_simulation_api;
+
+grant select, delete on ngg_simulation.knowledge_versions to ngg_simulation_api;
+grant insert (organization_id, source_id, origin, file_id, based_on_version_id, status, extraction_method,
+              page_count, pages_with_text, warnings, failure_code, language, content)
+  on ngg_simulation.knowledge_versions to ngg_simulation_api;
+grant update (status, extraction_method, page_count, pages_with_text, warnings, failure_code, language, content)
+  on ngg_simulation.knowledge_versions to ngg_simulation_api;
+
+grant select, delete on ngg_simulation.knowledge_chunks to ngg_simulation_api;
+grant insert (organization_id, knowledge_base_id, source_id, version_id, ordinal, heading, content, char_start, char_end)
+  on ngg_simulation.knowledge_chunks to ngg_simulation_api;
+
+alter table ngg_simulation.knowledge_sources enable row level security;
+alter table ngg_simulation.knowledge_versions enable row level security;
+alter table ngg_simulation.knowledge_chunks enable row level security;
+
+create policy knowledge_sources_editors on ngg_simulation.knowledge_sources for all to ngg_simulation_api
+  using (organization_id in (select ngg_simulation.actor_org_ids(array['org_admin', 'creator'])))
+  with check (organization_id in (select ngg_simulation.actor_org_ids(array['org_admin', 'creator'])));
+create policy knowledge_versions_editors on ngg_simulation.knowledge_versions for all to ngg_simulation_api
+  using (organization_id in (select ngg_simulation.actor_org_ids(array['org_admin', 'creator'])))
+  with check (organization_id in (select ngg_simulation.actor_org_ids(array['org_admin', 'creator'])));
+create policy knowledge_chunks_editors on ngg_simulation.knowledge_chunks for all to ngg_simulation_api
+  using (organization_id in (select ngg_simulation.actor_org_ids(array['org_admin', 'creator'])))
+  with check (organization_id in (select ngg_simulation.actor_org_ids(array['org_admin', 'creator'])));
+-- <<< 20261128120000_ngg_simulation_knowledge.sql
+
+-- >>> 20261129120000_ngg_simulation_roleplay.sql (sha256 abc5b6c8030cf308b904fe3e01d43dbb150c3897fc1f45d1e1f3ffca69be25c0)
+-- =============================================================================
+-- NGG Simulation Studio · migration 8 · role-play engine: published versions and live sessions
+--
+-- Effect on other applications: none. Creates one table and eleven functions inside schema
+-- ngg_simulation, adds columns to NGG's own app_limits, simulation_sessions,
+-- conversation_messages and evaluation_results tables, and relaxes NOT NULL on two
+-- evaluation_results columns (qualitative reports have no score). No data is changed.
+-- Nothing outside schema ngg_simulation is created or altered.
+--
+-- What it adds:
+--   * version_definitions: the audience-separated snapshot of a published version. The
+--     character projection (persona, scenario, hidden information, behaviour, dynamics,
+--     designer instructions, character knowledge) and the evaluator projection (criteria,
+--     anchors, critical mistakes, evaluator instructions and knowledge) are separate columns,
+--     read by separate functions, so neither engine can receive the other's content.
+--     Immutable once the version is published (the existing guard_version_children trigger).
+--   * Session state: the character's validated state, the completion reason and outcome,
+--     restarts (with a per-session limit), and an idempotency key per participant message so a
+--     retried request after a network interruption never produces a second reply.
+--   * Participant functions: link preview with ids, the character and evaluator projections
+--     of the session's version, knowledge search scoped to that version's assignments and the
+--     requested audience, record_turn, finish_session, restart_session and
+--     record_session_report. Participants never read documents, projections or other
+--     sessions directly; the API calls these functions with the session's token.
+--
+-- Apply manually after review. On a project where migrations 1-7 are applied, run
+-- supabase/bundle/upgrade_20261129120000_roleplay.sql.
+-- =============================================================================
+
+do $guard$
+begin
+  if not exists (select 1 from ngg_simulation.schema_migrations where version = '20261128120000') then
+    raise exception 'apply migration 20261128120000 (knowledge) first';
+  end if;
+  if exists (select 1 from ngg_simulation.schema_migrations where version = '20261129120000') then
+    raise exception 'migration 20261129120000 was already applied';
+  end if;
+  if exists (
+    select 1 from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'ngg_simulation' and c.relname = 'version_definitions'
+  ) then
+    raise exception 'ngg_simulation.version_definitions already exists';
+  end if;
+end
+$guard$;
+insert into ngg_simulation.schema_migrations (version, name) values ('20261129120000', 'roleplay');
+
+-- -----------------------------------------------------------------------------
+-- Limits
+-- -----------------------------------------------------------------------------
+alter table ngg_simulation.app_limits
+  add column max_restarts_per_session integer not null default 2
+    check (max_restarts_per_session between 0 and 10);
+
+-- -----------------------------------------------------------------------------
+-- Published version snapshots, separated by audience
+-- -----------------------------------------------------------------------------
+create table ngg_simulation.version_definitions (
+  version_id uuid primary key,
+  organization_id uuid not null,
+  schema_version integer not null check (schema_version between 1 and 1000),
+  character jsonb not null
+    check (jsonb_typeof(character) = 'object' and pg_column_size(character) <= 262144),
+  evaluator jsonb not null
+    check (jsonb_typeof(evaluator) = 'object' and pg_column_size(evaluator) <= 262144),
+  created_at timestamptz not null default now(),
+  foreign key (version_id, organization_id)
+    references ngg_simulation.simulation_versions (id, organization_id) on delete cascade
+);
+comment on table ngg_simulation.version_definitions is
+  'Audience-separated snapshot of a version: character projection and evaluator projection. Editors only; participants reach each projection only through its own function.';
+create index version_definitions_org_idx on ngg_simulation.version_definitions (organization_id);
+create trigger version_definitions_guard before insert or update or delete on ngg_simulation.version_definitions
+  for each row execute function ngg_simulation.guard_version_children();
+
+-- -----------------------------------------------------------------------------
+-- Session state, completion, restarts and idempotency
+-- -----------------------------------------------------------------------------
+alter table ngg_simulation.simulation_sessions
+  add column engine_state jsonb not null default '{}'::jsonb
+    check (jsonb_typeof(engine_state) = 'object' and pg_column_size(engine_state) <= 32768),
+  add column completion_reason text
+    check (completion_reason in ('participant', 'turn_limit', 'time_limit', 'character', 'threshold', 'restarted', 'expired')),
+  add column outcome text check (outcome in ('agreement', 'no_agreement', 'breakdown')),
+  add column restarted_from uuid references ngg_simulation.simulation_sessions (id) on delete set null,
+  add column restart_count integer not null default 0 check (restart_count between 0 and 10);
+create index simulation_sessions_restarted_from_idx on ngg_simulation.simulation_sessions (restarted_from);
+
+alter table ngg_simulation.conversation_messages
+  add column request_key text check (request_key ~ '^[A-Za-z0-9-]{8,64}$');
+create unique index conversation_messages_request_key_idx
+  on ngg_simulation.conversation_messages (session_id, request_key);
+
+alter table ngg_simulation.evaluation_results
+  alter column overall_score drop not null,
+  alter column passed drop not null,
+  add column report jsonb check (report is null or (jsonb_typeof(report) = 'object' and pg_column_size(report) <= 65536));
+
+-- -----------------------------------------------------------------------------
+-- Link preview with ids (anonymous, like preview_link)
+-- -----------------------------------------------------------------------------
+create function ngg_simulation.link_preview(p_token_hash bytea)
+returns table (status text, link_id uuid, version_id uuid, learner_brief jsonb, locale text, title text,
+               summary text, estimated_minutes integer, max_turns integer, time_limit_minutes integer)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  l ngg_simulation.participant_links;
+  v ngg_simulation.simulation_versions;
+  d ngg_simulation.version_definitions;
+  st text;
+begin
+  select * into l from ngg_simulation.participant_links where token_hash = p_token_hash;
+  if not found then
+    return query select 'not_found'::text, null::uuid, null::uuid, null::jsonb, null::text, null::text,
+                        null::text, null::integer, null::integer, null::integer;
+    return;
+  end if;
+  st := ngg_simulation.link_status(l);
+  if st <> 'ok' then
+    return query select st, l.id, null::uuid, null::jsonb, null::text, null::text,
+                        null::text, null::integer, null::integer, null::integer;
+    return;
+  end if;
+  select * into v from ngg_simulation.simulation_versions sv where sv.id = l.version_id;
+  select * into d from ngg_simulation.version_definitions vd where vd.version_id = l.version_id;
+  return query select 'ok'::text, l.id, v.id, v.learner_brief, v.locale, v.title, v.summary,
+                      v.estimated_minutes, v.max_turns,
+                      nullif(d.character #>> '{dynamics,completion,timeLimitMinutes}', '')::integer;
+end
+$$;
+
+-- -----------------------------------------------------------------------------
+-- Participant runtime: one projection per audience
+-- -----------------------------------------------------------------------------
+create function ngg_simulation.participant_character_definition()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  sid uuid := ngg_simulation.current_participant_session();
+  result jsonb;
+begin
+  if sid is null then
+    raise exception 'participant session required' using errcode = 'NG401';
+  end if;
+  select jsonb_build_object(
+    'version_id', v.id,
+    'link_id', s.link_id,
+    'data_classification', v.data_classification,
+    'learner_brief', v.learner_brief,
+    'character', d.character
+  ) into result
+  from ngg_simulation.simulation_sessions s
+  join ngg_simulation.simulation_versions v on v.id = s.version_id
+  join ngg_simulation.version_definitions d on d.version_id = v.id
+  where s.id = sid;
+  return result;
+end
+$$;
+
+create function ngg_simulation.participant_evaluator_definition()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  sid uuid := ngg_simulation.current_participant_session();
+  result jsonb;
+begin
+  if sid is null then
+    raise exception 'participant session required' using errcode = 'NG401';
+  end if;
+  select jsonb_build_object(
+    'version_id', v.id,
+    'data_classification', v.data_classification,
+    'evaluator', d.evaluator
+  ) into result
+  from ngg_simulation.simulation_sessions s
+  join ngg_simulation.simulation_versions v on v.id = s.version_id
+  join ngg_simulation.version_definitions d on d.version_id = v.id
+  where s.id = sid;
+  return result;
+end
+$$;
+
+-- Knowledge for the session's version and one audience only: the character's search never
+-- reaches evaluator knowledge bases and vice versa. Returns passages for the prompt; the API
+-- never forwards them to the participant.
+create function ngg_simulation.participant_search_knowledge(p_audience text, p_query text, p_limit integer)
+returns table (
+  chunk_id uuid, knowledge_base_id uuid, source_id uuid, source_title text, version_id uuid,
+  version_no integer, ordinal integer, heading text, content text, rank real
+)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  sid uuid := ngg_simulation.current_participant_session();
+  s ngg_simulation.simulation_sessions;
+  v ngg_simulation.simulation_versions;
+  d ngg_simulation.version_definitions;
+  ids uuid[];
+begin
+  if sid is null then
+    raise exception 'participant session required' using errcode = 'NG401';
+  end if;
+  if p_audience not in ('character', 'evaluator') then
+    raise exception 'unknown audience' using errcode = 'NG422';
+  end if;
+  select * into s from ngg_simulation.simulation_sessions ss where ss.id = sid;
+  select * into v from ngg_simulation.simulation_versions sv where sv.id = s.version_id;
+  select * into d from ngg_simulation.version_definitions vd where vd.version_id = s.version_id;
+  select coalesce(array_agg(k.knowledge_base_id), '{}') into ids
+  from ngg_simulation.simulation_version_knowledge k
+  where k.version_id = s.version_id
+    and k.organization_id = s.organization_id
+    and k.knowledge_base_id::text in (
+      select jsonb_array_elements_text(
+        case p_audience
+          when 'character' then d.character #> '{knowledge,character}'
+          else d.evaluator #> '{knowledge,evaluator}'
+        end)
+    );
+  if pg_catalog.cardinality(ids) = 0 then
+    return;
+  end if;
+  return query
+    with q as (select ngg_simulation.kb_query(p_query) as tsq)
+    select c.id, c.knowledge_base_id, src.id, src.title, kv.id, kv.version_no, c.ordinal, c.heading, c.content,
+           pg_catalog.ts_rank_cd(c.search_vector, q.tsq, 1)
+    from q
+    join ngg_simulation.knowledge_chunks c on c.search_vector @@ q.tsq
+    join ngg_simulation.knowledge_sources src
+      on src.id = c.source_id and src.organization_id = c.organization_id and src.current_version_id = c.version_id
+    join ngg_simulation.knowledge_versions kv on kv.id = c.version_id and kv.organization_id = c.organization_id
+    join ngg_simulation.knowledge_bases kb on kb.id = c.knowledge_base_id and kb.organization_id = c.organization_id
+    where q.tsq is not null
+      and c.organization_id = s.organization_id
+      and c.knowledge_base_id = any (ids)
+      and kb.status = 'active'
+      and src.status = 'active'
+      and kv.status = 'ready'
+      and src.data_classification = v.data_classification
+    order by 10 desc, c.source_id, c.ordinal
+    limit least(greatest(coalesce(p_limit, 10), 1), 20);
+end
+$$;
+
+-- One participant message and the character's reply, stored together with the validated
+-- state. A request key already stored returns the stored exchange (replayed = true), so a
+-- retry after a lost response never generates or stores a second reply.
+create function ngg_simulation.record_turn(
+  p_request_key text, p_learner_text text, p_character_text text, p_generation jsonb,
+  p_state jsonb, p_completion_reason text, p_outcome text
+)
+returns table (learner_turn integer, character_turn integer, learner_turns_used integer,
+               learner_turns_allowed integer, replayed boolean, session_status text)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  lim ngg_simulation.app_limits := ngg_simulation.limits();
+  s ngg_simulation.simulation_sessions := ngg_simulation.require_participant_session(false);
+  existing ngg_simulation.conversation_messages;
+  v_max integer;
+  last_turn integer;
+  learner_count integer;
+  new_status text := 'active';
+begin
+  if p_request_key is null or p_request_key !~ '^[A-Za-z0-9-]{8,64}$' then
+    raise exception 'invalid request key' using errcode = 'NG422';
+  end if;
+  select least(v.max_turns, lim.max_turns_per_session) into v_max
+  from ngg_simulation.simulation_versions v where v.id = s.version_id;
+
+  select * into existing from ngg_simulation.conversation_messages m
+  where m.session_id = s.id and m.request_key = p_request_key;
+  if found then
+    return query select existing.turn_number, existing.turn_number + 1, s.turn_count, v_max, true, s.status;
+    return;
+  end if;
+  if s.status <> 'active' then
+    raise exception 'session is no longer active' using errcode = 'NG410';
+  end if;
+
+  if p_learner_text is null or pg_catalog.char_length(pg_catalog.btrim(p_learner_text)) = 0
+     or pg_catalog.char_length(p_learner_text) > lim.max_learner_message_chars then
+    raise exception 'learner message length out of range' using errcode = 'NG413';
+  end if;
+  if p_character_text is null or pg_catalog.char_length(pg_catalog.btrim(p_character_text)) = 0
+     or pg_catalog.char_length(p_character_text) > lim.max_character_message_chars then
+    raise exception 'character message length out of range' using errcode = 'NG413';
+  end if;
+  if p_state is null or jsonb_typeof(p_state) <> 'object' or pg_catalog.pg_column_size(p_state) > 32768 then
+    raise exception 'invalid state' using errcode = 'NG422';
+  end if;
+  if p_completion_reason is not null
+     and p_completion_reason not in ('turn_limit', 'time_limit', 'character', 'threshold') then
+    raise exception 'invalid completion reason' using errcode = 'NG422';
+  end if;
+  if p_outcome is not null and (p_completion_reason is null or p_outcome not in ('agreement', 'no_agreement', 'breakdown')) then
+    raise exception 'invalid outcome' using errcode = 'NG422';
+  end if;
+
+  select coalesce(max(m.turn_number), 0), count(*) filter (where m.speaker = 'learner')
+    into last_turn, learner_count
+  from ngg_simulation.conversation_messages m where m.session_id = s.id;
+  if learner_count >= v_max then
+    raise exception 'turn limit reached' using errcode = 'NG409';
+  end if;
+
+  insert into ngg_simulation.conversation_messages (session_id, organization_id, turn_number, speaker, content, request_key)
+  values (s.id, s.organization_id, last_turn + 1, 'learner', p_learner_text, p_request_key);
+  insert into ngg_simulation.conversation_messages (session_id, organization_id, turn_number, speaker, content, generation)
+  values (s.id, s.organization_id, last_turn + 2, 'character', p_character_text, p_generation);
+
+  if p_completion_reason is not null then
+    new_status := 'ended';
+  end if;
+  update ngg_simulation.simulation_sessions
+    set turn_count = learner_count + 1,
+        last_activity_at = pg_catalog.now(),
+        engine_state = p_state,
+        status = new_status,
+        ended_at = case when new_status = 'ended' then pg_catalog.now() else ended_at end,
+        completion_reason = p_completion_reason,
+        outcome = p_outcome
+    where id = s.id;
+  insert into ngg_simulation.usage_events (organization_id, session_id, event_type, provider_id, model, simulated)
+  values (s.organization_id, s.id, 'exchange', p_generation ->> 'provider', p_generation ->> 'model',
+          coalesce((p_generation ->> 'simulated')::boolean, false));
+
+  return query select last_turn + 1, last_turn + 2, learner_count + 1, v_max, false, new_status;
+end
+$$;
+
+-- Ends an active session (the participant's choice, or the time limit checked by the API).
+create function ngg_simulation.finish_session(p_reason text)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  s ngg_simulation.simulation_sessions := ngg_simulation.require_participant_session(false);
+begin
+  if p_reason not in ('participant', 'time_limit') then
+    raise exception 'invalid completion reason' using errcode = 'NG422';
+  end if;
+  if s.status = 'active' then
+    update ngg_simulation.simulation_sessions
+      set status = 'ended', ended_at = pg_catalog.now(), completion_reason = p_reason
+      where id = s.id;
+    return 'ended';
+  end if;
+  return s.status;
+end
+$$;
+
+-- Starts the same simulation again from the participant's current session. A restart does not
+-- use another of the link's sessions, but it is limited per session chain and is subject to
+-- the same capacity limits as a new session.
+create function ngg_simulation.restart_session(p_new_token_hash bytea)
+returns table (status text, session_id uuid, expires_at timestamptz)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  lim ngg_simulation.app_limits := ngg_simulation.limits();
+  s ngg_simulation.simulation_sessions := ngg_simulation.require_participant_session(false);
+  l ngg_simulation.participant_links;
+  c ngg_simulation.character_configs;
+  st text;
+  active_total integer;
+  active_org integer;
+  new_id uuid;
+  new_expiry timestamptz;
+  idle_cutoff timestamptz := pg_catalog.now() - pg_catalog.make_interval(mins => lim.session_idle_timeout_minutes);
+begin
+  if p_new_token_hash is null or pg_catalog.octet_length(p_new_token_hash) <> 32 then
+    raise exception 'invalid session token' using errcode = 'NG422';
+  end if;
+  if s.restart_count >= lim.max_restarts_per_session then
+    return query select 'restart_limit'::text, null::uuid, null::timestamptz;
+    return;
+  end if;
+  select * into l from ngg_simulation.participant_links where id = s.link_id for update;
+  st := ngg_simulation.link_status(l);
+  if st not in ('ok', 'exhausted') then
+    return query select st, null::uuid, null::timestamptz;
+    return;
+  end if;
+
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('ngg_simulation.session_capacity', 0));
+  select count(*), count(*) filter (where x.organization_id = s.organization_id)
+    into active_total, active_org
+  from ngg_simulation.simulation_sessions x
+  where x.status = 'active' and x.id <> s.id and x.last_activity_at > idle_cutoff and x.expires_at > pg_catalog.now();
+  if active_total >= lim.max_concurrent_sessions or active_org >= lim.max_concurrent_sessions_per_org then
+    return query select 'capacity'::text, null::uuid, null::timestamptz;
+    return;
+  end if;
+
+  select * into c from ngg_simulation.character_configs where version_id = s.version_id;
+  if not found then
+    return query select 'unavailable'::text, null::uuid, null::timestamptz;
+    return;
+  end if;
+
+  if s.status = 'active' then
+    update ngg_simulation.simulation_sessions
+      set status = 'ended', ended_at = pg_catalog.now(), completion_reason = 'restarted'
+      where id = s.id;
+  end if;
+
+  new_expiry := pg_catalog.now() + pg_catalog.make_interval(mins => lim.session_max_duration_minutes);
+  insert into ngg_simulation.simulation_sessions
+    (organization_id, version_id, link_id, workshop_id, participant_alias, session_token_hash, expires_at,
+     restarted_from, restart_count)
+  values
+    (s.organization_id, s.version_id, s.link_id, s.workshop_id, s.participant_alias, p_new_token_hash, new_expiry,
+     s.id, s.restart_count + 1)
+  returning id into new_id;
+  insert into ngg_simulation.conversation_messages (session_id, organization_id, turn_number, speaker, content)
+  values (new_id, s.organization_id, 1, 'character', c.opening_line);
+  insert into ngg_simulation.usage_events (organization_id, session_id, event_type)
+  values (s.organization_id, new_id, 'session_started');
+  perform ngg_simulation.write_audit('session.restart', 'simulation_sessions', new_id::text, s.organization_id,
+    jsonb_build_object('restarted_from', s.id, 'version_id', s.version_id));
+
+  return query select 'ok'::text, new_id, new_expiry;
+end
+$$;
+
+-- The participant's feedback report. Idempotent: a session has at most one report, and a
+-- second call returns the existing one's id.
+create function ngg_simulation.record_session_report(
+  p_report jsonb, p_overall_score numeric, p_passed boolean, p_criteria jsonb, p_generation jsonb
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  s ngg_simulation.simulation_sessions := ngg_simulation.require_participant_session(false);
+  new_id uuid;
+begin
+  if p_report is null or jsonb_typeof(p_report) <> 'object' then
+    raise exception 'invalid report' using errcode = 'NG422';
+  end if;
+  select id into new_id from ngg_simulation.evaluation_results where session_id = s.id;
+  if found then
+    return new_id;
+  end if;
+  if s.status = 'active' then
+    update ngg_simulation.simulation_sessions
+      set status = 'ended', ended_at = pg_catalog.now(), completion_reason = 'participant'
+      where id = s.id;
+  end if;
+  insert into ngg_simulation.evaluation_results
+    (session_id, organization_id, version_id, overall_score, passed, criteria, report, generation)
+  values (s.id, s.organization_id, s.version_id, p_overall_score, p_passed, coalesce(p_criteria, '[]'::jsonb),
+          p_report, p_generation)
+  returning id into new_id;
+  insert into ngg_simulation.usage_events (organization_id, session_id, event_type, provider_id, model, simulated)
+  values (s.organization_id, s.id, 'evaluation', p_generation ->> 'provider', p_generation ->> 'model',
+          coalesce((p_generation ->> 'simulated')::boolean, false));
+  return new_id;
+end
+$$;
+
+-- -----------------------------------------------------------------------------
+-- Privileges and row level security
+-- -----------------------------------------------------------------------------
+revoke all on all tables in schema ngg_simulation from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.link_preview(bytea) from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.participant_character_definition() from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.participant_evaluator_definition() from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.participant_search_knowledge(text, text, integer) from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.record_turn(text, text, text, jsonb, jsonb, text, text) from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.finish_session(text) from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.restart_session(bytea) from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.record_session_report(jsonb, numeric, boolean, jsonb, jsonb) from public, anon, authenticated, service_role;
+
+grant execute on function ngg_simulation.link_preview(bytea) to ngg_simulation_api;
+grant execute on function ngg_simulation.participant_character_definition() to ngg_simulation_api;
+grant execute on function ngg_simulation.participant_evaluator_definition() to ngg_simulation_api;
+grant execute on function ngg_simulation.participant_search_knowledge(text, text, integer) to ngg_simulation_api;
+grant execute on function ngg_simulation.record_turn(text, text, text, jsonb, jsonb, text, text) to ngg_simulation_api;
+grant execute on function ngg_simulation.finish_session(text) to ngg_simulation_api;
+grant execute on function ngg_simulation.restart_session(bytea) to ngg_simulation_api;
+grant execute on function ngg_simulation.record_session_report(jsonb, numeric, boolean, jsonb, jsonb) to ngg_simulation_api;
+
+grant select on ngg_simulation.version_definitions to ngg_simulation_api;
+grant insert (version_id, organization_id, schema_version, character, evaluator)
+  on ngg_simulation.version_definitions to ngg_simulation_api;
+grant select (engine_state, completion_reason, outcome, restarted_from, restart_count)
+  on ngg_simulation.simulation_sessions to ngg_simulation_api;
+
+alter table ngg_simulation.version_definitions enable row level security;
+create policy version_definitions_editors on ngg_simulation.version_definitions for all to ngg_simulation_api
+  using (organization_id in (select ngg_simulation.actor_org_ids(array['org_admin', 'creator'])))
+  with check (organization_id in (select ngg_simulation.actor_org_ids(array['org_admin', 'creator'])));
+-- <<< 20261129120000_ngg_simulation_roleplay.sql
+
+-- >>> 20261130120000_ngg_simulation_evaluation.sql (sha256 4196ec7b3ea67e28b4e9b20f09eba38b1bfcbf70458f4fd362fa76aef8370d4c)
+-- =============================================================================
+-- NGG Simulation Studio · migration 9 · evidence-based evaluation: reviews and retention
+--
+-- Effect on other applications: none. Creates one table, five functions and one trigger inside
+-- schema ngg_simulation, and adds columns and a unique constraint to NGG's own
+-- evaluation_results table. No data is changed. Nothing outside schema ngg_simulation is
+-- created or altered.
+--
+-- What it adds:
+--   * evaluation_results.evaluator_version: generated from the stored report, so every result
+--     records which evaluator version produced it (reports from before this migration have
+--     none and are read as the Phase 7 version).
+--   * Human review with audit history. evaluation_reviews is append-only: each review stores
+--     the reviewer, a required reason, the list of changes and the full report after the
+--     change. evaluation_results keeps the effective report (what participants see) and, from
+--     the first review on, the original AI report in original_report. A review must name the
+--     revision it was based on; a review based on an older revision is refused (NG409), so two
+--     reviewers never overwrite each other silently. Organisation administrators and creators
+--     may review; participants never see reviewers or reasons.
+--   * store_session_evaluation: creators and administrators can produce the feedback for a
+--     finished session the participant never opened, or after a failed attempt. Idempotent:
+--     a session has at most one result.
+--   * redact_report_evidence: run by the scheduled job after apply_retention. Once a session's
+--     transcript is deleted under the retention policy, quotations are removed from its
+--     report, original report and review copies as well (scores and explanations are kept).
+--
+-- Apply manually after review. On a project where migrations 1-8 are applied, run
+-- supabase/bundle/upgrade_20261130120000_evaluation.sql.
+-- =============================================================================
+
+do $guard$
+begin
+  if not exists (select 1 from ngg_simulation.schema_migrations where version = '20261129120000') then
+    raise exception 'apply migration 20261129120000 (roleplay) first';
+  end if;
+  if exists (select 1 from ngg_simulation.schema_migrations where version = '20261130120000') then
+    raise exception 'migration 20261130120000 was already applied';
+  end if;
+  if exists (
+    select 1 from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'ngg_simulation' and c.relname = 'evaluation_reviews'
+  ) then
+    raise exception 'ngg_simulation.evaluation_reviews already exists';
+  end if;
+end
+$guard$;
+insert into ngg_simulation.schema_migrations (version, name) values ('20261130120000', 'evaluation');
+
+-- -----------------------------------------------------------------------------
+-- Results: evaluator version, original report, review state, evidence redaction
+-- -----------------------------------------------------------------------------
+alter table ngg_simulation.evaluation_results
+  add column evaluator_version text generated always as (report ->> 'evaluatorVersion') stored,
+  add column original_report jsonb
+    check (original_report is null or (jsonb_typeof(original_report) = 'object' and pg_column_size(original_report) <= 65536)),
+  add column review_revision integer not null default 0 check (review_revision between 0 and 1000),
+  add column reviewed_at timestamptz,
+  add column report_redacted_at timestamptz,
+  add constraint evaluation_results_id_org_key unique (id, organization_id);
+
+-- -----------------------------------------------------------------------------
+-- Review history (append-only)
+-- -----------------------------------------------------------------------------
+create table ngg_simulation.evaluation_reviews (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null,
+  evaluation_id uuid not null,
+  revision integer not null check (revision between 1 and 1000),
+  reviewer_user_id uuid references ngg_simulation.profiles (user_id) on delete set null,
+  reason text not null check (char_length(reason) between 3 and 1000),
+  changes jsonb not null
+    check (jsonb_typeof(changes) = 'array' and jsonb_array_length(changes) between 1 and 60
+           and pg_column_size(changes) <= 16384),
+  report jsonb not null check (jsonb_typeof(report) = 'object' and pg_column_size(report) <= 65536),
+  created_at timestamptz not null default now(),
+  foreign key (evaluation_id, organization_id)
+    references ngg_simulation.evaluation_results (id, organization_id) on delete cascade,
+  unique (evaluation_id, revision),
+  unique (id, organization_id)
+);
+comment on table ngg_simulation.evaluation_reviews is
+  'Append-only history of human reviews of an evaluation: reviewer, reason, changes and the resulting report. Written only by review_session_evaluation; read by organisation administrators and creators.';
+create index evaluation_reviews_org_idx on ngg_simulation.evaluation_reviews (organization_id);
+create index evaluation_reviews_reviewer_idx on ngg_simulation.evaluation_reviews (reviewer_user_id);
+
+create function ngg_simulation.guard_review_append_only()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if pg_catalog.current_setting('ngg_simulation.retention', true) is distinct from 'on' then
+    raise exception 'evaluation reviews are append-only' using errcode = 'NG409';
+  end if;
+  return new;
+end
+$$;
+create trigger evaluation_reviews_append_only before update on ngg_simulation.evaluation_reviews
+  for each row execute function ngg_simulation.guard_review_append_only();
+
+-- -----------------------------------------------------------------------------
+-- Creator-run evaluation of a finished session
+-- -----------------------------------------------------------------------------
+create function ngg_simulation.store_session_evaluation(
+  p_session_id uuid, p_report jsonb, p_overall_score numeric, p_passed boolean, p_criteria jsonb, p_generation jsonb
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  s ngg_simulation.simulation_sessions;
+  new_id uuid;
+begin
+  select * into s from ngg_simulation.simulation_sessions where id = p_session_id;
+  if not found or not ngg_simulation.has_org_role(s.organization_id, array['org_admin', 'creator']) then
+    raise exception 'session not found' using errcode = 'NG404';
+  end if;
+  if s.status = 'active' then
+    raise exception 'the conversation is still in progress' using errcode = 'NG409';
+  end if;
+  if p_report is null or jsonb_typeof(p_report) <> 'object' then
+    raise exception 'invalid report' using errcode = 'NG422';
+  end if;
+  select id into new_id from ngg_simulation.evaluation_results where session_id = s.id;
+  if found then
+    return new_id;
+  end if;
+  insert into ngg_simulation.evaluation_results
+    (session_id, organization_id, version_id, overall_score, passed, criteria, report, generation)
+  values (s.id, s.organization_id, s.version_id, p_overall_score, p_passed, coalesce(p_criteria, '[]'::jsonb),
+          p_report, p_generation)
+  returning id into new_id;
+  insert into ngg_simulation.usage_events (organization_id, session_id, event_type, provider_id, model, simulated)
+  values (s.organization_id, s.id, 'evaluation', p_generation ->> 'provider', p_generation ->> 'model',
+          coalesce((p_generation ->> 'simulated')::boolean, false));
+  perform ngg_simulation.write_audit('evaluation.create', 'evaluation_results', new_id::text, s.organization_id,
+    jsonb_build_object('session_id', s.id, 'evaluator_version', p_report ->> 'evaluatorVersion'));
+  return new_id;
+end
+$$;
+
+-- -----------------------------------------------------------------------------
+-- Human review: a new revision of the report, with the reason and the changes
+-- -----------------------------------------------------------------------------
+create function ngg_simulation.review_session_evaluation(
+  p_evaluation_id uuid, p_base_revision integer, p_report jsonb, p_overall_score numeric, p_passed boolean,
+  p_criteria jsonb, p_changes jsonb, p_reason text
+)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  e ngg_simulation.evaluation_results;
+  next_revision integer;
+  reason text := pg_catalog.btrim(coalesce(p_reason, ''));
+begin
+  select * into e from ngg_simulation.evaluation_results where id = p_evaluation_id for update;
+  if not found or not ngg_simulation.has_org_role(e.organization_id, array['org_admin', 'creator']) then
+    raise exception 'evaluation not found' using errcode = 'NG404';
+  end if;
+  if e.report is null then
+    raise exception 'this result has no report to review' using errcode = 'NG409';
+  end if;
+  if p_base_revision is distinct from e.review_revision then
+    raise exception 'the evaluation was changed by someone else' using errcode = 'NG409';
+  end if;
+  if pg_catalog.char_length(reason) < 3 or pg_catalog.char_length(reason) > 1000 then
+    raise exception 'a reason is required' using errcode = 'NG422';
+  end if;
+  if p_report is null or jsonb_typeof(p_report) <> 'object'
+     or p_changes is null or jsonb_typeof(p_changes) <> 'array' or jsonb_array_length(p_changes) = 0 then
+    raise exception 'invalid review' using errcode = 'NG422';
+  end if;
+  next_revision := e.review_revision + 1;
+  update ngg_simulation.evaluation_results
+     set original_report = coalesce(original_report, report),
+         report = p_report,
+         overall_score = p_overall_score,
+         passed = p_passed,
+         criteria = coalesce(p_criteria, '[]'::jsonb),
+         review_revision = next_revision,
+         reviewed_at = pg_catalog.now()
+   where id = e.id;
+  insert into ngg_simulation.evaluation_reviews
+    (organization_id, evaluation_id, revision, reviewer_user_id, reason, changes, report)
+  values (e.organization_id, e.id, next_revision, ngg_simulation.actor_user_id(), reason, p_changes, p_report);
+  perform ngg_simulation.write_audit('evaluation.review', 'evaluation_results', e.id::text, e.organization_id,
+    jsonb_build_object('session_id', e.session_id, 'revision', next_revision,
+                       'changes', jsonb_array_length(p_changes)));
+  return next_revision;
+end
+$$;
+
+-- -----------------------------------------------------------------------------
+-- Retention: quotations leave the report together with the transcript
+-- -----------------------------------------------------------------------------
+-- A report without its verbatim quotations: excerpts and alternatives are removed (and the
+-- Phase 7 format's evidence text and message references); scores and explanations are kept.
+create function ngg_simulation.redacted_report(p_report jsonb)
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select case
+    when p_report is null or jsonb_typeof(p_report) <> 'object' then p_report
+    when p_report ? 'schemaVersion' then
+      p_report || jsonb_build_object(
+        'criteria', coalesce((select jsonb_agg(c || '{"excerpts": []}'::jsonb)
+                              from jsonb_array_elements(p_report -> 'criteria') c), '[]'::jsonb),
+        'criticalMistakes', coalesce((select jsonb_agg(m || '{"excerpts": []}'::jsonb)
+                                      from jsonb_array_elements(p_report -> 'criticalMistakes') m), '[]'::jsonb),
+        'alternatives', '[]'::jsonb,
+        'evidenceRemoved', true)
+    else
+      p_report || jsonb_build_object(
+        'criteria', coalesce((select jsonb_agg(c || '{"evidence": "", "evidenceRefs": []}'::jsonb)
+                              from jsonb_array_elements(p_report -> 'criteria') c), '[]'::jsonb),
+        'criticalMistakes', coalesce((select jsonb_agg(m || '{"evidenceRefs": []}'::jsonb)
+                                      from jsonb_array_elements(p_report -> 'criticalMistakes') m), '[]'::jsonb))
+  end
+$$;
+
+create function ngg_simulation.redact_report_evidence()
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  lim ngg_simulation.app_limits := ngg_simulation.limits();
+  redacted_results integer;
+  redacted_reviews integer;
+begin
+  perform pg_catalog.set_config('ngg_simulation.retention', 'on', true);
+  with targets as (
+    select e.id from ngg_simulation.evaluation_results e
+      join ngg_simulation.simulation_sessions s on s.id = e.session_id
+     where s.transcript_purged_at is not null and e.report_redacted_at is null
+     limit lim.retention_batch_size
+  ), reviews as (
+    update ngg_simulation.evaluation_reviews r
+       set report = ngg_simulation.redacted_report(r.report)
+      from targets t where r.evaluation_id = t.id
+    returning 1
+  ), results as (
+    update ngg_simulation.evaluation_results e
+       set report = ngg_simulation.redacted_report(e.report),
+           original_report = ngg_simulation.redacted_report(e.original_report),
+           report_redacted_at = pg_catalog.now()
+      from targets t where e.id = t.id
+    returning 1
+  )
+  select (select count(*) from results), (select count(*) from reviews) into redacted_results, redacted_reviews;
+  perform pg_catalog.set_config('ngg_simulation.retention', 'off', true);
+  return jsonb_build_object('redacted_reports', redacted_results, 'redacted_reviews', redacted_reviews);
+end
+$$;
+
+-- -----------------------------------------------------------------------------
+-- Privileges and row level security
+-- -----------------------------------------------------------------------------
+revoke all on all tables in schema ngg_simulation from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.guard_review_append_only() from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.store_session_evaluation(uuid, jsonb, numeric, boolean, jsonb, jsonb) from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.review_session_evaluation(uuid, integer, jsonb, numeric, boolean, jsonb, jsonb, text) from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.redacted_report(jsonb) from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.redact_report_evidence() from public, anon, authenticated, service_role;
+
+grant execute on function ngg_simulation.store_session_evaluation(uuid, jsonb, numeric, boolean, jsonb, jsonb) to ngg_simulation_api;
+grant execute on function ngg_simulation.review_session_evaluation(uuid, integer, jsonb, numeric, boolean, jsonb, jsonb, text) to ngg_simulation_api;
+grant execute on function ngg_simulation.redact_report_evidence() to ngg_simulation_api;
+
+grant select on ngg_simulation.evaluation_reviews to ngg_simulation_api;
+
+alter table ngg_simulation.evaluation_reviews enable row level security;
+create policy evaluation_reviews_read on ngg_simulation.evaluation_reviews for select to ngg_simulation_api
+  using (organization_id in (select ngg_simulation.actor_org_ids(array['org_admin', 'creator'])));
+-- <<< 20261130120000_ngg_simulation_evaluation.sql
+
+-- >>> 20261201120000_ngg_simulation_workshops.sql (sha256 a9922d1be57c106051f4867bf71b20404676c6d1374a1ea5b6e48426e1c4a9da)
+-- =============================================================================
+-- NGG Simulation Studio · migration 10 · Workshop Mode: admission control and scheduling
+--
+-- Effect on other applications: none. Creates one table and ten functions
+-- inside schema ngg_simulation, and adds columns to NGG's own workshops and
+-- simulation_sessions tables. No data is changed. Nothing outside schema ngg_simulation is
+-- created or altered.
+--
+-- What it adds:
+--   * Workshop configuration: the published version, expected participants, expected
+--     duration, a turn limit, the admission policy and rate, evaluation timing, a request
+--     budget, and the facilitator's switches (admissions paused, evaluations deferred or
+--     released). The existing `capacity` column is the maximum of simultaneous participants.
+--   * workshop_admissions: the waiting room. A participant who cannot be admitted yet holds a
+--     ticket (only its hash is stored) and keeps their place; tickets are admitted in order of
+--     arrival among participants who are still present, under a lock on the workshop row, so
+--     concurrent requests can never admit more than the free slots.
+--   * Sessions snapshot their turn limit at admission (max_turns): lowering a workshop's limit
+--     never shortens a conversation in progress. Sessions also record when feedback was
+--     requested and whether the facilitator cancelled it; a finished session without a result
+--     is a pending evaluation, so pending work is durable without a job table.
+--   * participant_evaluation_gate: whether a participant's feedback may be prepared now
+--     (immediately, after dialogue demand decreases, or when the facilitator releases it).
+--   * workshop_control and cancel_workshop_evaluations: audited facilitator controls.
+--   * session_limits: the database limits that capacity planning must respect.
+--   * participant_workshop_budget: the request budget of the participant's workshop, so the
+--     API can charge every AI request of the workshop against it.
+--   * purge_workshop_tickets: waiting-room tickets are deleted seven days after the workshop
+--     ends (run by the scheduled retention job).
+--
+-- Apply manually after review. On a project where migrations 1-9 are applied, run
+-- supabase/bundle/upgrade_20261201120000_workshops.sql.
+-- =============================================================================
+
+do $guard$
+begin
+  if not exists (select 1 from ngg_simulation.schema_migrations where version = '20261130120000') then
+    raise exception 'apply migration 20261130120000 (evaluation) first';
+  end if;
+  if exists (select 1 from ngg_simulation.schema_migrations where version = '20261201120000') then
+    raise exception 'migration 20261201120000 was already applied';
+  end if;
+  if exists (
+    select 1 from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'ngg_simulation' and c.relname = 'workshop_admissions'
+  ) then
+    raise exception 'ngg_simulation.workshop_admissions already exists';
+  end if;
+end
+$guard$;
+insert into ngg_simulation.schema_migrations (version, name) values ('20261201120000', 'workshops');
+
+-- -----------------------------------------------------------------------------
+-- Workshop configuration and the facilitator's switches
+-- -----------------------------------------------------------------------------
+alter table ngg_simulation.workshops
+  add column version_id uuid,
+  add column expected_participants integer check (expected_participants between 1 and 500),
+  add column expected_duration_minutes integer check (expected_duration_minutes between 5 and 240),
+  add column max_turns integer check (max_turns between 2 and 60),
+  add column admission_policy text not null default 'open'
+    check (admission_policy in ('open', 'gradual', 'manual')),
+  add column admission_rate_per_minute integer not null default 5
+    check (admission_rate_per_minute between 1 and 60),
+  add column admission_paused boolean not null default false,
+  add column admit_quota integer not null default 0 check (admit_quota between 0 and 500),
+  add column evaluation_timing text not null default 'immediate'
+    check (evaluation_timing in ('immediate', 'after_dialogue', 'manual')),
+  add column evaluations_paused boolean not null default false,
+  add column evaluations_released_at timestamptz,
+  add column request_budget integer check (request_budget between 10 and 100000),
+  add column opened_at timestamptz,
+  add column closed_at timestamptz,
+  add constraint workshops_version_fkey foreign key (version_id, organization_id)
+    references ngg_simulation.simulation_versions (id, organization_id) on delete restrict;
+create index workshops_version_idx on ngg_simulation.workshops (version_id);
+
+alter table ngg_simulation.simulation_sessions
+  add column max_turns integer check (max_turns between 1 and 200),
+  add column evaluation_requested_at timestamptz,
+  add column evaluation_cancelled_at timestamptz;
+create index simulation_sessions_workshop_status_idx
+  on ngg_simulation.simulation_sessions (workshop_id, status);
+
+-- -----------------------------------------------------------------------------
+-- Waiting room
+-- -----------------------------------------------------------------------------
+create table ngg_simulation.workshop_admissions (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null,
+  workshop_id uuid not null,
+  link_id uuid not null,
+  ticket_hash bytea not null unique check (octet_length(ticket_hash) = 32),
+  participant_alias text check (char_length(participant_alias) between 1 and 60),
+  status text not null default 'waiting' check (status in ('waiting', 'admitted', 'left', 'cancelled')),
+  session_id uuid,
+  created_at timestamptz not null default now(),
+  last_seen_at timestamptz not null default now(),
+  admitted_at timestamptz,
+  foreign key (workshop_id, organization_id)
+    references ngg_simulation.workshops (id, organization_id) on delete cascade,
+  foreign key (link_id, organization_id)
+    references ngg_simulation.participant_links (id, organization_id) on delete cascade,
+  foreign key (session_id, organization_id)
+    references ngg_simulation.simulation_sessions (id, organization_id) on delete set null (session_id),
+  unique (id, organization_id)
+);
+comment on table ngg_simulation.workshop_admissions is
+  'Waiting-room tickets of workshop participants (hash only). Written only by workshop_admission and workshop_control; read by organisation members.';
+create index workshop_admissions_queue_idx
+  on ngg_simulation.workshop_admissions (workshop_id, status, created_at, id);
+create index workshop_admissions_org_idx on ngg_simulation.workshop_admissions (organization_id);
+create index workshop_admissions_link_idx on ngg_simulation.workshop_admissions (link_id);
+create index workshop_admissions_session_idx on ngg_simulation.workshop_admissions (session_id);
+
+-- The admission state of a workshop, as participants and facilitators see it.
+create function ngg_simulation.workshop_state(w ngg_simulation.workshops)
+returns text
+language sql
+stable
+set search_path = ''
+as $$
+  select case
+    when w.status = 'cancelled' then 'cancelled'
+    when w.status = 'closed' then 'closed'
+    when pg_catalog.now() > w.ends_at then 'expired'
+    when w.status = 'planned' or pg_catalog.now() < w.starts_at then 'not_started'
+    when w.admission_paused then 'paused'
+    else 'open'
+  end
+$$;
+
+-- Admission to a workshop through its link (anonymous, like start_session). Returns 'admitted'
+-- with the new session, or the waiting state with the participant's place in the queue.
+create function ngg_simulation.workshop_admission(
+  p_link_token_hash bytea, p_ticket_hash bytea, p_session_token_hash bytea, p_participant_alias text
+)
+returns table (status text, queue_position integer, session_id uuid, expires_at timestamptz)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  lim ngg_simulation.app_limits := ngg_simulation.limits();
+  l ngg_simulation.participant_links;
+  w ngg_simulation.workshops;
+  t ngg_simulation.workshop_admissions;
+  st text;
+  state text;
+  ahead integer;
+  active integer;
+  active_total integer;
+  active_org integer;
+  redeemed integer;
+  allowance integer;
+  admitted_recently integer;
+  version_turns integer;
+  started record;
+  idle_cutoff timestamptz := pg_catalog.now() - pg_catalog.make_interval(mins => lim.session_idle_timeout_minutes);
+  present_cutoff timestamptz := pg_catalog.now() - pg_catalog.make_interval(secs => 90);
+begin
+  if p_ticket_hash is null or pg_catalog.octet_length(p_ticket_hash) <> 32
+     or p_session_token_hash is null or pg_catalog.octet_length(p_session_token_hash) <> 32 then
+    raise exception 'invalid token' using errcode = 'NG422';
+  end if;
+  select * into l from ngg_simulation.participant_links pl where pl.token_hash = p_link_token_hash;
+  if not found then
+    return query select 'not_found'::text, null::integer, null::uuid, null::timestamptz;
+    return;
+  end if;
+  if l.workshop_id is null then
+    return query select 'not_workshop'::text, null::integer, null::uuid, null::timestamptz;
+    return;
+  end if;
+  st := ngg_simulation.link_status(l);
+  if st in ('revoked', 'expired', 'exhausted', 'unavailable') then
+    return query select st, null::integer, null::uuid, null::timestamptz;
+    return;
+  end if;
+
+  -- One admission decision at a time per workshop: concurrent requests queue here.
+  select * into w from ngg_simulation.workshops ws where ws.id = l.workshop_id for update;
+  state := ngg_simulation.workshop_state(w);
+
+  select * into t from ngg_simulation.workshop_admissions a where a.ticket_hash = p_ticket_hash;
+  if found and t.workshop_id <> w.id then
+    raise exception 'ticket belongs to another workshop' using errcode = 'NG409';
+  end if;
+  if found and t.status = 'admitted' and t.session_id is not null then
+    -- The admitted participant asks again (for example the answer was lost): the session's
+    -- credential moves to this request, which holds the same ticket.
+    update ngg_simulation.simulation_sessions s set session_token_hash = p_session_token_hash
+     where s.id = t.session_id;
+    return query select 'admitted'::text, null::integer, t.session_id,
+      (select s.expires_at from ngg_simulation.simulation_sessions s where s.id = t.session_id);
+    return;
+  end if;
+  if found and t.status = 'cancelled' then
+    -- Turned away by the facilitator (cancel_waiting) or by closing the workshop.
+    return query select (case when state in ('closed', 'expired', 'cancelled') then 'closed' else 'full' end)::text,
+      null::integer, null::uuid, null::timestamptz;
+    return;
+  end if;
+
+  if not found then
+    if state in ('closed', 'expired', 'cancelled') then
+      return query select 'closed'::text, null::integer, null::uuid, null::timestamptz;
+      return;
+    end if;
+    if not ngg_simulation.consume_quota('link:' || l.id::text, 'tickets', 60, lim.link_redemptions_per_minute * 3) then
+      return query select 'rate_limited'::text, null::integer, null::uuid, null::timestamptz;
+      return;
+    end if;
+    if (select count(*) from ngg_simulation.workshop_admissions a
+         where a.workshop_id = w.id and a.status = 'waiting') >= 1000 then
+      return query select 'full'::text, null::integer, null::uuid, null::timestamptz;
+      return;
+    end if;
+    insert into ngg_simulation.workshop_admissions
+      (organization_id, workshop_id, link_id, ticket_hash, participant_alias)
+    values (w.organization_id, w.id, l.id, p_ticket_hash,
+            nullif(pg_catalog.btrim(coalesce(p_participant_alias, '')), ''))
+    returning * into t;
+  elsif t.status = 'left' then
+    -- A participant who left and returns joins the end of the queue.
+    update ngg_simulation.workshop_admissions a
+       set status = 'waiting', created_at = pg_catalog.now(), last_seen_at = pg_catalog.now()
+     where a.id = t.id returning * into t;
+  else
+    -- Each ticket may ask at most as often as a session may make requests: a page that asks
+    -- too often is told to slow down and keeps its place.
+    if not ngg_simulation.consume_quota('ticket:' || t.id::text, 'polls', 60, lim.requests_per_minute_per_session) then
+      return query select 'rate_limited'::text, null::integer, null::uuid, null::timestamptz;
+      return;
+    end if;
+    update ngg_simulation.workshop_admissions a set last_seen_at = pg_catalog.now()
+     where a.id = t.id returning * into t;
+  end if;
+
+  -- Participants ahead in the queue who are still present (seen in the last 90 seconds).
+  select count(*) into ahead
+    from ngg_simulation.workshop_admissions a
+   where a.workshop_id = w.id and a.status = 'waiting' and a.last_seen_at > present_cutoff
+     and (a.created_at, a.id) < (t.created_at, t.id);
+
+  if state in ('closed', 'expired', 'cancelled') then
+    return query select 'closed'::text, null::integer, null::uuid, null::timestamptz;
+    return;
+  end if;
+  if state = 'not_started' then
+    return query select 'not_started'::text, ahead + 1, null::uuid, null::timestamptz;
+    return;
+  end if;
+  if state = 'paused' then
+    return query select 'paused'::text, ahead + 1, null::uuid, null::timestamptz;
+    return;
+  end if;
+
+  select count(*) filter (where s.workshop_id = w.id),
+         count(*),
+         count(*) filter (where s.organization_id = w.organization_id)
+    into active, active_total, active_org
+    from ngg_simulation.simulation_sessions s
+   where s.status = 'active'
+     and s.last_activity_at > idle_cutoff and s.expires_at > pg_catalog.now();
+  -- Places are given in queue order only while start_session can succeed: the database's own
+  -- concurrent-session limits and the link's admissions per minute bound the allowance too, so a
+  -- place is never taken by whoever happens to ask first.
+  select coalesce(sum(q.count), 0)::integer into redeemed
+    from ngg_simulation.quota_counters q
+   where q.scope = 'link:' || l.id::text and q.metric = 'redemptions' and q.window_seconds = 60
+     and q.window_start = pg_catalog.to_timestamp(
+           pg_catalog.floor(extract(epoch from pg_catalog.now()) / 60) * 60);
+  allowance := greatest(least(w.capacity - active,
+                              lim.max_concurrent_sessions - active_total,
+                              lim.max_concurrent_sessions_per_org - active_org,
+                              lim.link_redemptions_per_minute - redeemed), 0);
+  if w.admission_policy = 'gradual' then
+    select count(*) into admitted_recently from ngg_simulation.workshop_admissions a
+     where a.workshop_id = w.id and a.status = 'admitted'
+       and a.admitted_at > pg_catalog.now() - pg_catalog.make_interval(secs => 60);
+    allowance := least(allowance, greatest(w.admission_rate_per_minute - admitted_recently, 0));
+  elsif w.admission_policy = 'manual' then
+    allowance := least(allowance, w.admit_quota);
+  end if;
+  if ahead >= allowance then
+    return query select 'waiting'::text, ahead + 1, null::uuid, null::timestamptz;
+    return;
+  end if;
+
+  select * into started from ngg_simulation.start_session(p_link_token_hash, p_session_token_hash, t.participant_alias);
+  if started.status <> 'ok' then
+    return query select (case when started.status in ('capacity', 'rate_limited') then 'waiting'
+                              when started.status = 'workshop_closed' then 'closed'
+                              else 'full' end)::text,
+                        ahead + 1, null::uuid, null::timestamptz;
+    return;
+  end if;
+
+  select v.max_turns into version_turns from ngg_simulation.simulation_versions v where v.id = l.version_id;
+  update ngg_simulation.simulation_sessions s
+     set max_turns = least(coalesce(w.max_turns, version_turns), version_turns, lim.max_turns_per_session)
+   where s.id = started.session_id;
+  update ngg_simulation.workshop_admissions a
+     set status = 'admitted', session_id = started.session_id, admitted_at = pg_catalog.now()
+   where a.id = t.id;
+  if w.admission_policy = 'manual' then
+    update ngg_simulation.workshops ws set admit_quota = greatest(ws.admit_quota - 1, 0) where ws.id = w.id;
+  end if;
+  return query select 'admitted'::text, null::integer, started.session_id, started.expires_at;
+end
+$$;
+
+-- A waiting participant leaves the queue (anonymous; the ticket is the credential).
+create function ngg_simulation.workshop_ticket_leave(p_ticket_hash bytea)
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  update ngg_simulation.workshop_admissions set status = 'left'
+   where ticket_hash = p_ticket_hash and status = 'waiting'
+$$;
+
+-- The workshop state behind a link, for the participant's first page (anonymous).
+create function ngg_simulation.workshop_link_state(p_link_token_hash bytea)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select ngg_simulation.workshop_state(w)
+    from ngg_simulation.participant_links l
+    join ngg_simulation.workshops w on w.id = l.workshop_id
+   where l.token_hash = p_link_token_hash
+$$;
+
+-- -----------------------------------------------------------------------------
+-- Evaluation scheduling
+-- -----------------------------------------------------------------------------
+-- Whether the current participant's feedback may be prepared now. Records the first request.
+create function ngg_simulation.participant_evaluation_gate()
+returns table (allowed boolean, reason text)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  lim ngg_simulation.app_limits := ngg_simulation.limits();
+  s ngg_simulation.simulation_sessions := ngg_simulation.require_participant_session(false);
+  w ngg_simulation.workshops;
+  active integer;
+begin
+  if s.evaluation_requested_at is null then
+    update ngg_simulation.simulation_sessions ss set evaluation_requested_at = pg_catalog.now()
+     where ss.id = s.id;
+  end if;
+  if s.evaluation_cancelled_at is not null then
+    return query select false, 'cancelled'::text;
+    return;
+  end if;
+  if s.workshop_id is null then
+    return query select true, 'immediate'::text;
+    return;
+  end if;
+  select * into w from ngg_simulation.workshops ws where ws.id = s.workshop_id;
+  if w.evaluations_paused then
+    return query select false, 'paused'::text;
+    return;
+  end if;
+  if w.evaluation_timing = 'immediate' or w.evaluations_released_at is not null then
+    return query select true, 'immediate'::text;
+    return;
+  end if;
+  if w.evaluation_timing = 'manual' then
+    return query select false, 'facilitator'::text;
+    return;
+  end if;
+  -- after_dialogue: once active conversations drop to a quarter of the simultaneous limit,
+  -- or the workshop no longer admits anyone.
+  select count(*) into active from ngg_simulation.simulation_sessions ss
+   where ss.workshop_id = w.id and ss.status = 'active'
+     and ss.last_activity_at > pg_catalog.now() - pg_catalog.make_interval(mins => lim.session_idle_timeout_minutes)
+     and ss.expires_at > pg_catalog.now();
+  if active <= w.capacity / 4 or ngg_simulation.workshop_state(w) in ('closed', 'expired', 'cancelled') then
+    return query select true, 'immediate'::text;
+    return;
+  end if;
+  return query select false, 'after_dialogue'::text;
+end
+$$;
+
+-- The request budget and turn limit of the current participant's workshop (no row outside a
+-- workshop). The turn limit applies to sessions without a snapshot (a restarted session).
+create function ngg_simulation.participant_workshop_budget()
+returns table (workshop_id uuid, request_budget integer, max_turns integer)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select w.id, w.request_budget, w.max_turns
+    from ngg_simulation.simulation_sessions s
+    join ngg_simulation.workshops w on w.id = s.workshop_id
+   where s.id = ngg_simulation.current_participant_session()
+$$;
+
+-- -----------------------------------------------------------------------------
+-- Facilitator controls (audited). None of them shortens a conversation in progress.
+-- -----------------------------------------------------------------------------
+create function ngg_simulation.workshop_control(p_workshop_id uuid, p_action text, p_value integer)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  w ngg_simulation.workshops;
+begin
+  select * into w from ngg_simulation.workshops ws where ws.id = p_workshop_id for update;
+  if not found or not ngg_simulation.has_org_role(w.organization_id, array['org_admin', 'creator']) then
+    raise exception 'workshop not found' using errcode = 'NG404';
+  end if;
+  if w.status = 'cancelled' or (w.status = 'closed' and p_action not in
+       ('defer_evaluations', 'resume_evaluations', 'release_evaluations', 'cancel_waiting', 'set_budget')) then
+    raise exception 'the workshop is closed' using errcode = 'NG409';
+  end if;
+  if p_action in ('admit', 'set_simultaneous', 'set_rate', 'set_budget')
+     and (p_value is null or p_value < 1) then
+    raise exception 'a positive value is required' using errcode = 'NG422';
+  end if;
+
+  if p_action = 'open' then
+    if w.version_id is null or w.request_budget is null or w.expected_participants is null then
+      raise exception 'the workshop is not configured' using errcode = 'NG409';
+    end if;
+    update ngg_simulation.workshops set status = 'open', opened_at = coalesce(opened_at, pg_catalog.now())
+     where id = w.id;
+  elsif p_action = 'pause_admissions' then
+    update ngg_simulation.workshops set admission_paused = true where id = w.id;
+  elsif p_action = 'resume_admissions' then
+    update ngg_simulation.workshops set admission_paused = false where id = w.id;
+  elsif p_action = 'close' then
+    update ngg_simulation.workshops set status = 'closed', closed_at = pg_catalog.now() where id = w.id;
+    update ngg_simulation.workshop_admissions set status = 'cancelled'
+     where workshop_id = w.id and status = 'waiting';
+  elsif p_action = 'admit' then
+    update ngg_simulation.workshops set admit_quota = least(admit_quota + p_value, 500) where id = w.id;
+  elsif p_action = 'set_simultaneous' then
+    if p_value > 500 then raise exception 'too many' using errcode = 'NG422'; end if;
+    update ngg_simulation.workshops set capacity = p_value where id = w.id;
+  elsif p_action = 'set_rate' then
+    if p_value > 60 then raise exception 'too many' using errcode = 'NG422'; end if;
+    update ngg_simulation.workshops set admission_rate_per_minute = p_value where id = w.id;
+  elsif p_action = 'set_budget' then
+    if p_value < 10 or p_value > 100000 then raise exception 'out of range' using errcode = 'NG422'; end if;
+    update ngg_simulation.workshops set request_budget = p_value where id = w.id;
+  elsif p_action = 'defer_evaluations' then
+    update ngg_simulation.workshops set evaluations_paused = true where id = w.id;
+  elsif p_action = 'resume_evaluations' then
+    update ngg_simulation.workshops set evaluations_paused = false where id = w.id;
+  elsif p_action = 'release_evaluations' then
+    update ngg_simulation.workshops
+       set evaluations_released_at = pg_catalog.now(), evaluations_paused = false
+     where id = w.id;
+  elsif p_action = 'cancel_waiting' then
+    update ngg_simulation.workshop_admissions set status = 'cancelled'
+     where workshop_id = w.id and status = 'waiting';
+  else
+    raise exception 'unknown action' using errcode = 'NG422';
+  end if;
+  perform ngg_simulation.write_audit('workshop.' || p_action, 'workshops', w.id::text, w.organization_id,
+    jsonb_build_object('value', p_value));
+end
+$$;
+
+-- Feedback not yet prepared for the workshop's finished sessions is not prepared (all of them,
+-- or the listed ones). Conversations in progress are not affected. Returns the number of
+-- sessions affected.
+create function ngg_simulation.cancel_workshop_evaluations(p_workshop_id uuid, p_session_ids uuid[])
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  w ngg_simulation.workshops;
+  affected integer;
+begin
+  select * into w from ngg_simulation.workshops ws where ws.id = p_workshop_id;
+  if not found or not ngg_simulation.has_org_role(w.organization_id, array['org_admin', 'creator']) then
+    raise exception 'workshop not found' using errcode = 'NG404';
+  end if;
+  update ngg_simulation.simulation_sessions s
+     set evaluation_cancelled_at = pg_catalog.now()
+   where s.workshop_id = w.id
+     and s.status <> 'active'
+     and s.evaluation_cancelled_at is null
+     and (p_session_ids is null or s.id = any (p_session_ids))
+     and not exists (select 1 from ngg_simulation.evaluation_results e where e.session_id = s.id);
+  get diagnostics affected = row_count;
+  perform ngg_simulation.write_audit('workshop.cancel_evaluations', 'workshops', w.id::text, w.organization_id,
+    jsonb_build_object('sessions', affected));
+  return affected;
+end
+$$;
+
+-- The database limits that bound a workshop (for capacity planning; no sensitive values).
+create function ngg_simulation.session_limits()
+returns table (max_concurrent_sessions integer, max_concurrent_sessions_per_org integer,
+               max_sessions_per_org_per_day integer, max_turns_per_session integer,
+               requests_per_minute_per_session integer, session_idle_timeout_minutes integer,
+               link_redemptions_per_minute integer)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select l.max_concurrent_sessions, l.max_concurrent_sessions_per_org, l.max_sessions_per_org_per_day,
+         l.max_turns_per_session, l.requests_per_minute_per_session, l.session_idle_timeout_minutes,
+         l.link_redemptions_per_minute
+    from ngg_simulation.app_limits l
+$$;
+
+-- Waiting-room tickets are deleted seven days after their workshop ends.
+create function ngg_simulation.purge_workshop_tickets()
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  removed integer;
+begin
+  delete from ngg_simulation.workshop_admissions a
+   using ngg_simulation.workshops w
+   where w.id = a.workshop_id and w.ends_at < pg_catalog.now() - pg_catalog.make_interval(days => 7);
+  get diagnostics removed = row_count;
+  return removed;
+end
+$$;
+
+-- -----------------------------------------------------------------------------
+-- Privileges and row level security
+-- -----------------------------------------------------------------------------
+revoke all on all tables in schema ngg_simulation from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.workshop_state(ngg_simulation.workshops) from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.workshop_admission(bytea, bytea, bytea, text) from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.workshop_ticket_leave(bytea) from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.workshop_link_state(bytea) from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.participant_evaluation_gate() from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.participant_workshop_budget() from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.workshop_control(uuid, text, integer) from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.cancel_workshop_evaluations(uuid, uuid[]) from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.session_limits() from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.purge_workshop_tickets() from public, anon, authenticated, service_role;
+
+grant execute on function ngg_simulation.workshop_state(ngg_simulation.workshops) to ngg_simulation_api;
+grant execute on function ngg_simulation.workshop_admission(bytea, bytea, bytea, text) to ngg_simulation_api;
+grant execute on function ngg_simulation.workshop_ticket_leave(bytea) to ngg_simulation_api;
+grant execute on function ngg_simulation.workshop_link_state(bytea) to ngg_simulation_api;
+grant execute on function ngg_simulation.participant_evaluation_gate() to ngg_simulation_api;
+grant execute on function ngg_simulation.participant_workshop_budget() to ngg_simulation_api;
+grant execute on function ngg_simulation.workshop_control(uuid, text, integer) to ngg_simulation_api;
+grant execute on function ngg_simulation.cancel_workshop_evaluations(uuid, uuid[]) to ngg_simulation_api;
+grant execute on function ngg_simulation.session_limits() to ngg_simulation_api;
+grant execute on function ngg_simulation.purge_workshop_tickets() to ngg_simulation_api;
+
+grant insert (version_id, expected_participants, expected_duration_minutes, max_turns, admission_policy,
+              admission_rate_per_minute, evaluation_timing, request_budget)
+  on ngg_simulation.workshops to ngg_simulation_api;
+grant update (version_id, expected_participants, expected_duration_minutes, max_turns, admission_policy,
+              admission_rate_per_minute, evaluation_timing, request_budget)
+  on ngg_simulation.workshops to ngg_simulation_api;
+grant select (max_turns, evaluation_requested_at, evaluation_cancelled_at)
+  on ngg_simulation.simulation_sessions to ngg_simulation_api;
+grant select (id, organization_id, workshop_id, link_id, participant_alias, status, session_id, created_at,
+              last_seen_at, admitted_at)
+  on ngg_simulation.workshop_admissions to ngg_simulation_api;
+
+alter table ngg_simulation.workshop_admissions enable row level security;
+create policy workshop_admissions_read on ngg_simulation.workshop_admissions for select to ngg_simulation_api
+  using (organization_id in (select ngg_simulation.actor_org_ids(array['org_admin', 'creator', 'viewer'])));
+-- <<< 20261201120000_ngg_simulation_workshops.sql
+
+-- >>> 20261202120000_ngg_simulation_access.sql (sha256 babf4facb0e03ed79a7d39c183b4696eed0e9c46dd2b9fedb20252f68a465115)
+-- =============================================================================
+-- NGG Simulation Studio · migration 11 · Publishing, secure participant access and branding
+--
+-- Effect on other applications: none. Creates one table and ten functions inside schema
+-- ngg_simulation, and adds columns to NGG's own participant_links and simulation_sessions
+-- tables. No data is changed. Nothing outside schema ngg_simulation is created or altered.
+--
+-- What it adds:
+--   * Link options: an optional access code (only a salted hash is stored; failed attempts
+--     lock the code for 15 minutes after 20 failures), sign-in required (the participant must
+--     be a member of the link's organisation), a limit on conversations in progress through
+--     the link, and a restart allowance per link.
+--   * enter_link: the one entry point for participants. It checks the code, the sign-in and
+--     the link's concurrency under the same advisory lock as start_session, then starts a
+--     session ('started') or, for a workshop link, admits through the workshop's waiting room
+--     ('admitted', 'waiting', ...).
+--   * restart_link_session: a restart within the link's allowance; it keeps the signed-in
+--     participant on the new session.
+--   * organization_branding: display name, primary colour, welcome and completion messages,
+--     a small logo (PNG, JPEG or WebP, at most 200 KB, stored in the table so anonymous
+--     participants can see it without storage access) and an organisation's own, shorter
+--     transcript retention. Organisation administrators edit it; members read it.
+--   * link_access, link_branding, link_logo, participant_branding, participant_logo: what a
+--     public client may know about a link (no configuration, no internal identifiers).
+--   * unpublish_simulation: retires every published version of a simulation; links stop
+--     admitting new participants; sessions already started keep their version.
+--   * participant_delete_session: a participant deletes their own conversation, feedback,
+--     nickname and session notes.
+--   * apply_organization_retention: shorter retention per organisation, run by the job; it
+--     also clears session notes of every session whose transcript has been removed.
+--
+-- Apply manually after review. On a project where migrations 1-10 are applied, run
+-- supabase/bundle/upgrade_20261202120000_access.sql.
+-- =============================================================================
+
+do $guard$
+begin
+  if not exists (select 1 from ngg_simulation.schema_migrations where version = '20261201120000') then
+    raise exception 'apply migration 20261201120000 (workshops) first';
+  end if;
+  if exists (select 1 from ngg_simulation.schema_migrations where version = '20261202120000') then
+    raise exception 'migration 20261202120000 was already applied';
+  end if;
+  if exists (
+    select 1 from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'ngg_simulation' and c.relname = 'organization_branding'
+  ) then
+    raise exception 'ngg_simulation.organization_branding already exists';
+  end if;
+end
+$guard$;
+insert into ngg_simulation.schema_migrations (version, name) values ('20261202120000', 'access');
+
+-- -----------------------------------------------------------------------------
+-- Link options and session columns
+-- -----------------------------------------------------------------------------
+alter table ngg_simulation.participant_links
+  add column access_code_hash bytea check (access_code_hash is null or octet_length(access_code_hash) = 32),
+  add column access_code_salt bytea check (access_code_salt is null or octet_length(access_code_salt) = 16),
+  add column require_sign_in boolean not null default false,
+  add column max_concurrent integer check (max_concurrent between 1 and 500),
+  add column max_restarts integer check (max_restarts between 0 and 10),
+  add constraint participant_links_access_code_pair
+    check ((access_code_hash is null) = (access_code_salt is null));
+
+alter table ngg_simulation.simulation_sessions
+  add column participant_user_id uuid references ngg_simulation.profiles (user_id) on delete set null,
+  add column deleted_by_participant_at timestamptz;
+create index simulation_sessions_participant_user_idx
+  on ngg_simulation.simulation_sessions (participant_user_id);
+create index simulation_sessions_link_status_idx
+  on ngg_simulation.simulation_sessions (link_id, status);
+
+-- -----------------------------------------------------------------------------
+-- Organisation branding and retention
+-- -----------------------------------------------------------------------------
+create table ngg_simulation.organization_branding (
+  organization_id uuid primary key references ngg_simulation.organizations (id) on delete cascade,
+  display_name text check (char_length(display_name) between 1 and 80),
+  primary_color text check (primary_color ~ '^#[0-9a-f]{6}$'),
+  welcome_message text check (char_length(welcome_message) between 1 and 600),
+  completion_message text check (char_length(completion_message) between 1 and 600),
+  logo bytea check (logo is null or octet_length(logo) between 1 and 204800),
+  logo_mime text check (logo_mime in ('image/png', 'image/jpeg', 'image/webp')),
+  logo_updated_at timestamptz,
+  transcript_retention_days integer check (transcript_retention_days between 7 and 3650),
+  updated_at timestamptz not null default now(),
+  updated_by uuid references ngg_simulation.profiles (user_id) on delete set null,
+  check ((logo is null) = (logo_mime is null))
+);
+comment on table ngg_simulation.organization_branding is
+  'Participant-facing identity of an organisation (NGG is the default) and its own shorter transcript retention. Organisation administrators write it; members read it; public clients see it only through link_branding and link_logo.';
+create index organization_branding_updated_by_idx on ngg_simulation.organization_branding (updated_by);
+create trigger organization_branding_touch before update on ngg_simulation.organization_branding
+  for each row execute function ngg_simulation.touch_updated_at();
+
+-- -----------------------------------------------------------------------------
+-- What a public client may know about a link
+-- -----------------------------------------------------------------------------
+
+-- Whether the link needs a code or a sign-in, and the salt to hash a code with.
+create function ngg_simulation.link_access(p_link_token_hash bytea)
+returns table (status text, requires_code boolean, code_salt bytea, require_sign_in boolean)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select ngg_simulation.link_status(l), l.access_code_hash is not null, l.access_code_salt, l.require_sign_in
+    from ngg_simulation.participant_links l
+   where l.token_hash = p_link_token_hash
+$$;
+
+-- The organisation's participant-facing identity and the effective transcript retention.
+create function ngg_simulation.link_branding(p_link_token_hash bytea)
+returns table (display_name text, primary_color text, welcome_message text, completion_message text,
+               has_logo boolean, logo_updated_at timestamptz, retention_days integer)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select b.display_name, b.primary_color, b.welcome_message, b.completion_message,
+         b.logo is not null, b.logo_updated_at,
+         least(coalesce(b.transcript_retention_days, lim.transcript_retention_days), lim.transcript_retention_days)
+    from ngg_simulation.participant_links l
+    cross join ngg_simulation.limits() lim
+    left join ngg_simulation.organization_branding b on b.organization_id = l.organization_id
+   where l.token_hash = p_link_token_hash and l.revoked_at is null
+$$;
+
+create function ngg_simulation.link_logo(p_link_token_hash bytea)
+returns table (logo bytea, logo_mime text)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select b.logo, b.logo_mime
+    from ngg_simulation.participant_links l
+    join ngg_simulation.organization_branding b on b.organization_id = l.organization_id
+   where l.token_hash = p_link_token_hash and l.revoked_at is null and b.logo is not null
+$$;
+
+-- The logo for the current participant session's organisation.
+create function ngg_simulation.participant_logo()
+returns table (logo bytea, logo_mime text)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select b.logo, b.logo_mime
+    from ngg_simulation.simulation_sessions s
+    join ngg_simulation.organization_branding b on b.organization_id = s.organization_id
+   where s.id = ngg_simulation.current_participant_session() and b.logo is not null
+$$;
+
+-- The same identity for the current participant session (the completion message).
+create function ngg_simulation.participant_branding()
+returns table (display_name text, primary_color text, welcome_message text, completion_message text,
+               has_logo boolean, logo_updated_at timestamptz, retention_days integer,
+               max_restarts integer, restarts_left integer, removed boolean)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select b.display_name, b.primary_color, b.welcome_message, b.completion_message,
+         b.logo is not null, b.logo_updated_at,
+         least(coalesce(b.transcript_retention_days, lim.transcript_retention_days), lim.transcript_retention_days),
+         coalesce(l.max_restarts, lim.max_restarts_per_session),
+         greatest(coalesce(l.max_restarts, lim.max_restarts_per_session) - s.restart_count, 0),
+         s.deleted_by_participant_at is not null
+    from ngg_simulation.simulation_sessions s
+    cross join ngg_simulation.limits() lim
+    left join ngg_simulation.participant_links l on l.id = s.link_id
+    left join ngg_simulation.organization_branding b on b.organization_id = s.organization_id
+   where s.id = ngg_simulation.current_participant_session()
+$$;
+
+-- -----------------------------------------------------------------------------
+-- Entering through a link
+-- -----------------------------------------------------------------------------
+create function ngg_simulation.enter_link(
+  p_link_token_hash bytea, p_ticket_hash bytea, p_session_token_hash bytea, p_participant_alias text,
+  p_code_hash bytea, p_user_id uuid
+)
+returns table (status text, queue_position integer, session_id uuid, expires_at timestamptz)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  lim ngg_simulation.app_limits := ngg_simulation.limits();
+  l ngg_simulation.participant_links;
+  failures integer;
+  active_link integer;
+  started record;
+  idle_cutoff timestamptz := pg_catalog.now() - pg_catalog.make_interval(mins => lim.session_idle_timeout_minutes);
+begin
+  select * into l from ngg_simulation.participant_links pl where pl.token_hash = p_link_token_hash;
+  if not found then
+    return query select 'not_found'::text, null::integer, null::uuid, null::timestamptz;
+    return;
+  end if;
+
+  -- Access code: the token is unguessable; the code is a second secret shared separately.
+  if l.access_code_hash is not null then
+    select coalesce(sum(q.count), 0)::integer into failures
+      from ngg_simulation.quota_counters q
+     where q.scope = 'link:' || l.id::text and q.metric = 'code_failures' and q.window_seconds = 900
+       and q.window_start = pg_catalog.to_timestamp(
+             pg_catalog.floor(extract(epoch from pg_catalog.now()) / 900) * 900);
+    if failures >= 20 then
+      return query select 'code_locked'::text, null::integer, null::uuid, null::timestamptz;
+      return;
+    end if;
+    if p_code_hash is null then
+      return query select 'code_required'::text, null::integer, null::uuid, null::timestamptz;
+      return;
+    end if;
+    if p_code_hash is distinct from l.access_code_hash then
+      perform ngg_simulation.consume_quota('link:' || l.id::text, 'code_failures', 900, 1000000);
+      return query select 'code_invalid'::text, null::integer, null::uuid, null::timestamptz;
+      return;
+    end if;
+  end if;
+
+  -- Sign-in: the API passes the verified user; membership in the link's organisation is required.
+  if l.require_sign_in then
+    if p_user_id is null then
+      return query select 'sign_in_required'::text, null::integer, null::uuid, null::timestamptz;
+      return;
+    end if;
+    if not exists (
+      select 1 from ngg_simulation.organization_memberships m
+        join ngg_simulation.profiles p on p.user_id = m.user_id
+       where m.organization_id = l.organization_id and m.user_id = p_user_id and p.status = 'active'
+    ) then
+      return query select 'not_member'::text, null::integer, null::uuid, null::timestamptz;
+      return;
+    end if;
+  end if;
+
+  if l.workshop_id is not null then
+    -- A workshop link admits through the waiting room (migration 10).
+    select * into started from ngg_simulation.workshop_admission(
+      p_link_token_hash, p_ticket_hash, p_session_token_hash, p_participant_alias);
+    if started.status = 'admitted' and p_user_id is not null and l.require_sign_in then
+      update ngg_simulation.simulation_sessions s set participant_user_id = p_user_id
+       where s.id = started.session_id and s.participant_user_id is null;
+    end if;
+    return query select started.status::text, started.queue_position::integer, started.session_id::uuid,
+                        started.expires_at::timestamptz;
+    return;
+  end if;
+
+  -- The link's own limit on conversations in progress, under start_session's lock (re-entrant
+  -- within this transaction), so concurrent starts cannot overshoot it.
+  if l.max_concurrent is not null then
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('ngg_simulation.session_capacity', 0));
+    select count(*) into active_link
+      from ngg_simulation.simulation_sessions s
+     where s.link_id = l.id and s.status = 'active'
+       and s.last_activity_at > idle_cutoff and s.expires_at > pg_catalog.now();
+    if active_link >= l.max_concurrent then
+      return query select 'link_full'::text, null::integer, null::uuid, null::timestamptz;
+      return;
+    end if;
+  end if;
+
+  select * into started from ngg_simulation.start_session(p_link_token_hash, p_session_token_hash, p_participant_alias);
+  if started.status = 'ok' then
+    if l.require_sign_in then
+      update ngg_simulation.simulation_sessions s set participant_user_id = p_user_id where s.id = started.session_id;
+    end if;
+    return query select 'started'::text, null::integer, started.session_id::uuid, started.expires_at::timestamptz;
+    return;
+  end if;
+  return query select started.status::text, null::integer, null::uuid, null::timestamptz;
+end
+$$;
+
+-- A restart within the link's allowance (the link's own, or the application's default).
+create function ngg_simulation.restart_link_session(p_new_token_hash bytea)
+returns table (status text, session_id uuid, expires_at timestamptz)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  lim ngg_simulation.app_limits := ngg_simulation.limits();
+  s ngg_simulation.simulation_sessions := ngg_simulation.require_participant_session(false);
+  l ngg_simulation.participant_links;
+  started record;
+begin
+  select * into l from ngg_simulation.participant_links pl where pl.id = s.link_id;
+  if s.deleted_by_participant_at is not null then
+    return query select 'removed'::text, null::uuid, null::timestamptz;
+    return;
+  end if;
+  if s.restart_count >= coalesce(l.max_restarts, lim.max_restarts_per_session) then
+    return query select 'restart_limit'::text, null::uuid, null::timestamptz;
+    return;
+  end if;
+  select * into started from ngg_simulation.restart_session(p_new_token_hash);
+  if started.status = 'ok' and s.participant_user_id is not null then
+    update ngg_simulation.simulation_sessions x set participant_user_id = s.participant_user_id
+     where x.id = started.session_id;
+  end if;
+  return query select started.status::text, started.session_id::uuid, started.expires_at::timestamptz;
+end
+$$;
+
+-- -----------------------------------------------------------------------------
+-- Unpublishing and deletion
+-- -----------------------------------------------------------------------------
+
+-- Retires every published version: links stop admitting new participants; sessions already
+-- started keep their version and may finish. Publishing again creates a new version.
+create function ngg_simulation.unpublish_simulation(p_simulation_id uuid)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  sim ngg_simulation.simulations;
+  retired integer;
+begin
+  select * into sim from ngg_simulation.simulations x where x.id = p_simulation_id for update;
+  if not found or not ngg_simulation.has_org_role(sim.organization_id, array['org_admin', 'creator']) then
+    raise exception 'simulation not found' using errcode = 'NG404';
+  end if;
+  update ngg_simulation.simulation_versions v set status = 'retired'
+   where v.simulation_id = sim.id and v.status = 'published';
+  get diagnostics retired = row_count;
+  if retired = 0 then
+    raise exception 'the simulation is not published' using errcode = 'NG409';
+  end if;
+  update ngg_simulation.simulations x set status = 'draft' where x.id = sim.id and x.status = 'published';
+  perform ngg_simulation.write_audit('simulation.unpublish', 'simulations', sim.id::text, sim.organization_id,
+    jsonb_build_object('versions', retired));
+  return retired;
+end
+$$;
+
+-- The participant deletes their own conversation and feedback. The session row stays without
+-- content (counts and quotas are kept); the participant's link cannot restore it.
+create function ngg_simulation.participant_delete_session()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  s ngg_simulation.simulation_sessions := ngg_simulation.require_participant_session(false);
+begin
+  delete from ngg_simulation.conversation_messages m where m.session_id = s.id;
+  delete from ngg_simulation.evaluation_results e where e.session_id = s.id;
+  update ngg_simulation.simulation_sessions x
+     set status = case when x.status = 'active' then 'ended' else x.status end,
+         ended_at = coalesce(x.ended_at, pg_catalog.now()),
+         completion_reason = coalesce(x.completion_reason, 'participant'),
+         participant_alias = null,
+         -- The character's state and the model's session notes paraphrase the conversation.
+         engine_state = '{}'::jsonb,
+         transcript_purged_at = pg_catalog.now(),
+         deleted_by_participant_at = pg_catalog.now()
+   where x.id = s.id;
+  perform ngg_simulation.write_audit('session.participant_delete', 'simulation_sessions', s.id::text,
+    s.organization_id, '{}'::jsonb);
+end
+$$;
+
+-- An organisation's own, shorter transcript retention (the platform's applies otherwise).
+create function ngg_simulation.apply_organization_retention()
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  lim ngg_simulation.app_limits := ngg_simulation.limits();
+  purged_sessions integer;
+  deleted_messages integer;
+  cleared_notes integer;
+begin
+  with targets as (
+    select s.id from ngg_simulation.simulation_sessions s
+      join ngg_simulation.organization_branding b on b.organization_id = s.organization_id
+     where b.transcript_retention_days is not null
+       and b.transcript_retention_days < lim.transcript_retention_days
+       and s.status <> 'active' and s.transcript_purged_at is null
+       and coalesce(s.ended_at, s.last_activity_at)
+           <= pg_catalog.now() - pg_catalog.make_interval(days => b.transcript_retention_days)
+     limit lim.retention_batch_size
+  ), removed as (
+    delete from ngg_simulation.conversation_messages m using targets t where m.session_id = t.id returning 1
+  ), redacted as (
+    update ngg_simulation.evaluation_results e
+       set criteria = coalesce((select jsonb_agg(c - 'evidence' - 'evidenceRefs') from jsonb_array_elements(e.criteria) c), '[]'::jsonb),
+           evidence_redacted_at = pg_catalog.now()
+      from targets t where e.session_id = t.id
+    returning 1
+  ), marked as (
+    update ngg_simulation.simulation_sessions s
+       set transcript_purged_at = pg_catalog.now(), participant_alias = null,
+           engine_state = '{}'::jsonb
+      from targets t where s.id = t.id
+    returning 1
+  )
+  select (select count(*) from marked), (select count(*) from removed) into purged_sessions, deleted_messages;
+
+  -- The character's state and the model's session notes paraphrase the conversation, so they
+  -- go wherever the transcript has gone, including transcripts removed by apply_retention().
+  with stale as (
+    select s.id from ngg_simulation.simulation_sessions s
+     where s.transcript_purged_at is not null and s.engine_state <> '{}'::jsonb
+     limit lim.retention_batch_size
+  )
+  update ngg_simulation.simulation_sessions s
+     set engine_state = '{}'::jsonb
+    from stale t where s.id = t.id;
+  get diagnostics cleared_notes = row_count;
+
+  return jsonb_build_object('organization_sessions_purged', purged_sessions,
+                            'organization_messages_deleted', deleted_messages,
+                            'session_notes_cleared', cleared_notes);
+end
+$$;
+
+-- -----------------------------------------------------------------------------
+-- Privileges and row level security
+-- -----------------------------------------------------------------------------
+revoke all on all tables in schema ngg_simulation from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.link_access(bytea) from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.link_branding(bytea) from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.link_logo(bytea) from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.participant_branding() from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.participant_logo() from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.enter_link(bytea, bytea, bytea, text, bytea, uuid) from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.restart_link_session(bytea) from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.unpublish_simulation(uuid) from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.participant_delete_session() from public, anon, authenticated, service_role;
+revoke all on function ngg_simulation.apply_organization_retention() from public, anon, authenticated, service_role;
+
+grant execute on function ngg_simulation.link_access(bytea) to ngg_simulation_api;
+grant execute on function ngg_simulation.link_branding(bytea) to ngg_simulation_api;
+grant execute on function ngg_simulation.link_logo(bytea) to ngg_simulation_api;
+grant execute on function ngg_simulation.participant_branding() to ngg_simulation_api;
+grant execute on function ngg_simulation.participant_logo() to ngg_simulation_api;
+grant execute on function ngg_simulation.enter_link(bytea, bytea, bytea, text, bytea, uuid) to ngg_simulation_api;
+grant execute on function ngg_simulation.restart_link_session(bytea) to ngg_simulation_api;
+grant execute on function ngg_simulation.unpublish_simulation(uuid) to ngg_simulation_api;
+grant execute on function ngg_simulation.participant_delete_session() to ngg_simulation_api;
+grant execute on function ngg_simulation.apply_organization_retention() to ngg_simulation_api;
+
+-- Link options are written when a link is created. The code hash is never readable; the salt
+-- alone reveals nothing and tells the studio that a link has a code.
+grant insert (access_code_hash, access_code_salt, require_sign_in, max_concurrent, max_restarts)
+  on ngg_simulation.participant_links to ngg_simulation_api;
+grant select (access_code_salt, require_sign_in, max_concurrent, max_restarts)
+  on ngg_simulation.participant_links to ngg_simulation_api;
+grant select (participant_user_id, deleted_by_participant_at)
+  on ngg_simulation.simulation_sessions to ngg_simulation_api;
+
+grant select, delete on ngg_simulation.organization_branding to ngg_simulation_api;
+grant insert (organization_id, display_name, primary_color, welcome_message, completion_message, logo,
+              logo_mime, logo_updated_at, transcript_retention_days, updated_by)
+  on ngg_simulation.organization_branding to ngg_simulation_api;
+grant update (display_name, primary_color, welcome_message, completion_message, logo, logo_mime,
+              logo_updated_at, transcript_retention_days, updated_by)
+  on ngg_simulation.organization_branding to ngg_simulation_api;
+
+alter table ngg_simulation.organization_branding enable row level security;
+create policy organization_branding_read on ngg_simulation.organization_branding for select to ngg_simulation_api
+  using (organization_id in (select ngg_simulation.actor_org_ids(array['org_admin', 'creator', 'viewer'])));
+create policy organization_branding_insert on ngg_simulation.organization_branding for insert to ngg_simulation_api
+  with check (organization_id in (select ngg_simulation.actor_org_ids(array['org_admin'])));
+create policy organization_branding_update on ngg_simulation.organization_branding for update to ngg_simulation_api
+  using (organization_id in (select ngg_simulation.actor_org_ids(array['org_admin'])))
+  with check (organization_id in (select ngg_simulation.actor_org_ids(array['org_admin'])));
+create policy organization_branding_delete on ngg_simulation.organization_branding for delete to ngg_simulation_api
+  using (organization_id in (select ngg_simulation.actor_org_ids(array['org_admin'])));
+-- <<< 20261202120000_ngg_simulation_access.sql
+
 commit;

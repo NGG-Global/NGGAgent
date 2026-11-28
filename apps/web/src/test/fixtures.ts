@@ -3,10 +3,14 @@ import type {
   HealthResponse,
   PublicSimulation,
   Simulation,
-  StudioSimulationSummary,
+  SimulationDefinition,
+  SimulationTemplate,
+  StudioSimulationDetail,
+  StudioSimulationRow,
   SimulationSummary,
   TurnResponse,
 } from '@ngg/shared';
+import { createBlankDefinition } from '@ngg/shared';
 
 export const healthDemo: HealthResponse = {
   status: 'ok',
@@ -79,33 +83,80 @@ export const fullSimulation: Simulation = {
   },
 };
 
-export const studioRows: StudioSimulationSummary[] = [
+export const studioRows: StudioSimulationRow[] = [
   {
-    ...summary,
+    id: 'feedback-missed-deadlines',
     reference: 'SIM-001',
-    version: 3,
+    title: 'שיחת משוב: עמידה בלוחות זמנים',
+    category: 'managerial-feedback',
+    status: 'published',
     clientName: 'לקוח הדגמה א׳ (תעשייה)',
-    updatedAt: '2026-11-24T09:30:00.000Z',
+    organizationId: null,
+    organizationName: null,
+    estimatedMinutes: 10,
     maxTurns: 2,
     criteriaCount: 1,
-    dataClassification: 'fictional',
+    revision: 3,
+    updatedAt: '2026-11-24T09:30:00.000Z',
+    source: 'example',
+    canEdit: false,
   },
   {
     id: 'conflict-shared-resources',
-    status: 'draft',
-    category: 'conflict-management',
-    locale: 'he',
-    title: 'ניהול קונפליקט: משאבי בדיקות משותפים',
-    summary: 'טיוטה לדוגמה.',
-    estimatedMinutes: 12,
     reference: 'SIM-003',
-    version: 1,
+    title: 'ניהול קונפליקט: משאבי בדיקות משותפים',
+    category: 'conflict-management',
+    status: 'draft',
     clientName: 'לקוח הדגמה א׳ (תעשייה)',
-    updatedAt: '2026-11-25T16:40:00.000Z',
+    organizationId: null,
+    organizationName: null,
+    estimatedMinutes: 12,
     maxTurns: 8,
     criteriaCount: 3,
-    dataClassification: 'fictional',
+    revision: 1,
+    updatedAt: '2026-11-25T16:40:00.000Z',
+    source: 'example',
+    canEdit: false,
   },
+];
+
+/** A complete, fictional builder definition. */
+export function completeDefinition(): SimulationDefinition {
+  const definition = createBlankDefinition('he');
+  definition.general.name = 'שיחת משוב לדוגמה';
+  definition.general.description = 'תיאור לדוגמה.';
+  definition.general.participantRole = 'ראש הצוות';
+  definition.general.objectives = ['להקשיב ולברר את הסיבות'];
+  definition.character.name = 'דנה אורן';
+  definition.character.roleTitle = 'רכזת תפעול';
+  definition.character.background = 'רקע לדוגמה.';
+  definition.character.personality = 'אישיות לדוגמה.';
+  definition.character.openingMessage = 'ראיתי שקבעת לנו פגישה.';
+  definition.scenario.context = 'הקשר לדוגמה.';
+  definition.scenario.centralConflict = 'קונפליקט לדוגמה.';
+  definition.scenario.participantInfo = 'תדריך לדוגמה.';
+  definition.evaluation.criteria = [
+    {
+      id: 'listening',
+      label: 'הקשבה',
+      description: 'תיאור.',
+      observableBehaviors: ['שואל שאלה פתוחה'],
+      weight: 3,
+      anchors: { low: '', mid: '', high: '' },
+      strongExamples: [],
+      weakExamples: [],
+    },
+  ];
+  return definition;
+}
+
+export const exampleDetail: StudioSimulationDetail = {
+  simulation: studioRows[0] as StudioSimulationRow,
+  definition: completeDefinition(),
+};
+
+export const templates: SimulationTemplate[] = [
+  { id: 'defensive-employee-feedback', definition: completeDefinition() },
 ];
 
 export const publicSimulation: PublicSimulation = {
@@ -141,21 +192,47 @@ export const turn: TurnResponse = {
 };
 
 export const evaluation: EvaluationResponse = {
+  schemaVersion: 2,
+  evaluatorVersion: 'evaluator-2026.11-2',
+  mode: 'scored',
+  scale: { min: 1, max: 5 },
+  overall: {
+    status: 'assessed',
+    score: 75,
+    passingScore: 70,
+    passed: true,
+    assessedCriteria: 1,
+    totalCriteria: 1,
+  },
   criteria: [
     {
       criterionId: 'active-listening',
-      score: 75,
-      evidence: '"אני מבין"',
-      evidenceRefs: [2],
-      suggestion: 'כדאי לשקף רגשות.',
+      label: 'הקשבה ואמפתיה',
+      weight: 3,
+      status: 'assessed',
+      notAssessableReason: null,
+      score: 4,
+      explanation: 'המשתתף שיקף את מה שנשמע לפני שהציע פתרון.',
+      excerpts: [{ n: 2, quote: 'אני מבין' }],
+      reviewed: false,
     },
   ],
-  summary: 'בסיס סביר.',
+  criticalMistakes: [],
   strengths: ['הקשבה ואמפתיה: ניכרה עבודה טובה בתחום הזה.'],
   improvements: [],
-  overallScore: 75,
-  passingScore: 70,
-  passed: true,
+  alternatives: [
+    {
+      n: 2,
+      original: 'אני מבין',
+      suggested: 'אני מבין שזה מתסכל. מה היה הכי קשה?',
+      reason: 'שיקוף עם שאלה פתוחה מזמין לשתף.',
+    },
+  ],
+  nextSteps: ['לשאול שאלה פתוחה אחת לפני כל הצעה לפתרון.'],
+  limitations: ['השיחה הייתה קצרה.'],
+  summary: 'בסיס סביר.',
+  evidenceRemoved: false,
+  review: null,
   generation: {
     mode: 'demo',
     provider: 'mock',

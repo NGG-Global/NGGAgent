@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BUILDER_SCHEMA_VERSION,
   EvaluatorOutputSchema,
+  anchorBands,
+  createBlankDefinition,
+  definitionIssues,
+  scaleRange,
+  upgradeDefinition,
   HealthResponseSchema,
   LIMITS,
   SlugSchema,
@@ -61,16 +67,113 @@ describe('TurnRequestSchema', () => {
 });
 
 describe('EvaluatorOutputSchema', () => {
-  it('rejects scores outside 0-100', () => {
-    const output = {
+  const valid = {
+    criteria: [
+      {
+        criterionId: 'empathy',
+        assessable: true,
+        score: 4,
+        evidence: [{ n: 2, quote: 'מה קרה?' }],
+        explanation: 'שאלה פתוחה.',
+      },
+    ],
+    criticalMistakes: [],
+    strengths: [],
+    improvements: [],
+    alternatives: [],
+    nextSteps: [],
+    limitations: [],
+    summary: '',
+  };
+
+  it('accepts the structured assessment', () => {
+    expect(EvaluatorOutputSchema.safeParse(valid).success).toBe(true);
+  });
+
+  it('rejects extra fields, so a model cannot slip in its own overall score', () => {
+    expect(EvaluatorOutputSchema.safeParse({ ...valid, overallScore: 100 }).success).toBe(false);
+    expect(
+      EvaluatorOutputSchema.safeParse({
+        ...valid,
+        criteria: [{ ...valid.criteria[0], evidenceRefs: [2] }],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('rejects the Phase 7 format', () => {
+    const old = {
       criteria: [
-        { criterionId: 'empathy', score: 140, evidence: '', evidenceRefs: [], suggestion: '' },
+        { criterionId: 'empathy', score: 80, evidence: '', evidenceRefs: [], suggestion: '' },
       ],
       summary: '',
       strengths: [],
       improvements: [],
     };
-    expect(EvaluatorOutputSchema.safeParse(output).success).toBe(false);
+    expect(EvaluatorOutputSchema.safeParse(old).success).toBe(false);
+  });
+});
+
+describe('rubric (definition schema 3)', () => {
+  it('describes each scale in three anchor bands that cover it without gaps', () => {
+    expect(anchorBands('1-4')).toEqual({
+      low: { min: 1, max: 1 },
+      mid: { min: 2, max: 3 },
+      high: { min: 4, max: 4 },
+    });
+    expect(anchorBands('1-5')).toEqual({
+      low: { min: 1, max: 2 },
+      mid: { min: 3, max: 3 },
+      high: { min: 4, max: 5 },
+    });
+    for (const scale of ['1-4', '1-5', '0-10', '0-100'] as const) {
+      const { min, max } = scaleRange(scale);
+      const bands = anchorBands(scale);
+      expect(bands.low.min).toBe(min);
+      expect(bands.mid.min).toBe(bands.low.max + 1);
+      expect(bands.high.min).toBe(bands.mid.max + 1);
+      expect(bands.high.max).toBe(max);
+    }
+  });
+
+  it('upgrades a schema 2 definition: scores keep their 0-100 meaning, examples start empty', () => {
+    const current = createBlankDefinition('he');
+    const v2 = structuredClone(current) as unknown as Record<string, unknown> & {
+      evaluation: Record<string, unknown> & { criteria: Record<string, unknown>[] };
+    };
+    v2.schemaVersion = 2;
+    delete v2.evaluation.scale;
+    for (const criterion of v2.evaluation.criteria) {
+      delete criterion.strongExamples;
+      delete criterion.weakExamples;
+    }
+    const upgraded = upgradeDefinition(v2);
+    if (!upgraded.ok) throw new Error(upgraded.reason);
+    expect(upgraded.definition.schemaVersion).toBe(BUILDER_SCHEMA_VERSION);
+    expect(upgraded.definition.evaluation.scale).toBe('0-100');
+    expect(upgraded.definition.evaluation.criteria[0]).toMatchObject({
+      strongExamples: [],
+      weakExamples: [],
+    });
+  });
+
+  it('requires an observable behaviour per criterion and a complete set of anchors', () => {
+    const definition = createBlankDefinition('he');
+    const criterion = definition.evaluation.criteria[0];
+    if (!criterion) throw new Error('missing criterion');
+    criterion.label = 'הקשבה';
+    criterion.description = 'תיאור';
+    criterion.anchors = { low: 'נמוך', mid: '', high: 'גבוה' };
+    criterion.strongExamples = [' '];
+    const issues = definitionIssues(definition).filter((issue) =>
+      issue.path.startsWith('evaluation.criteria.0'),
+    );
+    expect(issues.map((issue) => [issue.path, issue.code])).toEqual(
+      expect.arrayContaining([
+        ['evaluation.criteria.0.observableBehaviors', 'minItems'],
+        ['evaluation.criteria.0.anchors.mid', 'incompleteAnchors'],
+        ['evaluation.criteria.0.strongExamples.0', 'required'],
+      ]),
+    );
   });
 });
 

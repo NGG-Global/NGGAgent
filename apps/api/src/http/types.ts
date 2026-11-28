@@ -5,5 +5,7 @@ export interface AppEnv {
   Variables: {
     requestId: string;
     config: AppConfig;
+    /** The authenticated creator, set by routes that require sign-in. */
+    userId?: string;
   };
 }

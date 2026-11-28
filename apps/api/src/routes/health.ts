@@ -4,8 +4,15 @@ import { describeProviders, effectiveProviderOrder } from '../ai/catalog';
 import type { AppEnv } from '../http/types';
 import { API_VERSION } from '../version';
 
-/** Adapters that exist in this build. Real providers are added in Phase 3. */
-export const IMPLEMENTED_PROVIDERS: ReadonlySet<ProviderId> = new Set(['mock']);
+/** Adapters that exist in this build. */
+export const IMPLEMENTED_PROVIDERS: ReadonlySet<ProviderId> = new Set([
+  'mock',
+  'gemini',
+  'groq',
+  'workers-ai',
+  'openrouter',
+  'ollama',
+]);
 
 export const healthRoutes = new Hono<AppEnv>().get('/health', (c) => {
   const config = c.get('config');

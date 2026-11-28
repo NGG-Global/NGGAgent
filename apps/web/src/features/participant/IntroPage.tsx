@@ -1,4 +1,5 @@
 import { Clock, RotateCcw } from 'lucide-react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Avatar } from '../../components/ui/Avatar';
 import { Button } from '../../components/ui/Button';
@@ -10,7 +11,9 @@ import { useParticipantSession } from './session-context';
 export function IntroPage() {
   const { t } = useI18n();
   const navigate = useNavigate();
-  const { simulation, started, evaluation, restart } = useParticipantSession();
+  const { simulation, started, evaluation, restart, begin, canRestart, error } =
+    useParticipantSession();
+  const [starting, setStarting] = useState(false);
   usePageTitle(simulation.title);
 
   return (
@@ -65,6 +68,11 @@ export function IntroPage() {
         <Notice tone="info" className="mt-8 max-w-[65ch]">
           {t('participant.intro.privacy')}
         </Notice>
+        {error && (
+          <Notice tone="error" className="mt-4 max-w-[65ch]">
+            {t(`errors.${error.code}`)}
+          </Notice>
+        )}
 
         <div className="mt-6 flex flex-wrap gap-2">
           {evaluation ? (
@@ -72,17 +80,23 @@ export function IntroPage() {
               <Link to="report">{t('participant.report.title')}</Link>
             </Button>
           ) : (
-            <Button asChild variant="primary">
-              <Link to="conversation">
-                {started ? t('participant.intro.resume') : t('participant.intro.start')}
-              </Link>
+            <Button
+              variant="primary"
+              loading={starting}
+              onClick={async () => {
+                setStarting(true);
+                const ready = await begin();
+                setStarting(false);
+                if (ready) navigate('conversation');
+              }}
+            >
+              {started ? t('participant.intro.resume') : t('participant.intro.start')}
             </Button>
           )}
-          {(started || evaluation) && (
+          {(started || evaluation) && canRestart && (
             <Button
-              onClick={() => {
-                restart();
-                navigate('conversation');
+              onClick={async () => {
+                if (await restart()) navigate('conversation');
               }}
             >
               <RotateCcw aria-hidden="true" className="size-4" />
@@ -95,7 +109,13 @@ export function IntroPage() {
       <aside aria-labelledby="intro-character" className="lg:pt-1">
         <div className="rounded-sheet border border-rule">
           <div className="flex items-center gap-3 border-b border-rule p-4">
-            <Avatar name={simulation.character.name} size="lg" />
+            <Avatar
+              name={simulation.character.name}
+              size="lg"
+              {...(simulation.character.avatarTone
+                ? { tone: simulation.character.avatarTone }
+                : {})}
+            />
             <div className="min-w-0">
               <h2 id="intro-character" className="text-base font-semibold">
                 {simulation.character.name}

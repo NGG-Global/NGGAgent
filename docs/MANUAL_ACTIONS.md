@@ -1,6 +1,6 @@
 # Manual actions for the developer
 
-Last updated: 2026-11-26, end of Phase 3.
+Last updated: 2026-11-28, end of Phase 9.
 
 Rules for every item below:
 
@@ -8,7 +8,7 @@ Rules for every item below:
 - Do not enable billing or add a payment method on any service for this project.
 - Dashboard menu names change over time. Where a navigation path is given, treat the labels as a guide and confirm against the linked official documentation.
 
-## A. Required now (deployment and Phase 3 review)
+## A. Required now
 
 ### A0. Demo preview on Cloudflare Workers: deployed 2026-11-26
 
@@ -97,6 +97,113 @@ Never use `supabase db push --remote`, `supabase db reset --remote` (or `--linke
 
 Creators sign in with email and password. In Dashboard → Authentication → Sign In / Providers, check that **Email** is enabled. Do not change it or any other Auth setting: they are shared by every application in the project. If it is disabled, record that for the project owner; this integration needs no other Auth change.
 
+### A6. Phase 4: apply migration 6 to the shared project: done 2026-11-27
+
+Phase 4 stores builder drafts in a new table, `ngg_simulation.simulation_drafts`. Apply it **before** approving a push of Phase 4, because a push deploys the preview and the builder there needs the table. Nothing outside schema `ngg_simulation` changes. From a tablet, follow [SUPABASE_TABLET_GUIDE.md](SUPABASE_TABLET_GUIDE.md), Part 5:
+
+1. Run `supabase/checks/catalog_fingerprint.sql` and keep the result.
+2. Run `supabase/bundle/upgrade_20261127120000_builder.sql` (one transaction; refuses to run twice).
+3. Run `supabase/checks/verify_applied.sql`: every row `ok` (row 1 now expects six migrations).
+4. Run the fingerprint again: every row identical to step 1.
+
+**Then:** approve the push; it deploys the builder to the preview, where signed-in creators save to the database.
+
+### A7. Phase 5: approve the push (it deploys): done 2026-11-27
+
+The push changes `apps/` and `packages/`, so it deploys the preview. The deployment:
+
+- creates the Durable Object class `AiCoordinator` (SQLite storage, available on Workers Free; migration tag `v1-ai-coordinator`) and its binding;
+- adds the Workers AI binding `AI` (no key, no cost on Workers Free; unused while the preview is in demo mode);
+- keeps `APP_MODE=demo` and `AI_PROVIDER_ORDER=mock`, so **no request reaches an external AI provider**.
+
+No database migration is needed for Phase 5. After deployment, **AI providers** (signed in as a platform administrator) shows the gateway as "Off: mock engine only" with the full model list.
+
+### A8. Provider accounts and keys: done 2026-11-27 (Groq, Gemini, OpenRouter as Worker secrets)
+
+Follow [AI_PROVIDERS.md](AI_PROVIDERS.md), section 7: Groq (Free plan), Google AI Studio (project without billing), OpenRouter (no credits, no Auto Recharge), and a check that Cloudflare stays on Workers Free. Keys go only into the Worker's **Variables and Secrets** as type **Secret**. Never send a key to Claude Code; tell it only which keys are in place.
+
+Also send (not secret): the Gemini rate limits that AI Studio shows for the project, and any Groq limits lower than the published ones. The allowlist ceilings are set from them.
+
+### A9. Switch live AI on (open)
+
+Done on 2026-11-27: the Hebrew benchmark ran with approval (Groq, Gemini, Workers AI; fictional content). Results and the configuration changes they led to: [AI_PROVIDERS.md](AI_PROVIDERS.md), section 6. The product owner chose Groq, Workers AI and Gemini for the first live switch; the configuration is committed.
+
+Still open:
+
+1. **Approve the push of the live configuration:** done 2026-11-28 with the Phase 7 deployment (health reports live mode). It deployed the preview with `APP_MODE=live`: signed-in creators rehearse on real models, connection tests call the providers, and the creator demo banner disappears. The participant workspace stays the labelled scripted demo until Phase 7. Then run **בדיקת חיבור** (Test connection) for Groq, Workers AI and Gemini on **ספקי בינה מלאכותית** (AI providers).
+2. **Gemini limits:** done 2026-11-27 (Flash-Lite 15 RPM, 250K TPM, 500 RPD in AI Studio; NGG ceilings set to half). Re-check them in AI Studio after any change to the Google project.
+3. **Reviewer scores**: two NGG reviewers score the benchmark reports (table at the end of each report).
+4. **Benchmark access, when no longer needed**: delete the Groq and Gemini keys saved for the benchmark in the cloud environment's settings, and remove the two Workers AI rows from the Cloudflare token if it should stay minimal. The deployed Worker needs neither.
+
+### A10. Phase 6: knowledge bases (done 2026-11-28)
+
+The Phase 6 code reads new tables, so the database comes first. Phase 6 is in two commits: the database and documentation commit (does not deploy: it changes nothing under `apps/` or `packages/`) and the application commit (deploys).
+
+1. **Approve the push of the database commit:** done 2026-11-28 (`8ebe61c`, no deployment).
+2. **Migration 7:** applied by the project owner on 2026-11-28 (pre-check, fingerprint, upgrade, verification, second fingerprint; SUPABASE_TABLET_GUIDE.md, steps 16-18). The storage bucket needs no change: Phase 6 accepts the types it already allows (PDF, Word, text, Markdown). PowerPoint was left out by the product owner on 2026-11-27.
+3. **Then approve the push of the application commit.** It deploys the preview: signed-in creators get the knowledge base pages, uploads to private storage, test search, and retrieval in builder rehearsals.
+4. **Content:** upload only fictional or non-confidential documents until NGG's privacy review approves more (decision B3). The upload dialogs require this confirmation.
+
+The Gemini Flash-Lite limits (`ef62894`) were pushed on their own on 2026-11-27; they change only the model ceilings.
+
+### A11. Phase 7: role-play engine, publishing and participant links (done 2026-11-28)
+
+Phase 7 builds on Phase 6 and adds migration 8. Like Phase 6, it is in two commits: database and documentation (does not deploy), then the application (deploys). The order for both phases:
+
+1. **Approve the push of the Phase 6 and Phase 7 database commits:** done 2026-11-28 (`8ebe61c`, `5ed929d`; no deployment).
+2. **Apply migration 7, then migration 8:** done by the project owner on 2026-11-28, with the pre-check, both fingerprints and the verification (SUPABASE_TABLET_GUIDE.md, steps 16-21).
+3. **Approve the push of the application commits:** done 2026-11-28; the preview was deployed and checked (health live, database ok, participant routes reachable).
+4. **First live check.** Publish a fictional simulation, create a link, open it in a private browser window, and run a short conversation. Expect the opening message at once, then streamed replies. Revoke the link afterwards.
+5. **Capacity.** Each live turn sends about 4,000-5,000 tokens with the current prompt. At the NGG ceiling for Groq's gpt-oss-120b (5,500 tokens per minute) that is about one turn per minute; Gemini Flash-Lite (125,000 per minute) and Workers AI carry workshop load. Review the provider order before a workshop (AI providers page).
+6. **Content:** fictional or non-confidential only (decision B3), for simulations and participant messages alike.
+
+### A12. Phase 8: independent evaluation, results and human review (done 2026-11-28, except steps 6 and 7)
+
+Phase 8 adds migration 9 (`20261130120000_ngg_simulation_evaluation.sql`). Again two commits: database and documentation (does not deploy), then the application (deploys the preview). The order matters: **apply migration 9 before pushing the application**, because the creator results and review pages and the retention job use what it adds. Participant sessions and feedback keep working without it.
+
+1. **Approve the push of the database and documentation commit:** done 2026-11-28 (`062341f`, no deployment).
+2. **Apply migration 9:** applied by the project owner on 2026-11-28. As planned: apply migration 9 with the pre-check, both fingerprints and the verification, as before (SUPABASE_TABLET_GUIDE.md, Part 8, steps 22-24). It creates one table (`evaluation_reviews`) and five functions, adds columns and a unique constraint to NGG's own `evaluation_results`, and changes no data and nothing outside schema `ngg_simulation`. The verification query should report "all nine migrations recorded".
+3. **Approve the push of the application commit:** done 2026-11-28 (`ddaacf0`); the preview was deployed and checked (health live, database ok, results routes answer).
+4. **First check after deployment.** Finish a short fictional conversation through a participant link and open the feedback: expect quotations from the conversation, scores on the rubric's scale, next steps and the disclaimer; with no free capacity the page says the feedback is being prepared. Then open the simulation's results (editor menu, "Participant results"), open the session and try a review with a reason; the participant's report shows "reviewed".
+5. **Drafts to complete.** Publishing now requires at least one observable behaviour per criterion, and either all three anchors or none. Existing drafts are upgraded automatically (scores keep their 0-100 scale); a draft that lacks observable behaviours shows what to fill in before it can be published again. Published versions are not affected.
+6. **Decision: evaluation capacity (still open; see also A13).** The only approved evaluation model, Groq gpt-oss-20b, has NGG's ceiling of 5,500 tokens a minute, and evaluations may use 80% of it. Short conversations fit; Phase 9's estimator puts a six-message conversation with representative message lengths at about 5,000 tokens with the reply budget, above the 4,400-token share, and such a request is declined, so its participant is told the feedback could not be prepared (AI_PROVIDERS.md, section 5; CAPACITY_PLANNING.md, section 3). Options: (a) check the account's real gpt-oss-20b limit in the Groq console and, if it is Groq's published 8,000 tokens a minute, raise NGG's ceiling to about 7,000 (a one-line change in `apps/api/wrangler.jsonc`, deployed with a push); (b) approve a second evaluation model after an approved benchmark run (step 7). Both stay within the free tiers.
+7. **Real-model evaluation (optional, needs approval).** `NGG_BENCHMARK_APPROVED=yes npm run ai:benchmark -w @ngg/api -- evaluation` assesses the five fictional reference conversations with each configured free model (about 10 calls per model, plus at most one retry each) and writes a report for NGG reviewers. It was not run in this phase; it uses free quota and needs the keys and your approval for that run.
+8. **Content:** fictional or non-confidential only (decision B3). Scores are for learning and development, not personnel decisions; say so to workshop sponsors.
+
+### A13. Phase 9: Workshop Mode (open)
+
+**Push order now follows A14:** the Phase 9 and Phase 10 database commits are pushed together first (no deployment), then migrations 10 and 11 are applied, then both application commits are pushed together. Steps 4 to 8 below still apply.
+
+Phase 9 adds migration 10 (`20261201120000_ngg_simulation_workshops.sql`). As before, two commits: database and documentation (does not deploy), then the application (deploys the preview). **Apply migration 10 before pushing the application**: the workshop pages, the waiting room and the participant routes for workshop links use what it adds. Links that are not workshop links keep working without it.
+
+1. **Approve the push of the database and documentation commit.** It does not deploy.
+2. **Apply migration 10** with the pre-check, both fingerprints and the verification (SUPABASE_TABLET_GUIDE.md, Part 9, steps 25-27). It creates one table (`workshop_admissions`) and ten functions, adds columns to NGG's own `workshops` and `simulation_sessions`, changes no data and nothing outside schema `ngg_simulation`. The verification should report "all ten migrations recorded".
+3. **Approve the push of the application commit.** It deploys the preview with Workshop Mode for signed-in creators (configuration, capacity estimate, dashboard and controls), the participant waiting room and feedback timing.
+4. **First check after deployment.** Create a workshop for a fictional simulation, read the capacity estimate, create the link, open the workshop and join from a private browser window; with "most participants at once" set to 1, a second private window should show its place in the queue and enter when the first conversation ends.
+5. **Decision: evaluation capacity (A12 step 6, now also daily).** With the deployed ceilings, an evaluation of a six-message conversation (about 5,000 tokens with its reply budget) does not fit gpt-oss-20b's per-minute share of 4,400 tokens, and its daily token ceiling (140,000) allows about 28 such evaluations a day. Check the account's real gpt-oss-20b limits in the Groq console and set NGG's ceilings just below them (`apps/api/wrangler.jsonc`, deployed with a push); a second evaluation model needs an approved benchmark run (A12 step 7). Details: CAPACITY_PLANNING.md, section 3.
+6. **Decision: database concurrency.** `ngg_simulation.app_limits` allows 8 active conversations for the service and per organisation, so larger workshops run in turns through the waiting room. To allow more, the project owner can run a reviewed update in the shared project, for example `update ngg_simulation.app_limits set max_concurrent_sessions = 30, max_concurrent_sessions_per_org = 30;` (NGG's own table, effective at once, reversible the same way). Check the shared project's capacity with its owner first. No change is made without your decision.
+7. **Controlled live pilot (needs approval for the run).** The load tests use simulated providers. A small pilot on the preview (3 facilitators as participants, about 18 conversation requests and 3 evaluations) is the only way to confirm the estimates; procedure in WORKSHOP_RUNBOOK.md, section 6. It was not run in Phase 9.
+8. **Content:** fictional or non-confidential only (decision B3).
+
+### A14. Phase 10: publishing, secure participant access and branding (open)
+
+Phase 10 adds migration 11 (`20261202120000_ngg_simulation_access.sql`), which requires migration 10. The local commits are ordered so that both database and documentation commits (Phase 9, then Phase 10) come before both application commits; pushing up to the Phase 10 database commit therefore deploys nothing.
+
+1. **Approve the push of the two database and documentation commits** (Phase 9 and Phase 10). They change only `supabase/` and documentation, so the deployment workflow does not run.
+2. **Apply migration 10, then migration 11**, each with the pre-check, both fingerprints and the verification (SUPABASE_TABLET_GUIDE.md, Part 9 steps 25-27, then Part 10 steps 28-30). Migration 11 adds one table (`organization_branding`) and ten functions, adds columns to NGG's own `participant_links` and `simulation_sessions`, changes no data and nothing outside schema `ngg_simulation`. The final verification should report "all eleven migrations recorded".
+3. **Approve the push of the two application commits** (Phase 9 and Phase 10). This deploys the preview. **Both migrations must be applied first:** from Phase 10 every participant link enters through `enter_link`, so without migration 11 no participant could start a conversation.
+4. **Decision: enable the daily retention job.** The Cron Trigger in `apps/api/wrangler.jsonc` is still commented out, so nothing is purged on a schedule: neither the platform's 180-day transcript retention nor an organisation's shorter one. The participant introduction now states the retention period, so the job should run before links are shared outside the team. Enabling it is a small configuration change that uses one of the account's five free Cron Triggers, costs nothing and deploys with a push; I have not made it without your approval. After deployment, the trigger should appear in the Cloudflare dashboard (the Worker's settings, under triggers).
+5. **First check after deployment** (fictional content only):
+   - As an organisation administrator, open Settings, "Branding and privacy": set a display name, a light colour (the page shows the darker shade used for buttons) and a welcome message, upload a small PNG logo, and optionally a shorter retention.
+   - Publish a fictional simulation and create a link with an access code and "concurrent conversations" set to 1. Copy the link and the code; neither is shown again.
+   - In a private browser window open the link: the organisation's logo, name and welcome message, and the privacy section with the retention period. Entering without the code is refused; with the code the conversation starts.
+   - In a second private window, the same link answers that it is full while the first conversation is active.
+   - End the first conversation and delete it from the feedback page; the page confirms the deletion.
+   - Unpublish the simulation: the link reports that the simulation is not available. Publish again (a new version) and create a new link to continue.
+6. **Decision: who may use sign-in links.** A sign-in link accepts any member of the link's organisation, including viewers. Participants sign in on the same page as creators, and their role decides what else they can open. Learner-only accounts would be a new role (Phase 11).
+7. **Optional: a challenge against automated abuse.** Links are unguessable, limited per link and session, and access codes lock after 20 failures. A visual challenge such as Cloudflare Turnstile (free) would need a site key and an account setting, and is not added without your approval.
+8. **Content and client data.** Fictional or non-confidential simulation content only (decision B3). Organisation names, logos and messages identify NGG's clients; enter them only with the client's agreement.
+
 ## B. Decisions still open
 
 ### B1. Frontend hosting: decided
@@ -119,20 +226,20 @@ Note on the supplied primary colour: #EC008C has a contrast ratio of 4.25:1 on w
 
 ### B3. Data-protection review of AI providers
 
-Until NGG approves otherwise, every external provider is limited in code to **fictional** content. Before Phase 4 (live AI), NGG's privacy or legal owner should review each provider's free-tier data terms (summarised with sources in KNOWN_LIMITATIONS.md, section 3) and decide which data classes (`fictional`, `internal`, `personal`) each may receive. Gemini's unpaid-tier terms, for example, allow human review of prompts and ask users not to submit sensitive or personal information.
+Until NGG approves otherwise, every external provider is limited in code to **fictional** content. Before live AI is switched on (A9), NGG's privacy or legal owner should review each provider's free-tier data terms (quoted with sources in AI_PROVIDERS.md, section 3) and decide which data classes (`fictional`, `internal`, `personal`) each may receive. Gemini's unpaid-tier terms, for example, allow human review of prompts and use for product improvement, ask users not to submit sensitive or personal information, require users to be 18 or older and exclude users in the EEA, Switzerland and the UK. OpenRouter's free models may run on providers that retain or train on prompts (`OPENROUTER_DATA_COLLECTION` stays `deny` until NGG decides). Learners can type real details into a fictional scenario, which the review should consider.
 
 **Output needed:** a short written decision per provider. It will be applied as a reviewed code change in `apps/api/src/ai/catalog.ts`.
 
 ### B4. Workshop capacity expectations
 
-Free-tier limits allow small, staggered pilot groups but not concurrent workshops of meaningful size (estimate in ARCHITECTURE.md, section 3). Please confirm the expected pilot cohort size and concurrency, and whether NGG would consider either option for later phases:
+Free-tier limits allow small, staggered pilot groups but not 20-50 simultaneous participants (CAPACITY_PLANNING.md, sections 3 and 5; AI_PROVIDERS.md, section 5). Phase 9 added the waiting room and capacity estimate, so larger groups wait in order rather than fail, but the estimate with today's configuration is 8 at once and about 12-16 complete participations a day. The gateway queues requests and fails closed, so the effect is waiting rather than cost. Please confirm the expected pilot cohort size and concurrency, and whether NGG would consider either option for later phases:
 
 - Self-hosted Ollama on hardware NGG already owns (no new spend, but it needs a machine and an operator).
 - A modest paid AI budget once the pilot proves value.
 
 No change is made without your decision. The zero-budget rule stays in force.
 
-### B5. GitHub Actions allowance (needed now for A0; CI in Phase 5)
+### B5. GitHub Actions allowance (needed now for A0; CI in Phase 7)
 
 CI has not been added, to avoid consuming GitHub Actions usage without confirmation. GitHub now expresses the included Actions usage for private repositories as a monetary amount that depends on the plan, and states that without a valid payment method on file, usage is blocked once the included amount is used (source: https://docs.github.com/en/billing/managing-billing-for-your-products/managing-billing-for-github-actions/about-billing-for-github-actions, checked 2026-11-26).
 

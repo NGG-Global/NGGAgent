@@ -17,6 +17,14 @@
     // database connection for the ngg_simulation_api role (docs/SUPABASE_INTEGRATION.md).
     "AUTH_MODE": "demo",
   },
+  // AI capacity coordinator: ONE SQLite-backed Durable Object instance that every isolate asks
+  // before calling an AI provider (quotas, concurrency, cooldowns, affinity, idempotency, jobs).
+  // SQLite-backed Durable Objects are available on the Workers Free plan.
+  "durable_objects": {
+    "bindings": [{ "name": "AI_COORDINATOR", "class_name": "AiCoordinator" }],
+  },
+  "migrations": [{ "tag": "v1-ai-coordinator", "new_sqlite_classes": ["AiCoordinator"] }],
+
   // Database connection, when approved (docs/SUPABASE_INTEGRATION.md, step 6). Either set the
   // NGG_DATABASE_URL secret, or create a Hyperdrive configuration and bind it here:
   // "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<hyperdrive-config-id>" }],
@@ -44,19 +52,132 @@
       // DISABLED (cached reads could cross users). The configuration ID is not a secret; the
       // credentials live only in the Hyperdrive configuration. docs/SUPABASE_TABLET_GUIDE.md.
       "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "4d61557015fd44ef8323491b7b1df14b" }],
+      // Bindings are not inherited by environments: the coordinator is declared again here.
+      "durable_objects": {
+        "bindings": [{ "name": "AI_COORDINATOR", "class_name": "AiCoordinator" }],
+      },
+      "migrations": [{ "tag": "v1-ai-coordinator", "new_sqlite_classes": ["AiCoordinator"] }],
+      // Workers AI: no key; calls use the account's free daily allocation (10,000 neurons) and
+      // FAIL when it is spent on the Workers Free plan. The account must stay on the Free plan:
+      // on Workers Paid the same calls would be billed.
+      "ai": { "binding": "AI" },
       // `vars` are not inherited from the top level and must be complete here.
       "vars": {
-        "APP_MODE": "demo",
+        "APP_MODE": "live",
         "APP_ENV": "preview",
         // Same origin: no cross-origin browser access is needed.
         "CORS_ALLOWED_ORIGINS": "",
-        "AI_PROVIDER_ORDER": "mock",
+        // Live AI for creator rehearsals and connection tests (product owner, 2026-11-27). OpenRouter
+        // is configured but not listed, so it is never called.
+        "AI_PROVIDER_ORDER": "groq,workers-ai,gemini",
         // Creator sign-in through the shared Supabase project (docs/SUPABASE_INTEGRATION.md).
         // The URL and the PUBLISHABLE key are not secrets (Supabase: "Safe to expose online");
         // the Worker refuses secret keys. The database is reached through the HYPERDRIVE binding.
         "AUTH_MODE": "supabase",
         "SUPABASE_URL": "https://omexwbyzoguitxbanlln.supabase.co",
         "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_wqEoU96D5ILWyjSdSm6Nbw_4tsH-uWH",
+        // ---- Live AI gateway (docs/AI_PROVIDERS.md). Used only while APP_MODE is "live". ----
+        // Administrator-approved model allowlist. IDs, limits and terms were checked against the
+        // providers' official documentation on 2026-11-27; re-check before enabling. Gemini limits
+        // come from the project's own page in Google AI Studio (Google publishes none).
+        // Limits here are NGG's own ceilings, kept below the providers' published free limits.
+        // Hebrew ratings stay "adequate" until the Hebrew benchmark has been run and reviewed.
+        "AI_MODELS": [
+          {
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b",
+            "label": "GPT-OSS 120B (Groq)",
+            "purposes": ["roleplay"],
+            "hebrew": "adequate",
+            "tier": "standard",
+            "contextTokens": 131072,
+            "maxOutputTokens": 1024,
+            "json": true,
+            "reasoning": "low",
+            "limits": { "rpm": 20, "rpd": 700, "tpm": 5500, "tpd": 140000, "concurrency": 4 },
+            "license": "Apache-2.0",
+            "verifiedAt": "2026-11-27",
+          },
+          {
+            "provider": "groq",
+            "model": "openai/gpt-oss-20b",
+            "label": "GPT-OSS 20B (Groq)",
+            // Evaluation only: in the benchmark its role-play Hebrew had agreement errors and it
+            // answered the injection probe in English.
+            "purposes": ["evaluation"],
+            "hebrew": "adequate",
+            "tier": "standard",
+            "contextTokens": 131072,
+            "maxOutputTokens": 1400,
+            "json": true,
+            "reasoning": "low",
+            "limits": { "rpm": 20, "rpd": 700, "tpm": 5500, "tpd": 140000, "concurrency": 4 },
+            "license": "Apache-2.0",
+            "verifiedAt": "2026-11-27",
+          },
+          {
+            "provider": "workers-ai",
+            "model": "@cf/google/gemma-4-26b-a4b-it",
+            "label": "Gemma 4 26B (Workers AI)",
+            "purposes": ["roleplay"],
+            "hebrew": "adequate",
+            "tier": "standard",
+            "contextTokens": 256000,
+            "maxOutputTokens": 600,
+            "json": false,
+            // Gemma 4 reasons by default and would spend the reply budget on it (benchmark).
+            "reasoning": "off",
+            "limits": { "rpm": 60, "rpd": 300, "concurrency": 6 },
+            "license": "Gemma terms of use",
+            "verifiedAt": "2026-11-27",
+          },
+          {
+            "provider": "gemini",
+            "model": "gemini-3.5-flash-lite",
+            "label": "Gemini 3.5 Flash-Lite",
+            "purposes": ["roleplay"],
+            "hebrew": "adequate",
+            "tier": "standard",
+            "contextTokens": 1048576,
+            "maxOutputTokens": 1024,
+            "json": true,
+            "reasoning": "low",
+            // Gemini 3 always reasons and counts it in the output limit (benchmark 2026-11-27).
+            "reasoningTokens": 1024,
+            // Half of the project's limits shown in Google AI Studio on 2026-11-27 (15 RPM, 250K TPM,
+            // 500 RPD).
+            "limits": { "rpm": 7, "rpd": 250, "tpm": 125000, "concurrency": 3 },
+            "verifiedAt": "2026-11-27",
+          },
+          {
+            "provider": "openrouter",
+            "model": "google/gemma-4-31b-it:free",
+            "label": "Gemma 4 31B (OpenRouter, free)",
+            "purposes": ["roleplay"],
+            "hebrew": "adequate",
+            "tier": "standard",
+            "contextTokens": 262144,
+            "maxOutputTokens": 600,
+            "json": false,
+            "limits": { "rpm": 10, "concurrency": 2 },
+            "verifiedAt": "2026-11-27",
+          },
+        ],
+        // Account-wide limits shared by all of a provider's models. OpenRouter: 50 free requests a
+        // day per account without purchased credits. Workers AI: the 10,000 daily neurons are
+        // shared; about 300 short calls of Gemma 4 26B (estimate, verify in the dashboard).
+        "AI_PROVIDER_LIMITS": {
+          "openrouter": { "rpm": 15, "rpd": 45 },
+          "workers-ai": { "rpm": 120, "rpd": 300 },
+        },
+        // Application-enforced ceilings (zero-cost mode). The kill switch here stops all live AI
+        // at deployment level; administrators can also pause it at runtime.
+        "AI_GLOBAL_CONCURRENCY": "12",
+        "AI_DAILY_REQUEST_LIMIT": "1500",
+        "AI_STUDIO_DAILY_LIMIT": "300",
+        "AI_WORKSHOP_DAILY_LIMIT": "800",
+        "AI_KILL_SWITCH": "false",
+        "OPENROUTER_DATA_COLLECTION": "deny",
       },
     },
   },

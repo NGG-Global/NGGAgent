@@ -1,0 +1,466 @@
+import {
+  EngineStateSchema,
+  PublicSimulationSchema,
+  upgradeDefinition,
+  readEvaluationReport,
+} from '@ngg/shared';
+import type {
+  CompletionReason,
+  EngineState,
+  EvaluationResponse,
+  GenerationInfo,
+  LinkPreview,
+  LinkStatus,
+  PublicSimulation,
+  SessionCompletion,
+  SessionMessage,
+  SessionOutcome,
+  SimulationDefinition,
+} from '@ngg/shared';
+import type { Database, ParticipantRequest, SqlClient } from '../db/database';
+import { AppError } from '../http/errors';
+import { selectExcerpts } from '../knowledge/retrieval';
+import type { KnowledgeAudience, RetrievedExcerpt } from '../knowledge/retrieval';
+import { sha256Hex } from '../studio/publishing';
+
+/** The participant's session credential (from the HttpOnly cookie): id and token. */
+export interface SessionCredential {
+  sessionId: string;
+  token: string;
+}
+
+export interface SessionContext {
+  request: ParticipantRequest;
+  definition: SimulationDefinition;
+  simulation: PublicSimulation;
+  linkId: string;
+  workshopId: string | null;
+  transcript: SessionMessage[];
+  state: EngineState | null;
+  startedAt: Date;
+  expiresAt: Date;
+  completion: SessionCompletion | null;
+  restartCount: number;
+  maxRestarts: number;
+  report: EvaluationResponse | null;
+}
+
+export interface StoredExchange {
+  learner: SessionMessage;
+  reply: SessionMessage;
+  generation: GenerationInfo | null;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** Maps start and restart outcomes from the database to API errors. */
+function startError(status: string): AppError {
+  switch (status) {
+    case 'not_found':
+      return new AppError('not_found', 'This link is not valid');
+    case 'rate_limited':
+      return new AppError('rate_limited', 'Too many attempts; try again shortly');
+    case 'capacity':
+    case 'quota':
+      return new AppError('capacity_exceeded', 'No session can start right now');
+    default:
+      return new AppError('conflict', `The session cannot start (${status})`);
+  }
+}
+
+/**
+ * Participant sessions in the database. Every call runs as the participant (the session's
+ * token, checked by begin_participant_request); the projections, scoped knowledge search and
+ * writes go through the migration 8 functions. Nothing here returns hidden fields to routes
+ * except the character definition, which only the engine receives.
+ */
+export class ParticipantRepository {
+  constructor(private readonly db: Database) {}
+
+  private async as<T>(
+    credential: SessionCredential,
+    fn: (sql: SqlClient, request: ParticipantRequest) => Promise<T>,
+  ): Promise<T> {
+    if (!UUID.test(credential.sessionId))
+      throw new AppError('unauthenticated', 'No participant session');
+    return this.db.asParticipant(credential.sessionId, await sha256Hex(credential.token), fn);
+  }
+
+  async preview(linkToken: string, credential: SessionCredential | null): Promise<LinkPreview> {
+    const hash = await sha256Hex(linkToken);
+    const row = await this.db.anonymous(async (sql) => {
+      const [found] = await sql.query<{
+        status: LinkStatus;
+        link_id: string | null;
+        learner_brief: unknown;
+        time_limit_minutes: number | null;
+      }>(`select * from ngg_simulation.link_preview(decode($1, 'hex'))`, [hash]);
+      return found;
+    });
+    const status = row?.status ?? 'not_found';
+    let existingSession: LinkPreview['existingSession'] = null;
+    if (credential && row?.link_id) {
+      existingSession = await this.as(credential, async (sql, request) => {
+        const [session] = await sql.query<{ link_id: string }>(
+          `select link_id from ngg_simulation.simulation_sessions where id = $1`,
+          [request.sessionId],
+        );
+        return session?.link_id === row.link_id ? { status: request.status } : null;
+      }).catch(() => null);
+    }
+    if (status !== 'ok')
+      return { status, simulation: null, timeLimitMinutes: null, existingSession };
+    const simulation = PublicSimulationSchema.safeParse(row?.learner_brief);
+    if (!simulation.success) {
+      return { status: 'unavailable', simulation: null, timeLimitMinutes: null, existingSession };
+    }
+    return {
+      status,
+      simulation: simulation.data,
+      timeLimitMinutes: row?.time_limit_minutes ?? null,
+      existingSession,
+    };
+  }
+
+  async start(
+    linkToken: string,
+    alias: string | undefined,
+    sessionHash: string,
+  ): Promise<{ sessionId: string; expiresAt: Date }> {
+    const linkHash = await sha256Hex(linkToken);
+    const row = await this.db.anonymous(async (sql) => {
+      const [found] = await sql.query<{
+        status: string;
+        session_id: string | null;
+        expires_at: string | null;
+      }>(`select * from ngg_simulation.start_session(decode($1, 'hex'), decode($2, 'hex'), $3)`, [
+        linkHash,
+        sessionHash,
+        alias ?? null,
+      ]);
+      return found;
+    });
+    if (!row || row.status !== 'ok' || !row.session_id || !row.expires_at) {
+      throw startError(row?.status ?? 'not_found');
+    }
+    return { sessionId: row.session_id, expiresAt: new Date(row.expires_at) };
+  }
+
+  /** Everything a turn or a view needs, read in one transaction. */
+  async load(credential: SessionCredential): Promise<SessionContext> {
+    return this.as(credential, (sql, request) => this.read(sql, request));
+  }
+
+  private async read(sql: SqlClient, request: ParticipantRequest): Promise<SessionContext> {
+    const [projection] = await sql.query<{
+      d: { link_id?: string; learner_brief?: unknown; character?: unknown } | null;
+    }>('select ngg_simulation.participant_character_definition() as d');
+    const data = projection?.d;
+    const definition = upgradeDefinition(data?.character);
+    const simulation = PublicSimulationSchema.safeParse(data?.learner_brief);
+    if (!data || !definition.ok || !simulation.success) {
+      console.error(
+        JSON.stringify({ event: 'published_version_invalid', versionId: request.versionId }),
+      );
+      throw new AppError('internal_error', 'The simulation could not be loaded');
+    }
+    const [session] = await sql.query<{
+      started_at: string;
+      expires_at: string;
+      workshop_id: string | null;
+      engine_state: unknown;
+      completion_reason: CompletionReason | null;
+      outcome: SessionOutcome | null;
+      restart_count: number;
+    }>(
+      `select started_at, expires_at, workshop_id, engine_state, completion_reason, outcome, restart_count
+         from ngg_simulation.simulation_sessions where id = $1`,
+      [request.sessionId],
+    );
+    if (!session) throw new AppError('unauthenticated', 'No participant session');
+    const messages = await sql.query<{
+      turn_number: number;
+      speaker: 'learner' | 'character';
+      content: string;
+    }>(
+      `select turn_number, speaker, content from ngg_simulation.conversation_messages
+        where session_id = $1 order by turn_number`,
+      [request.sessionId],
+    );
+    const [result] = await sql.query<{ report: unknown }>(
+      `select report from ngg_simulation.evaluation_results where session_id = $1`,
+      [request.sessionId],
+    );
+    const [limits] = await sql.query<{ max_restarts_per_session: number }>(
+      'select max_restarts_per_session from ngg_simulation.app_limits',
+    );
+    const state = EngineStateSchema.safeParse(session.engine_state);
+    const transcript = messages.map((m) => ({
+      n: Number(m.turn_number),
+      role: m.speaker,
+      content: m.content,
+    }));
+    const report = readEvaluationReport(result?.report, {
+      criteria: simulation.data.criteria.map((criterion) => ({ ...criterion, weight: 1 })),
+      transcript,
+    });
+    const completion = completionOf(request.status, session);
+    return {
+      request,
+      definition: definition.definition,
+      simulation: simulation.data,
+      linkId: data.link_id ?? '',
+      workshopId: session.workshop_id,
+      transcript,
+      state: state.success ? state.data : null,
+      startedAt: new Date(session.started_at),
+      expiresAt: new Date(session.expires_at),
+      completion,
+      restartCount: Number(session.restart_count),
+      maxRestarts: Number(limits?.max_restarts_per_session ?? 0),
+      report,
+    };
+  }
+
+  /** The session, and the exchange already stored under this request key (one transaction). */
+  async loadForTurn(
+    credential: SessionCredential,
+    requestKey: string,
+  ): Promise<{ context: SessionContext; existing: StoredExchange | null }> {
+    return this.as(credential, async (sql, request) => ({
+      context: await this.read(sql, request),
+      existing: await this.exchangeByKey(sql, request.sessionId, requestKey),
+    }));
+  }
+
+  /** The exchange stored earlier under this request key, if any. */
+  async storedExchange(
+    credential: SessionCredential,
+    requestKey: string,
+  ): Promise<StoredExchange | null> {
+    return this.as(credential, (sql, request) =>
+      this.exchangeByKey(sql, request.sessionId, requestKey),
+    );
+  }
+
+  private async exchangeByKey(
+    sql: SqlClient,
+    sessionId: string,
+    requestKey: string,
+  ): Promise<StoredExchange | null> {
+    const rows = await sql.query<{
+      turn_number: number;
+      speaker: 'learner' | 'character';
+      content: string;
+      generation: GenerationInfo | null;
+    }>(
+      `select m.turn_number, m.speaker, m.content, m.generation
+         from ngg_simulation.conversation_messages m
+         join ngg_simulation.conversation_messages k
+           on k.session_id = m.session_id and m.turn_number in (k.turn_number, k.turn_number + 1)
+        where k.session_id = $1 and k.request_key = $2
+        order by m.turn_number`,
+      [sessionId, requestKey],
+    );
+    const [learner, reply] = rows;
+    if (!learner || !reply) return null;
+    return {
+      learner: { n: Number(learner.turn_number), role: 'learner', content: learner.content },
+      reply: { n: Number(reply.turn_number), role: 'character', content: reply.content },
+      generation: reply.generation,
+    };
+  }
+
+  /** Passages for one audience, from the session's published knowledge assignments only. */
+  async searchKnowledge(
+    credential: SessionCredential,
+    audience: KnowledgeAudience,
+    query: string,
+  ): Promise<RetrievedExcerpt[]> {
+    const text = query.trim().slice(0, 4000);
+    if (text === '') return [];
+    const rows = await this.as(credential, (sql) =>
+      sql.query<{
+        source_id: string;
+        source_title: string;
+        version_id: string;
+        version_no: number;
+        ordinal: number;
+        heading: string | null;
+        content: string;
+        rank: number;
+      }>(`select * from ngg_simulation.participant_search_knowledge($1, $2, 12)`, [audience, text]),
+    );
+    return selectExcerpts(
+      rows.map((row) => ({
+        knowledgeBaseName: '',
+        documentTitle: row.source_title,
+        sourceId: row.source_id,
+        versionId: row.version_id,
+        versionNo: Number(row.version_no),
+        ordinal: Number(row.ordinal),
+        heading: row.heading,
+        text: row.content,
+        rank: Number(row.rank),
+      })),
+      audience,
+    );
+  }
+
+  async recordTurn(
+    credential: SessionCredential,
+    input: {
+      requestKey: string;
+      learner: string;
+      reply: string;
+      generation: GenerationInfo;
+      state: EngineState;
+      completion: SessionCompletion | null;
+    },
+  ): Promise<{
+    exchange: StoredExchange;
+    replayed: boolean;
+    learnerTurns: number;
+    allowed: number;
+  }> {
+    return this.as(credential, async (sql, request) => {
+      const [row] = await sql.query<{
+        learner_turns_used: number;
+        learner_turns_allowed: number;
+        replayed: boolean;
+      }>(`select * from ngg_simulation.record_turn($1, $2, $3, $4, $5, $6, $7)`, [
+        input.requestKey,
+        input.learner,
+        input.reply,
+        JSON.stringify(input.generation),
+        JSON.stringify(input.state),
+        input.completion?.reason ?? null,
+        input.completion?.outcome ?? null,
+      ]);
+      const exchange = await this.exchangeByKey(sql, request.sessionId, input.requestKey);
+      if (!row || !exchange)
+        throw new AppError('internal_error', 'The exchange could not be stored');
+      return {
+        exchange,
+        replayed: row.replayed,
+        learnerTurns: Number(row.learner_turns_used),
+        allowed: Number(row.learner_turns_allowed),
+      };
+    });
+  }
+
+  async finish(credential: SessionCredential, reason: 'participant' | 'time_limit'): Promise<void> {
+    await this.as(credential, (sql) =>
+      sql.query(`select ngg_simulation.finish_session($1)`, [reason]),
+    );
+  }
+
+  async restart(
+    credential: SessionCredential,
+    newHash: string,
+  ): Promise<{ sessionId: string; expiresAt: Date }> {
+    const row = await this.as(credential, async (sql) => {
+      const [found] = await sql.query<{
+        status: string;
+        session_id: string | null;
+        expires_at: string | null;
+      }>(`select * from ngg_simulation.restart_session(decode($1, 'hex'))`, [newHash]);
+      return found;
+    });
+    if (!row || row.status !== 'ok' || !row.session_id || !row.expires_at) {
+      throw startError(row?.status ?? 'unavailable');
+    }
+    return { sessionId: row.session_id, expiresAt: new Date(row.expires_at) };
+  }
+
+  /** The evaluator's projection and the stored transcript (never the character's projection). */
+  async evaluatorContext(credential: SessionCredential): Promise<{
+    request: ParticipantRequest;
+    definition: SimulationDefinition;
+    transcript: SessionMessage[];
+    completion: SessionCompletion | null;
+    report: EvaluationResponse | null;
+  }> {
+    return this.as(credential, async (sql, request) => {
+      const [projection] = await sql.query<{ d: { evaluator?: unknown } | null }>(
+        'select ngg_simulation.participant_evaluator_definition() as d',
+      );
+      const definition = upgradeDefinition(projection?.d?.evaluator);
+      if (!definition.ok)
+        throw new AppError('internal_error', 'The simulation could not be loaded');
+      const messages = await sql.query<{
+        turn_number: number;
+        speaker: 'learner' | 'character';
+        content: string;
+      }>(
+        `select turn_number, speaker, content from ngg_simulation.conversation_messages
+          where session_id = $1 order by turn_number`,
+        [request.sessionId],
+      );
+      const [result] = await sql.query<{ report: unknown }>(
+        `select report from ngg_simulation.evaluation_results where session_id = $1`,
+        [request.sessionId],
+      );
+      const transcript = messages.map((m) => ({
+        n: Number(m.turn_number),
+        role: m.speaker,
+        content: m.content,
+      }));
+      const [session] = await sql.query<{
+        status: string;
+        completion_reason: CompletionReason | null;
+        outcome: SessionOutcome | null;
+      }>(
+        `select status, completion_reason, outcome from ngg_simulation.simulation_sessions where id = $1`,
+        [request.sessionId],
+      );
+      return {
+        request,
+        definition: definition.definition,
+        transcript,
+        completion: completionOf(request.status, session),
+        report: readEvaluationReport(result?.report, {
+          criteria: definition.definition.evaluation.criteria,
+          transcript,
+        }),
+      };
+    });
+  }
+
+  async recordReport(credential: SessionCredential, report: EvaluationResponse): Promise<void> {
+    await this.as(credential, (sql) =>
+      sql.query(`select ngg_simulation.record_session_report($1, $2, $3, $4, $5)`, [
+        JSON.stringify(report),
+        report.overall.score,
+        report.overall.passed,
+        JSON.stringify(analyticsCriteria(report)),
+        JSON.stringify(report.generation),
+      ]),
+    );
+  }
+}
+
+/** How the conversation ended, from the session row. */
+function completionOf(
+  status: string,
+  session:
+    { completion_reason: CompletionReason | null; outcome: SessionOutcome | null } | undefined,
+): SessionCompletion | null {
+  if (status === 'expired') return { reason: 'expired', outcome: null };
+  if (session?.completion_reason) {
+    return { reason: session.completion_reason, outcome: session.outcome };
+  }
+  return status === 'ended' ? { reason: 'participant', outcome: null } : null;
+}
+
+/**
+ * The per-criterion summary stored next to the report for analytics: status and score on the
+ * scale. Never quotations (they live only in the report, and are redacted with the transcript).
+ */
+export function analyticsCriteria(report: EvaluationResponse) {
+  return report.criteria.map((criterion) => ({
+    criterionId: criterion.criterionId,
+    status: criterion.status,
+    score: criterion.score,
+  }));
+}

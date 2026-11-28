@@ -67,6 +67,68 @@ The result is kept for 30 seconds; wait before checking again. A Worker secret `
 
 **12. Sign in.** Open https://ngg-simulation-studio-preview.dor-va.workers.dev and sign in with that account's email and password. Accounts that only use social login cannot sign in this way. An account without an NGG profile sees "אין גישה למערכת" (No access), which is the intended behaviour.
 
+## Part 5. Phase 4: the builder's drafts table
+
+Do this before approving the push of Phase 4 (a push deploys the preview).
+
+**13. Fingerprint before (read-only).** Run [supabase/checks/catalog_fingerprint.sql](https://github.com/NGG-Global/NGGAgent/blob/ccr-3f21c6aa-wbu182/supabase/checks/catalog_fingerprint.sql) and keep a screenshot.
+
+**14. Apply migration 6 (one transaction).** Copy and run [supabase/bundle/upgrade_20261127120000_builder.sql](https://github.com/NGG-Global/NGGAgent/blob/ccr-3f21c6aa-wbu182/supabase/bundle/upgrade_20261127120000_builder.sql). Expected: success with no rows. It adds one table inside `ngg_simulation` and refuses to run a second time.
+
+**15. Verify.** Run [supabase/checks/verify_applied.sql](https://github.com/NGG-Global/NGGAgent/blob/ccr-3f21c6aa-wbu182/supabase/checks/verify_applied.sql): five rows, all `ok` (the first now counts six migrations). Run the fingerprint again: every row identical to step 13.
+
+## Part 6. Phase 6: knowledge bases
+
+The migration file reaches GitHub with the Phase 6 database commit, which does not deploy. Do these steps after that push and before approving the Phase 6 application commit (its push deploys the preview, and the knowledge pages need these tables).
+
+No Storage setting changes: the knowledge bucket already accepts the four file types Phase 6 uses.
+
+**16. Fingerprint before (read-only).** Run [supabase/checks/catalog_fingerprint.sql](https://github.com/NGG-Global/NGGAgent/blob/ccr-3f21c6aa-wbu182/supabase/checks/catalog_fingerprint.sql) and keep a screenshot.
+
+**17. Apply migration 7 (one transaction).** Copy and run [supabase/bundle/upgrade_20261128120000_knowledge.sql](https://github.com/NGG-Global/NGGAgent/blob/ccr-3f21c6aa-wbu182/supabase/bundle/upgrade_20261128120000_knowledge.sql). Expected: success with no rows. It adds three tables, the Hebrew search functions and their triggers inside `ngg_simulation`, adds columns to NGG's own `app_limits` and `knowledge_bases` tables, and adds a unique key to NGG's `knowledge_documents` table. It refuses to run a second time.
+
+**18. Verify.** Run [supabase/checks/verify_applied.sql](https://github.com/NGG-Global/NGGAgent/blob/ccr-3f21c6aa-wbu182/supabase/checks/verify_applied.sql): five rows, all `ok` (the first now counts seven migrations). Run the fingerprint again: every row identical to step 16.
+
+## Part 7. Phase 7: role-play engine and participant sessions
+
+Do this after Part 6 and before approving the Phase 7 application commit. The migration file reaches GitHub with the Phase 7 database commit, which does not deploy.
+
+**19. Fingerprint before (read-only).** Run [supabase/checks/catalog_fingerprint.sql](https://github.com/NGG-Global/NGGAgent/blob/ccr-3f21c6aa-wbu182/supabase/checks/catalog_fingerprint.sql) and keep a screenshot.
+
+**20. Apply migration 8 (one transaction).** Copy and run [supabase/bundle/upgrade_20261129120000_roleplay.sql](https://github.com/NGG-Global/NGGAgent/blob/ccr-3f21c6aa-wbu182/supabase/bundle/upgrade_20261129120000_roleplay.sql). Expected: success with no rows. It adds one table (published version snapshots) and eight functions for participant sessions inside `ngg_simulation`, adds columns to NGG's own `app_limits`, `simulation_sessions`, `conversation_messages` and `evaluation_results` tables, and allows a report without a score. It refuses to run a second time.
+
+**21. Verify.** Run [supabase/checks/verify_applied.sql](https://github.com/NGG-Global/NGGAgent/blob/ccr-3f21c6aa-wbu182/supabase/checks/verify_applied.sql): five rows, all `ok` (the first now counts eight migrations). Run the fingerprint again: every row identical to step 19.
+
+## Part 8. Phase 8: evaluation reviews and retention of quotations
+
+Do this after Part 7 and before approving the Phase 8 application commit. The migration file reaches GitHub with the Phase 8 database commit, which does not deploy.
+
+**22. Fingerprint before (read-only).** Run [supabase/checks/catalog_fingerprint.sql](https://github.com/NGG-Global/NGGAgent/blob/ccr-3f21c6aa-wbu182/supabase/checks/catalog_fingerprint.sql) and keep a screenshot.
+
+**23. Apply migration 9 (one transaction).** Copy and run [supabase/bundle/upgrade_20261130120000_evaluation.sql](https://github.com/NGG-Global/NGGAgent/blob/ccr-3f21c6aa-wbu182/supabase/bundle/upgrade_20261130120000_evaluation.sql). Expected: success with no rows. It adds one table (the append-only review history) and five functions inside `ngg_simulation`, and adds columns and a unique constraint to NGG's own `evaluation_results` table. It changes no data and refuses to run a second time.
+
+**24. Verify.** Run [supabase/checks/verify_applied.sql](https://github.com/NGG-Global/NGGAgent/blob/ccr-3f21c6aa-wbu182/supabase/checks/verify_applied.sql): five rows, all `ok` (the first now reads "all nine migrations recorded"). Run the fingerprint again: every row identical to step 22.
+
+## Part 9. Phase 9: Workshop Mode
+
+Do this after Part 8 and before approving the Phase 9 application commit. The migration file reaches GitHub with the Phase 9 database commit, which does not deploy.
+
+**25. Fingerprint before (read-only).** Run [supabase/checks/catalog_fingerprint.sql](https://github.com/NGG-Global/NGGAgent/blob/ccr-3f21c6aa-wbu182/supabase/checks/catalog_fingerprint.sql) and keep a screenshot.
+
+**26. Apply migration 10 (one transaction).** Copy and run [supabase/bundle/upgrade_20261201120000_workshops.sql](https://github.com/NGG-Global/NGGAgent/blob/ccr-3f21c6aa-wbu182/supabase/bundle/upgrade_20261201120000_workshops.sql). Expected: success with no rows. It adds one table (the workshop waiting room) and ten functions inside `ngg_simulation`, and adds columns to NGG's own `workshops` and `simulation_sessions` tables. It changes no data and refuses to run a second time.
+
+**27. Verify.** Run [supabase/checks/verify_applied.sql](https://github.com/NGG-Global/NGGAgent/blob/ccr-3f21c6aa-wbu182/supabase/checks/verify_applied.sql): five rows, all `ok` (the first now reads "all ten migrations recorded"). Run the fingerprint again: every row identical to step 25.
+
+## Part 10. Phase 10: publishing, secure participant access and branding
+
+Do this after Part 9 (migration 10 must be applied first) and before approving the Phase 10 application commit. The migration file reaches GitHub with the Phase 10 database commit, which does not deploy.
+
+**28. Fingerprint before (read-only).** Run [supabase/checks/catalog_fingerprint.sql](https://github.com/NGG-Global/NGGAgent/blob/ccr-3f21c6aa-wbu182/supabase/checks/catalog_fingerprint.sql) and keep a screenshot.
+
+**29. Apply migration 11 (one transaction).** Copy and run [supabase/bundle/upgrade_20261202120000_access.sql](https://github.com/NGG-Global/NGGAgent/blob/ccr-3f21c6aa-wbu182/supabase/bundle/upgrade_20261202120000_access.sql). Expected: success with no rows. It adds one table (organisation branding) and ten functions inside `ngg_simulation`, and adds columns to NGG's own `participant_links` and `simulation_sessions` tables. It changes no data and refuses to run a second time or before migration 10.
+
+**30. Verify.** Run [supabase/checks/verify_applied.sql](https://github.com/NGG-Global/NGGAgent/blob/ccr-3f21c6aa-wbu182/supabase/checks/verify_applied.sql): five rows, all `ok` (the first now reads "all eleven migrations recorded"). Run the fingerprint again: every row identical to step 28.
+
 ## If you need to undo it
 
-Follow [SUPABASE_INTEGRATION.md](SUPABASE_INTEGRATION.md), section 10. From a tablet: ask Claude Code to set `AUTH_MODE` back to `demo` and remove the Hyperdrive binding from `apps/api/wrangler.jsonc` (a push deploys it); then delete the Hyperdrive configuration `ngg-simulation-db` in Cloudflare; delete the two buckets in Storage; run [supabase/rollback/ngg_simulation_rollback.sql](https://github.com/NGG-Global/NGGAgent/blob/ccr-3f21c6aa-wbu182/supabase/rollback/ngg_simulation_rollback.sql) in the SQL Editor; run the fingerprint and compare with step 2.
+Follow [SUPABASE_INTEGRATION.md](SUPABASE_INTEGRATION.md), section 10. From a tablet: ask Claude Code to set `AUTH_MODE` back to `demo` and remove the Hyperdrive binding from `apps/api/wrangler.jsonc` (a push deploys it); then delete the Hyperdrive configuration `ngg-simulation-db` in Cloudflare; delete the two buckets in Storage; run [supabase/rollback/ngg_simulation_rollback.sql](https://github.com/NGG-Global/NGGAgent/blob/ccr-3f21c6aa-wbu182/supabase/rollback/ngg_simulation_rollback.sql) in the SQL Editor (it also removes the Phase 4, 6, 7, 8, 9 and 10 tables); run the fingerprint and compare with step 2.

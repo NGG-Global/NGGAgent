@@ -31,7 +31,7 @@ describe('participant workspace', () => {
     const { router } = renderApp('/p/feedback-missed-deadlines');
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole('link', { name: 'התחלת השיחה' }));
+    await user.click(await screen.findByRole('button', { name: 'התחלת השיחה' }));
     const end = await screen.findByRole('button', { name: 'סיום השיחה' });
     expect(end).toBeDisabled();
 
@@ -57,7 +57,13 @@ describe('participant workspace', () => {
     expect(router.state.location.pathname).toBe('/p/feedback-missed-deadlines/report');
     expect(screen.getByText(/משוב מדומה/)).toBeInTheDocument();
 
-    const citation = screen.getByRole('button', { name: 'הצגת תור 2 בתמליל' });
+    // The criterion's quotation and the alternative phrasing both cite turn 2.
+    const [citation] = screen.getAllByRole('button', { name: 'הצגת תור 2 בתמליל' });
+    if (!citation) throw new Error('no citation');
+    expect(screen.getByText(/4\u2069? מתוך \u2066?5/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'ניסוחים חלופיים' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'צעדים לתרגול הבא' })).toBeInTheDocument();
+    expect(screen.getByText(/אינו הערכת עובדים רשמית/)).toBeInTheDocument();
     await user.click(citation);
     expect(citation).toHaveAttribute('aria-pressed', 'true');
     expect(document.getElementById('utterance-2')).toHaveAttribute('aria-current', 'true');
@@ -76,7 +82,7 @@ describe('participant workspace', () => {
     first.unmount();
 
     renderApp('/p/feedback-missed-deadlines');
-    expect(await screen.findByRole('link', { name: 'המשך השיחה' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'המשך השיחה' })).toBeInTheDocument();
   });
 
   it('shows a friendly error for an unknown simulation', async () => {

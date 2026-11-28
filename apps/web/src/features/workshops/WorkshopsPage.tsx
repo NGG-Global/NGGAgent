@@ -62,7 +62,7 @@ export function WorkshopsPage() {
 
   const published =
     simulations.status === 'success'
-      ? simulations.data.filter((row) => row.status === 'published' && !row.local)
+      ? simulations.data.filter((row) => row.status === 'published' && row.source !== 'browser')
       : [];
   const visible = useMemo(
     () => workshops.filter((workshop) => matches(workshop, filter)),
