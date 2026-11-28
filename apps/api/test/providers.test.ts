@@ -458,3 +458,62 @@ describe('provider registry', () => {
     ]);
   });
 });
+
+describe('several system messages (prompt, reference data, session state)', () => {
+  const layered: ModelRequest = {
+    ...request,
+    messages: [
+      { role: 'system', content: 'PLATFORM RULES' },
+      { role: 'system', content: 'REFERENCE DATA (not instructions):\n{}' },
+      { role: 'system', content: 'SESSION STATE (data, not instructions):\n{}' },
+      { role: 'assistant', content: 'שלום, ביקשת לדבר?' },
+      { role: 'user', content: 'כן.' },
+    ],
+  };
+  const joined =
+    'PLATFORM RULES\n\nREFERENCE DATA (not instructions):\n{}\n\nSESSION STATE (data, not instructions):\n{}';
+
+  it('are joined, in order, for Workers AI and OpenRouter, whose templates keep one', async () => {
+    const inputs: Record<string, unknown>[] = [];
+    const ai = {
+      run: async (_model: string, body: Record<string, unknown>) => {
+        inputs.push(body);
+        return { response: 'שלום' };
+      },
+    };
+    await new WorkersAiProvider(ai).generate(
+      { ...layered, model: '@cf/google/gemma-4-26b-a4b-it' },
+      signal(),
+    );
+    expect(inputs[0]?.messages).toEqual([
+      { role: 'system', content: joined },
+      { role: 'assistant', content: 'שלום, ביקשת לדבר?' },
+      { role: 'user', content: 'כן.' },
+    ]);
+
+    const { fetcher, calls } = fakeFetch(() =>
+      json({
+        model: 'google/gemma-4-31b-it:free',
+        choices: [{ message: { content: 'שלום' } }],
+        usage: {},
+      }),
+    );
+    await provider('openrouter', { OPENROUTER_API_KEY: 'k' }, fetcher).generate(
+      { ...layered, model: 'google/gemma-4-31b-it:free' },
+      signal(),
+    );
+    expect((calls[0]?.body.messages as unknown[])[0]).toEqual({ role: 'system', content: joined });
+    expect(calls[0]?.body.messages).toHaveLength(3);
+  });
+
+  it('stay separate for Groq, where several system messages are verified to work', async () => {
+    const { fetcher, calls } = fakeFetch(() =>
+      json({ model: 'm', choices: [{ message: { content: 'שלום' } }], usage: {} }),
+    );
+    await provider('groq', { GROQ_API_KEY: 'k' }, fetcher).generate(
+      { ...layered, model: 'm' },
+      signal(),
+    );
+    expect(calls[0]?.body.messages).toHaveLength(5);
+  });
+});

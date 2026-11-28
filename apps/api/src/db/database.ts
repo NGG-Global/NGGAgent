@@ -23,6 +23,14 @@ export interface DatabaseConnection extends SqlClient {
 
 export type Connect = () => Promise<DatabaseConnection>;
 
+export interface ParticipantRequest {
+  sessionId: string;
+  status: 'active' | 'ended' | 'expired';
+  organizationId: string;
+  versionId: string;
+  learnerTurns: number;
+}
+
 export type UserRequestStatus = 'ok' | 'no_access' | 'suspended' | 'rate_limited';
 
 export interface UserRequest {
@@ -83,6 +91,40 @@ export class Database {
         isPlatformAdmin: row?.is_platform_admin ?? false,
       };
       return fn(sql, request);
+    });
+  }
+
+  /**
+   * Work for a participant holding a session token. `fn` runs only for a valid token; the
+   * session may have ended or expired (the caller decides what is still allowed).
+   */
+  async asParticipant<T>(
+    sessionId: string,
+    tokenHash: string,
+    fn: (sql: SqlClient, session: ParticipantRequest) => Promise<T>,
+  ): Promise<T> {
+    return this.transaction(async (sql) => {
+      const [row] = await sql.query<{
+        status: string;
+        session_status: 'active' | 'ended' | 'expired' | null;
+        organization_id: string | null;
+        version_id: string | null;
+        turn_count: number | null;
+      }>(`select * from ngg_simulation.begin_participant_request($1, decode($2, 'hex'))`, [
+        sessionId,
+        tokenHash,
+      ]);
+      if (!row || row.status === 'invalid' || !row.session_status) {
+        throw new AppError('unauthenticated', 'No participant session');
+      }
+      if (row.status === 'rate_limited') throw new AppError('rate_limited', 'Too many requests');
+      return fn(sql, {
+        sessionId,
+        status: row.session_status,
+        organizationId: row.organization_id ?? '',
+        versionId: row.version_id ?? '',
+        learnerTurns: Number(row.turn_count ?? 0),
+      });
     });
   }
 

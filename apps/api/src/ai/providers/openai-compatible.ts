@@ -9,7 +9,7 @@ import type {
   ProviderOutput,
   StreamEvent,
 } from '../types';
-import { failureFrom, failureFromThrown, readSse } from './http';
+import { failureFrom, failureFromThrown, readSse, joinSystemMessages } from './http';
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -34,6 +34,8 @@ export interface OpenAiCompatibleOptions {
   checkResponse?: (json: { model?: string; usage?: Record<string, unknown> }) => void;
   /** Body field for reasoning effort, where the API supports it. */
   reasoningField?: string;
+  /** Join system messages into one (APIs not verified to keep several; see http.ts). */
+  joinSystemMessages?: boolean;
   fetch?: FetchLike;
 }
 
@@ -83,7 +85,9 @@ export class OpenAiCompatibleProvider implements AIProvider {
     }
     return JSON.stringify({
       model: request.model,
-      messages: request.messages.map(({ role, content }) => ({ role, content })),
+      messages: this.options.joinSystemMessages
+        ? joinSystemMessages(request.messages)
+        : request.messages.map(({ role, content }) => ({ role, content })),
       temperature: request.temperature,
       [this.options.maxTokensField]: request.maxOutputTokens,
       stream,

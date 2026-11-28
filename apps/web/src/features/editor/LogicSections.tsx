@@ -20,6 +20,7 @@ import { useI18n } from '../../i18n/context';
 import { isolateLtr } from '../../lib/format';
 import type { QueryResult } from '../../lib/use-api-query';
 import { SectionIntro } from './ContentSections';
+import { DynamicsSection } from './DynamicsSection';
 import { at } from './model';
 import { ChoiceRow, GroupTitle, ListField, NumberField, SelectField, TextField } from './fields';
 import { useEditor } from './editor-context';
@@ -85,24 +86,6 @@ export function BehaviorSection() {
           }))}
           onChange={(v) => update((d) => void (d.behavior.difficulty = v))}
         />
-        <div className="grid gap-5 sm:grid-cols-2">
-          <ChoiceRow
-            path="behavior.resistance"
-            label={t('editor.behavior.resistance')}
-            hint={t('editor.behavior.resistanceHint')}
-            value={b.resistance}
-            options={SCALE.map((value) => ({ value, label: String(value) }))}
-            onChange={(v) => update((d) => void (d.behavior.resistance = v))}
-          />
-          <ChoiceRow
-            path="behavior.openness"
-            label={t('editor.behavior.openness')}
-            hint={t('editor.behavior.opennessHint')}
-            value={b.openness}
-            options={SCALE.map((value) => ({ value, label: String(value) }))}
-            onChange={(v) => update((d) => void (d.behavior.openness = v))}
-          />
-        </div>
       </Sheet>
 
       <Sheet title={t('editor.behavior.rules')} bodyClassName="space-y-4 p-4 sm:p-5">
@@ -245,6 +228,8 @@ export function BehaviorSection() {
           </Button>
         )}
       </Sheet>
+
+      <DynamicsSection />
 
       <Disclosure topic={t('editor.behavior.moreTopic')} forceOpen={moreHasErrors}>
         <Sheet bodyClassName="space-y-6 p-4 sm:p-5">

@@ -99,7 +99,9 @@ export function ParticipantSessionProvider({
   const restart = useCallback(() => {
     setState({ exchanges: [], evaluation: null });
     setError(null);
+    return Promise.resolve(true);
   }, []);
+  const begin = useCallback(() => Promise.resolve(true), []);
 
   const value: ParticipantSession = {
     simulation,
@@ -107,9 +109,17 @@ export function ParticipantSessionProvider({
     learnerTurns,
     turnsRemaining: Math.max(0, simulation.maxTurns - learnerTurns),
     started: state.exchanges.length > 0,
+    ready: true,
     evaluation: state.evaluation,
     busy,
     error,
+    simulated: true,
+    streaming: null,
+    waitingUntil: null,
+    completion: null,
+    endsAt: null,
+    canRestart: true,
+    begin,
     send,
     end,
     restart,

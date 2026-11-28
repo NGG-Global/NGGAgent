@@ -1,4 +1,3 @@
-import { CharacterStateSchema } from '@ngg/shared';
 import type { EvaluatorOutput, Simulation } from '@ngg/shared';
 import type { MockResponder } from '../ai/providers/mock';
 import { ProviderError } from '../ai/types';
@@ -7,6 +6,7 @@ import { detectSignals } from '../engines/signals';
 import type { ConversationSignal } from '../engines/signals';
 import { STANCE_ORDER } from '../engines/stance';
 import { fnv1a32 } from '../lib/hash';
+import { mockMetaFrom, mockTurn, stateLine } from './mock-state';
 import type { DemoScript, EvaluationFocus } from './scripts';
 
 function scriptFor(
@@ -19,32 +19,35 @@ function scriptFor(
   return script;
 }
 
-/** Scripted character: picks a line for the current stance, stable for identical input. */
+/** Scripted character: picks a line for the current mood, stable for identical input. */
 export function createRoleplayResponder(
   scripts: Readonly<Record<string, DemoScript>>,
 ): MockResponder {
   return (request) => {
     const script = scriptFor(request, scripts);
-    const meta = request.metadata ?? {};
-    if (meta.flagged === true) return script.offTopic;
-
-    const stance = CharacterStateSchema.catch('guarded').parse(meta.stance);
+    const meta = mockMetaFrom(request.metadata, request.language ?? 'he');
     const lastLearner =
       [...request.messages].reverse().find((m) => m.role === 'user')?.content ?? '';
+    const { proposal, stance } = mockTurn(meta, lastLearner);
+    if (meta.flagged) return `${script.offTopic}\n${stateLine(proposal)}`;
+
     const alreadySaid = new Set(
       request.messages.filter((m) => m.role === 'assistant').map((m) => m.content),
     );
     const lines = script.linesByStance[stance];
-
     const start =
-      fnv1a32(`${String(meta.simulationId)}|${String(meta.turnIndex)}|${lastLearner}`) %
-      lines.length;
+      fnv1a32(
+        `${String(request.metadata?.simulationId)}|${String(request.metadata?.turnIndex)}|${lastLearner}`,
+      ) % lines.length;
     const ordered = lines.map((_, offset) => lines[(start + offset) % lines.length] ?? '');
-    const line = ordered.find((candidate) => !alreadySaid.has(candidate)) ?? ordered[0] ?? '';
-
-    if (meta.final !== true) return line;
-    const positive = STANCE_ORDER.indexOf(stance) >= STANCE_ORDER.indexOf('neutral');
-    return `${line} ${positive ? script.closing.positive : script.closing.negative}`;
+    let line = ordered.find((candidate) => !alreadySaid.has(candidate)) ?? ordered[0] ?? '';
+    if (request.metadata?.final === true || proposal.end !== null) {
+      const positive =
+        proposal.end === 'agreement' ||
+        (proposal.end === null && STANCE_ORDER.indexOf(stance) >= STANCE_ORDER.indexOf('neutral'));
+      line = `${line} ${positive ? script.closing.positive : script.closing.negative}`;
+    }
+    return `${line}\n${stateLine(proposal)}`;
   };
 }
 

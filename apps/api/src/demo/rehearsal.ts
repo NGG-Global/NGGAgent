@@ -1,4 +1,3 @@
-import { CharacterStateSchema } from '@ngg/shared';
 import type { CharacterState, EvaluatorOutput, Locale, SimulationDefinition } from '@ngg/shared';
 import { AIGateway } from '../ai/gateway';
 import { MockProvider } from '../ai/providers/mock';
@@ -9,13 +8,14 @@ import { detectSignals } from '../engines/signals';
 import type { ConversationSignal } from '../engines/signals';
 import { STANCE_ORDER } from '../engines/stance';
 import { fnv1a32 } from '../lib/hash';
+import { mockMetaFrom, mockTurn, stateLine } from './mock-state';
 
 /**
  * Deterministic stand-ins for the character and the evaluator, used to rehearse any draft
  * while no live provider is configured. They exercise the real path (engines, gateway,
  * validation, labelling) with generic, clearly simulated content. They do not interpret the
- * designer's behaviour rules; the one configured element they reflect is gradual disclosure,
- * revealed stage by stage once the character's stance is open.
+ * designer's behaviour rules; they reflect the configured state variables, gradual disclosure
+ * and completion through the same state line a live model writes (see mock-state.ts).
  */
 
 type Lines = Record<CharacterState, readonly string[]>;
@@ -96,31 +96,31 @@ const CLOSING: Record<Locale, { positive: string; negative: string }> = {
 
 function rehearsalRoleplay(definition: SimulationDefinition): MockResponder {
   const language = definition.character.language;
-  const stages = definition.behavior.disclosure
-    .map((stage) => stage.information.trim())
-    .filter(Boolean);
   return (request) => {
-    const meta = request.metadata ?? {};
-    if (meta.flagged === true) return OFF_TOPIC[language];
-
-    const stance = CharacterStateSchema.catch('guarded').parse(meta.stance);
-    const said = request.messages.filter((m) => m.role === 'assistant').map((m) => m.content);
+    const meta = mockMetaFrom(request.metadata, language);
     const lastLearner =
       [...request.messages].reverse().find((m) => m.role === 'user')?.content ?? '';
+    const { proposal, stance } = mockTurn(meta, lastLearner);
+    if (meta.flagged) return `${OFF_TOPIC[language]}\n${stateLine(proposal)}`;
+
+    const said = request.messages.filter((m) => m.role === 'assistant').map((m) => m.content);
     const lines = LINES[language][stance];
-    const start = fnv1a32(`${String(meta.turnIndex)}|${lastLearner}`) % lines.length;
+    const start = fnv1a32(`${String(request.metadata?.turnIndex)}|${lastLearner}`) % lines.length;
     const ordered = lines.map((_, offset) => lines[(start + offset) % lines.length] ?? '');
     let line =
       ordered.find((candidate) => !said.some((s) => s.startsWith(candidate))) ?? ordered[0] ?? '';
 
-    // Gradual disclosure: once open, reveal the next stage the character has not yet revealed.
-    if (stance === 'open' || stance === 'engaged') {
-      const next = stages.find((information) => !said.some((s) => s.includes(information)));
-      if (next) line = `${line} ${next}`;
+    // Gradual disclosure: the stage the mock reveals is spoken and recorded in the state line.
+    const stage = definition.behavior.disclosure.find((s) => s.id === proposal.reveal);
+    if (stage) line = `${line} ${stage.information.trim()}`;
+    const closing = request.metadata?.final === true || proposal.end !== null;
+    if (closing) {
+      const positive =
+        proposal.end === 'agreement' ||
+        (proposal.end === null && STANCE_ORDER.indexOf(stance) >= STANCE_ORDER.indexOf('neutral'));
+      line = `${line} ${positive ? CLOSING[language].positive : CLOSING[language].negative}`;
     }
-    if (meta.final !== true) return line;
-    const positive = STANCE_ORDER.indexOf(stance) >= STANCE_ORDER.indexOf('neutral');
-    return `${line} ${positive ? CLOSING[language].positive : CLOSING[language].negative}`;
+    return `${line}\n${stateLine(proposal)}`;
   };
 }
 

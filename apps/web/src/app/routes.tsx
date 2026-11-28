@@ -2,7 +2,10 @@ import { Navigate } from 'react-router';
 import type { RouteObject } from 'react-router';
 import { NotFoundPage } from '../features/errors/NotFoundPage';
 import { RouteErrorPage } from '../features/errors/RouteErrorPage';
-import { ParticipantLayout } from '../features/participant/ParticipantLayout';
+import {
+  LiveParticipantLayout,
+  ParticipantLayout,
+} from '../features/participant/ParticipantLayout';
 import { CreatorLayout } from './CreatorLayout';
 import { LegacyPlayRedirect } from './LegacyPlayRedirect';
 import { RequireCreator } from './RequireCreator';
@@ -31,6 +34,17 @@ export const routes: RouteObject[] = [
     // Participant workspace: separate layout, no creator navigation or controls.
     path: '/p/:simulationId',
     element: <ParticipantLayout />,
+    errorElement: <RouteErrorPage />,
+    children: [
+      { index: true, element: <IntroPage /> },
+      { path: 'conversation', element: <ConversationPage /> },
+      { path: 'report', element: <ReportPage /> },
+    ],
+  },
+  {
+    // A live session from a participant link: the published version and a server session.
+    path: '/join/:token',
+    element: <LiveParticipantLayout />,
     errorElement: <RouteErrorPage />,
     children: [
       { index: true, element: <IntroPage /> },

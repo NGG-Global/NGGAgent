@@ -1,16 +1,19 @@
-import { Check, FlaskConical } from 'lucide-react';
+import { Check, FlaskConical, Link2Off } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Popover } from 'radix-ui';
 import { Outlet, useLocation, useParams } from 'react-router';
 import { LanguageSwitcher } from '../../app/LanguageSwitcher';
 import { PageSuspense } from '../../app/PageSuspense';
 import { SkipLink } from '../../app/SkipLink';
 import { Wordmark } from '../../app/Wordmark';
-import { ErrorState, Skeleton } from '../../components/ui/States';
+import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
 import { useI18n } from '../../i18n/context';
-import { api } from '../../lib/api';
+import { api, participantApi } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { useApiQuery } from '../../lib/use-api-query';
+import { LiveSessionProvider } from './LiveSessionProvider';
 import { ParticipantSessionProvider } from './ParticipantSessionProvider';
+import { useParticipantSession } from './session-context';
 
 const STEPS = ['briefing', 'conversation', 'feedback'] as const;
 
@@ -20,10 +23,7 @@ function stepFor(pathname: string): (typeof STEPS)[number] {
   return 'briefing';
 }
 
-/**
- * The participant workspace runs only the scripted demo until participant links arrive (Phase 7),
- * so it is labelled in every application mode, including when creators rehearse on live models.
- */
+/** Label for demo output: the scripted demo, or the deterministic provider in demo mode. */
 function DemoPill() {
   const { t } = useI18n();
   return (
@@ -45,17 +45,10 @@ function DemoPill() {
   );
 }
 
-/**
- * Participant workspace: white ground, no creator navigation, a three-step indicator.
- * The wordmark is deliberately not a link, so participants have no path into creator screens.
- */
-export function ParticipantLayout() {
-  const { simulationId = '' } = useParams();
+/** Participant workspace frame: white ground, no creator navigation, a three-step indicator. */
+function ParticipantShell({ badge, children }: { badge: ReactNode; children: ReactNode }) {
   const { pathname } = useLocation();
   const { t } = useI18n();
-  const query = useApiQuery(`participant:${simulationId}`, (signal) =>
-    api.getDemoSimulation(simulationId, signal),
-  );
   const current = stepFor(pathname);
   const currentIndex = STEPS.indexOf(current);
 
@@ -105,7 +98,7 @@ export function ParticipantLayout() {
             </ol>
           </nav>
           <div className="flex flex-1 items-center justify-end gap-1 md:flex-none">
-            <DemoPill />
+            {badge}
             <LanguageSwitcher />
           </div>
         </div>
@@ -115,22 +108,101 @@ export function ParticipantLayout() {
         tabIndex={-1}
         className="mx-auto max-w-5xl px-4 py-6 focus:outline-none sm:px-6 sm:py-10"
       >
-        {query.status === 'loading' && (
-          <div role="status" aria-label={t('common.loading')} className="space-y-4">
-            <Skeleton className="h-8 w-2/3" />
-            <Skeleton className="h-4 w-1/3" />
-            <Skeleton className="h-40 w-full" />
-          </div>
-        )}
-        {query.status === 'error' && <ErrorState error={query.error} onRetry={query.reload} />}
-        {query.status === 'success' && (
-          <ParticipantSessionProvider key={query.data.id} simulation={query.data}>
-            <PageSuspense>
-              <Outlet />
-            </PageSuspense>
-          </ParticipantSessionProvider>
-        )}
+        {children}
       </main>
     </div>
   );
+}
+
+function Loading() {
+  const { t } = useI18n();
+  return (
+    <div role="status" aria-label={t('common.loading')} className="space-y-4">
+      <Skeleton className="h-8 w-2/3" />
+      <Skeleton className="h-4 w-1/3" />
+      <Skeleton className="h-40 w-full" />
+    </div>
+  );
+}
+
+/**
+ * The scripted demo participant (`/p/:simulationId`): fictional examples and the deterministic
+ * provider, labelled in every application mode. The wordmark is not a link, so participants
+ * have no path into creator screens.
+ */
+export function ParticipantLayout() {
+  const { simulationId = '' } = useParams();
+  const query = useApiQuery(`participant:${simulationId}`, (signal) =>
+    api.getDemoSimulation(simulationId, signal),
+  );
+  return (
+    <ParticipantShell badge={<DemoPill />}>
+      {query.status === 'loading' && <Loading />}
+      {query.status === 'error' && <ErrorState error={query.error} onRetry={query.reload} />}
+      {query.status === 'success' && (
+        <ParticipantSessionProvider key={query.data.id} simulation={query.data}>
+          <PageSuspense>
+            <Outlet />
+          </PageSuspense>
+        </ParticipantSessionProvider>
+      )}
+    </ParticipantShell>
+  );
+}
+
+/**
+ * A live session from a participant link (`/join/:token`): the published version, a session
+ * on the server that survives a refresh or a dropped connection, and live models. Output of the
+ * demo provider (demo mode with a database) is labelled.
+ */
+export function LiveParticipantLayout() {
+  const { token = '' } = useParams();
+  const { t } = useI18n();
+  const query = useApiQuery(`join:${token}`, async (signal) => {
+    const preview = await participantApi.preview(token, signal);
+    const session = preview.existingSession
+      ? await participantApi.session(signal).catch(() => null)
+      : null;
+    return { preview, session };
+  });
+  const simulation =
+    query.status === 'success'
+      ? (query.data.session?.simulation ?? query.data.preview.simulation)
+      : null;
+
+  if (query.status !== 'success' || !simulation) {
+    return (
+      <ParticipantShell badge={null}>
+        {query.status === 'loading' && <Loading />}
+        {query.status === 'error' && <ErrorState error={query.error} onRetry={query.reload} />}
+        {query.status === 'success' && (
+          <EmptyState
+            icon={Link2Off}
+            title={t('participant.live.unavailableTitle')}
+            description={t(`participant.live.linkStatus.${query.data.preview.status}`)}
+          />
+        )}
+      </ParticipantShell>
+    );
+  }
+  return (
+    <LiveSessionProvider
+      key={token}
+      token={token}
+      simulation={simulation}
+      initial={query.data.session}
+    >
+      <ParticipantShell badge={<SimulatedBadge />}>
+        <PageSuspense>
+          <Outlet />
+        </PageSuspense>
+      </ParticipantShell>
+    </LiveSessionProvider>
+  );
+}
+
+/** Labels a live session whose replies come from the demo provider (demo mode with a database). */
+function SimulatedBadge() {
+  const { simulated } = useParticipantSession();
+  return simulated ? <DemoPill /> : null;
 }

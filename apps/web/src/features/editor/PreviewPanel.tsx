@@ -1,10 +1,12 @@
 import { CircleAlert, CircleCheck, Clock, FlaskConical, RotateCcw } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { rehearsalIssues, toParticipantView } from '@ngg/shared';
+import { STATE_VARIABLE_KEYS, rehearsalIssues, toParticipantView } from '@ngg/shared';
 import type {
   ConversationMessage,
   DefinitionIssue,
+  EngineState,
   EvaluationResponse,
+  SessionCompletion,
   TurnResponse,
 } from '@ngg/shared';
 import { Composer } from '../../components/conversation/Composer';
@@ -172,6 +174,10 @@ function Rehearsal({ store }: { store: StudioStore }) {
   const [conversationId, setConversationId] = useState(newRequestKey);
   // The same message sent again after a failure keeps its key, so it is never answered twice.
   const pendingKey = useRef<{ text: string; key: string } | null>(null);
+  // The character's state travels with the rehearsal (creators see it; participants never do).
+  const [engineState, setEngineState] = useState<EngineState | undefined>(undefined);
+  const [completion, setCompletion] = useState<SessionCompletion | null>(null);
+  const startedAt = useRef<number | null>(null);
   const listRef = useRef<HTMLOListElement>(null);
 
   const blocking = useMemo(() => rehearsalIssues(definition), [definition]);
@@ -181,7 +187,7 @@ function Rehearsal({ store }: { store: StudioStore }) {
     ...exchanges,
   ];
   const learnerTurns = exchanges.filter((m) => m.role === 'learner').length;
-  const limitReached = learnerTurns >= view.maxTurns;
+  const limitReached = learnerTurns >= view.maxTurns || completion !== null;
 
   useEffect(() => {
     const list = listRef.current;
@@ -194,6 +200,9 @@ function Rehearsal({ store }: { store: StudioStore }) {
     setTurns({});
     setResult(null);
     setError(null);
+    setEngineState(undefined);
+    setCompletion(null);
+    startedAt.current = null;
   }
 
   async function send() {
@@ -203,12 +212,21 @@ function Rehearsal({ store }: { store: StudioStore }) {
     try {
       const key = pendingKey.current?.text === text ? pendingKey.current.key : newRequestKey();
       pendingKey.current = { text, key };
+      startedAt.current ??= Date.now();
       const turn = await store.rehearseTurn(
-        { definition, history: transcript, message: text },
+        {
+          definition,
+          history: transcript,
+          message: text,
+          ...(engineState ? { state: engineState } : {}),
+          elapsedMinutes: (Date.now() - startedAt.current) / 60_000,
+        },
         undefined,
         { idempotencyKey: key, conversationId },
       );
       pendingKey.current = null;
+      setEngineState(turn.state);
+      setCompletion(turn.completion ?? null);
       const replyNumber = transcript.length + 2;
       setExchanges((current) => [
         ...current,
@@ -290,6 +308,24 @@ function Rehearsal({ store }: { store: StudioStore }) {
                     <bdi className="font-medium text-ink">{turn.generation.provider}</bdi> ·{' '}
                     <bdi dir="ltr">{turn.generation.model}</bdi>
                   </span>
+                  {turn.state && Object.keys(turn.state.variables).length > 0 && (
+                    <span>
+                      {t('editor.preview.state')}:{' '}
+                      {STATE_VARIABLE_KEYS.filter((key) => turn.state?.variables[key] !== undefined)
+                        .map(
+                          (key) =>
+                            `${t(`editor.dynamics.variables.${key}`)} ${turn.state?.variables[key] ?? ''}`,
+                        )
+                        .join(' · ')}
+                    </span>
+                  )}
+                  {turn.completion && (
+                    <strong className="font-medium text-ink">
+                      {t(`conversation.completion.reasons.${turn.completion.reason}`)}
+                      {turn.completion.outcome &&
+                        ` · ${t(`conversation.completion.outcomes.${turn.completion.outcome}`)}`}
+                    </strong>
+                  )}
                 </p>
               );
             }}
@@ -320,7 +356,13 @@ function Rehearsal({ store }: { store: StudioStore }) {
               onSubmit={() => void send()}
               disabled={limitReached || busy === 'evaluation'}
               sending={busy === 'turn'}
-              disabledReason={limitReached ? t('participant.conversation.limitReached') : undefined}
+              disabledReason={
+                completion
+                  ? t(`conversation.completion.reasons.${completion.reason}`)
+                  : limitReached
+                    ? t('participant.conversation.limitReached')
+                    : undefined
+              }
             />
           </div>
           {result && <RehearsalResult result={result} />}

@@ -181,36 +181,37 @@ export function rehearsalRoutes(resolveLive?: LiveResolver, resolveKnowledge?: K
         characterQuery(body.message, lastCharacterLine),
       );
       const live = await resolveLive?.(c);
+      const turn = {
+        history: body.history,
+        message: body.message,
+        state: body.state,
+        elapsedMinutes: body.elapsedMinutes,
+      };
       if (!live) {
         return c.json(
-          await runTurn(
-            rehearsalGateway(definition),
-            { id: 'rehearsal', definition },
-            { history: body.history, message: body.message },
-            { mode: 'demo', knowledge },
-          ),
+          await runTurn(rehearsalGateway(definition), { id: 'rehearsal', definition }, turn, {
+            mode: 'demo',
+            knowledge,
+            includeState: true,
+          }),
         );
       }
       const conversation = headerKey(c, 'x-ngg-conversation') ?? 'default';
       const idempotency = headerKey(c, 'idempotency-key');
       return c.json(
-        await runTurn(
-          live.gateway,
-          { id: 'rehearsal', definition },
-          { history: body.history, message: body.message },
-          {
-            mode: 'live',
-            knowledge,
-            sessionKey: `rehearsal:${live.userKey}:${conversation}`,
-            routing: {
-              priority: 'admin',
-              sessionKey: live.userKey,
-              budgetKeys: STUDIO_BUDGET_KEYS,
-              ...(idempotency ? { requestKey: `turn:${live.userKey}:${idempotency}` } : {}),
-              signal: c.req.raw.signal,
-            },
+        await runTurn(live.gateway, { id: 'rehearsal', definition }, turn, {
+          mode: 'live',
+          knowledge,
+          includeState: true,
+          affinityKey: `roleplay:rehearsal:${live.userKey}:${conversation}`,
+          routing: {
+            priority: 'admin',
+            sessionKey: live.userKey,
+            budgetKeys: STUDIO_BUDGET_KEYS,
+            ...(idempotency ? { requestKey: `turn:${live.userKey}:${idempotency}` } : {}),
+            signal: c.req.raw.signal,
           },
-        ),
+        }),
       );
     })
     .post('/evaluation', async (c) => {

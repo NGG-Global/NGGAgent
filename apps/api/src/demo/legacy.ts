@@ -1,4 +1,4 @@
-import { BUILDER_SCHEMA_VERSION } from '@ngg/shared';
+import { BUILDER_SCHEMA_VERSION, defaultDynamics } from '@ngg/shared';
 import type { Simulation, SimulationDefinition } from '@ngg/shared';
 import type { RuntimeSimulation } from '../engines/roleplay';
 
@@ -48,8 +48,6 @@ export function definitionFromSimulation(simulation: Simulation): SimulationDefi
     },
     behavior: {
       difficulty: 'standard',
-      resistance: 3,
-      openness: 3,
       emotionalTriggers: [],
       requiredBehaviors: [],
       prohibitedBehaviors: [],
@@ -57,6 +55,7 @@ export function definitionFromSimulation(simulation: Simulation): SimulationDefi
       disclosure: [],
       terminationConditions: [],
     },
+    dynamics: defaultDynamics(),
     knowledge: { character: [], evaluator: [] },
     evaluation: {
       mode: 'scored',

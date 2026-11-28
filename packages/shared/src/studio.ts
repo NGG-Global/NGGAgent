@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { KnowledgeRefSchema, SimulationDefinitionSchema } from './builder';
 import { LocaleSchema } from './locale';
-import { ConversationMessageSchema, LearnerMessageSchema } from './session';
+import { ConversationMessageSchema, EngineStateSchema, LearnerMessageSchema } from './session';
 import { LIMITS } from './limits';
 import {
   SimulationCategorySchema,
@@ -121,6 +121,10 @@ export const RehearsalTurnRequestSchema = z.strictObject({
   definition: SimulationDefinitionSchema,
   history: z.array(ConversationMessageSchema).max(LIMITS.historyMaxMessages),
   message: LearnerMessageSchema,
+  /** The state returned with the previous turn; omitted for the first turn. */
+  state: EngineStateSchema.optional(),
+  /** Minutes since the rehearsal started, for time-limited simulations. */
+  elapsedMinutes: z.number().min(0).max(10_000).optional(),
 });
 export type RehearsalTurnRequest = z.infer<typeof RehearsalTurnRequestSchema>;
 

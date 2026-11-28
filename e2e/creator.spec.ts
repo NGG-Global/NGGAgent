@@ -102,6 +102,13 @@ test.describe('no-code builder (demo mode: drafts in this browser, mock AI)', ()
     await expect(page.getByRole('textbox', { name: 'שם הדמות' })).toBeFocused();
     await page.getByRole('textbox', { name: 'שם הדמות' }).fill('אורי שגב');
 
+    // The character's state and the ending conditions are on the behaviour tab.
+    await page.getByRole('tab', { name: 'התנהגות' }).click();
+    await expect(page.getByText('מצב הדמות', { exact: true })).toBeVisible();
+    await expect(page.getByText('סיום השיחה', { exact: true })).toBeVisible();
+    await expectNoHorizontalScroll(page);
+    await expectNoSeriousA11yViolations(page);
+
     // Rehearsal of the draft through the real Worker and the mock provider.
     await page.getByRole('tab', { name: /תצוגה מקדימה/ }).click();
     await expect(page.getByText('כל השדות הנדרשים מולאו.')).toBeVisible();
@@ -112,6 +119,8 @@ test.describe('no-code builder (demo mode: drafts in this browser, mock AI)', ()
     await expect(page.locator('#utterance-3')).toBeVisible();
     await expect(page.getByText(/עמדת הדמות/)).toBeVisible();
     await expect(page.getByText('ngg-mock-deterministic-v1')).toBeVisible();
+    // Creators see the character's state after each rehearsal turn (participants never do).
+    await expect(page.getByText(/מצב: אמון \d+/)).toBeVisible();
     await page.getByRole('button', { name: 'סיום והערכה' }).click();
     await expect(page.getByRole('heading', { name: 'משוב מדומה' })).toBeVisible();
     await expect(page.getByText('ציון כולל')).toBeVisible();
@@ -135,7 +144,7 @@ test.describe('no-code builder (demo mode: drafts in this browser, mock AI)', ()
       await (await download.createReadStream()).toArray().then((c) => Buffer.concat(c).toString()),
     ) as { format: string; schemaVersion: number; simulation: { general: { name: string } } };
     expect(exported.format).toBe('ngg-simulation-studio/simulation');
-    expect(exported.schemaVersion).toBe(1);
+    expect(exported.schemaVersion).toBe(2);
 
     // Import it back as a new simulation.
     exported.simulation.general.name = 'קונפליקט מיובא';

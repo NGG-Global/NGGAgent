@@ -8,6 +8,7 @@ import type {
 } from '@ngg/shared';
 import type { AIGateway } from '../ai/gateway';
 import { DEMO_KNOWLEDGE_BASES } from '../demo/knowledge';
+import { replayDemoState } from '../demo/mock-state';
 import { definitionFromSimulation, runtimeFromSimulation } from '../demo/legacy';
 import { runEvaluation } from '../engines/evaluation';
 import { runTurn } from '../engines/roleplay';
@@ -106,7 +107,10 @@ export function demoRoutes({ gateway, simulations }: DemoDependencies) {
       .post('/simulations/:id/turns', async (c) => {
         const simulation = find(c.req.param('id'));
         const body = await readJson(c, TurnRequestSchema);
-        return c.json(await runTurn(gateway, runtime(simulation), body, { mode: 'demo' }));
+        const run = runtime(simulation);
+        // The browser keeps only the transcript; the mock's state is rebuilt from it.
+        const state = replayDemoState(run.definition, body.history);
+        return c.json(await runTurn(gateway, run, { ...body, state }, { mode: 'demo' }));
       })
       .post('/simulations/:id/evaluation', async (c) => {
         const simulation = find(c.req.param('id'));

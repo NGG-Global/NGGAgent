@@ -2,11 +2,11 @@ import { z } from 'zod';
 import { DataClassificationSchema } from './ai';
 import { LocaleSchema } from './locale';
 import type { Locale } from './locale';
-import { SimulationCategorySchema } from './simulation';
+import { AvatarToneSchema, SimulationCategorySchema } from './simulation';
 import type { PublicSimulation } from './simulation';
 
 /**
- * The no-code builder's simulation definition (schema version 1).
+ * The no-code builder's simulation definition (schema version 2).
  *
  * One generic document describes any conversational role-play: general details, the
  * character, the scenario, behaviour, knowledge, evaluation and advanced settings. It is
@@ -23,9 +23,13 @@ import type { PublicSimulation } from './simulation';
  * - character: sent only to the character model (hidden persona, private information, behaviour);
  * - evaluator: sent only to the evaluator model (criteria details, anchors, critical mistakes);
  * - creator: never sent to a model (client name, model preferences).
+ *
+ * Version 2 (Phase 7) adds `dynamics`: the character's bounded state variables and the
+ * conditions that end a conversation automatically. Version 1 documents are upgraded by
+ * `upgradeDefinition` (drafts, imports and local demo drafts alike).
  */
 
-export const BUILDER_SCHEMA_VERSION = 1;
+export const BUILDER_SCHEMA_VERSION = 2;
 
 /** Maximum lengths and counts. The editor uses the same values for input limits. */
 export const BUILDER_LIMITS = {
@@ -68,6 +72,11 @@ export const BUILDER_LIMITS = {
   minutesMax: 120,
   turnsMin: 2,
   turnsMax: 60,
+  variableGuidance: 300,
+  thresholds: 6,
+  stepMin: 5,
+  stepMax: 40,
+  minTurnsBeforeEndMax: 20,
 } as const;
 
 export const BuilderSectionSchema = z.enum([
@@ -91,10 +100,6 @@ export const CoverImageSchema = z.enum([
   'blocks',
 ]);
 export type CoverImage = z.infer<typeof CoverImageSchema>;
-
-/** Avatar colour behind the character's initials. Characters are fictional and have no photos. */
-export const AvatarToneSchema = z.enum(['plum', 'magenta', 'violet', 'graphite']);
-export type AvatarTone = z.infer<typeof AvatarToneSchema>;
 
 export const EmotionSchema = z.enum([
   'calm',
@@ -206,10 +211,6 @@ export type DisclosureStage = z.infer<typeof DisclosureStageSchema>;
 
 export const BehaviorSchema = z.strictObject({
   difficulty: DifficultySchema,
-  /** 1 (cooperative) to 5 (very resistant). */
-  resistance: intIn(1, 5),
-  /** 1 (closed) to 5 (very open). */
-  openness: intIn(1, 5),
   emotionalTriggers: list(BUILDER_LIMITS.triggers),
   requiredBehaviors: list(BUILDER_LIMITS.behaviors),
   prohibitedBehaviors: list(BUILDER_LIMITS.behaviors),
@@ -217,6 +218,107 @@ export const BehaviorSchema = z.strictObject({
   disclosure: z.array(DisclosureStageSchema).max(BUILDER_LIMITS.disclosureStages),
   terminationConditions: list(BUILDER_LIMITS.termination),
 });
+
+/**
+ * The character's state variables. They are simulation mechanics that steer how the character
+ * is portrayed; they are not clinical or personality assessments of anyone. Each runs from 0
+ * to 100; the model proposes a change with every reply and the server validates it.
+ */
+export const STATE_VARIABLE_KEYS = [
+  'trust',
+  'resistance',
+  'intensity',
+  'openness',
+  'cooperation',
+] as const;
+export const StateVariableKeySchema = z.enum(STATE_VARIABLE_KEYS);
+export type StateVariableKey = z.infer<typeof StateVariableKeySchema>;
+
+export const StateVariableSchema = z.strictObject({
+  key: StateVariableKeySchema,
+  enabled: z.boolean(),
+  initial: intIn(0, 100),
+  /** Plain-language guidance for the model; empty means the built-in description. */
+  raisedBy: s(BUILDER_LIMITS.variableGuidance),
+  loweredBy: s(BUILDER_LIMITS.variableGuidance),
+});
+export type StateVariable = z.infer<typeof StateVariableSchema>;
+
+export const ThresholdOutcomeSchema = z.enum(['agreement', 'breakdown']);
+export type ThresholdOutcome = z.infer<typeof ThresholdOutcomeSchema>;
+
+/** Ends the conversation automatically when a variable reaches a value. */
+export const CompletionThresholdSchema = z.strictObject({
+  id: ItemIdSchema,
+  variable: StateVariableKeySchema,
+  direction: z.enum(['atLeast', 'atMost']),
+  value: intIn(0, 100),
+  outcome: ThresholdOutcomeSchema,
+});
+export type CompletionThreshold = z.infer<typeof CompletionThresholdSchema>;
+
+export const CompletionSchema = z.strictObject({
+  /** Ends the conversation after this many minutes; null for no time limit. */
+  timeLimitMinutes: intIn(BUILDER_LIMITS.minutesMin, BUILDER_LIMITS.minutesMax).nullable(),
+  /** The character may close the conversation when a termination condition is met. */
+  characterMayEnd: z.boolean(),
+  /** No automatic ending (character or threshold) before this many participant messages. */
+  minTurnsBeforeEnd: intIn(1, BUILDER_LIMITS.minTurnsBeforeEndMax),
+  thresholds: z.array(CompletionThresholdSchema).max(BUILDER_LIMITS.thresholds),
+});
+
+export const DynamicsSchema = z.strictObject({
+  /** One entry per key in STATE_VARIABLE_KEYS order. */
+  variables: z
+    .array(StateVariableSchema)
+    .length(STATE_VARIABLE_KEYS.length)
+    .refine((vars) => vars.every((v, i) => v.key === STATE_VARIABLE_KEYS[i]), {
+      message: 'List each state variable once, in the standard order',
+    }),
+  /** The largest change the server accepts for one variable in one reply. */
+  maxStepPerTurn: intIn(BUILDER_LIMITS.stepMin, BUILDER_LIMITS.stepMax),
+  completion: CompletionSchema,
+});
+export type Dynamics = z.infer<typeof DynamicsSchema>;
+
+const EMOTION_INTENSITY: Record<Emotion, number> = {
+  calm: 20,
+  tense: 60,
+  frustrated: 65,
+  worried: 50,
+  hurt: 55,
+  skeptical: 40,
+  enthusiastic: 45,
+};
+
+/** Default dynamics, from the initial emotion and (for upgraded drafts) the 1-5 settings. */
+export function defaultDynamics(emotion: Emotion = 'calm', resistance = 3, openness = 3): Dynamics {
+  const clamp = (value: number) => Math.max(0, Math.min(100, Math.round(value)));
+  const resist = clamp(10 + (resistance - 1) * 20);
+  const initial: Record<StateVariableKey, number> = {
+    trust: clamp(Math.max(10, Math.min(90, 40 + (openness - resistance) * 8))),
+    resistance: resist,
+    intensity: EMOTION_INTENSITY[emotion],
+    openness: clamp(10 + (openness - 1) * 20),
+    cooperation: clamp(100 - resist),
+  };
+  return {
+    variables: STATE_VARIABLE_KEYS.map((key) => ({
+      key,
+      enabled: true,
+      initial: initial[key],
+      raisedBy: '',
+      loweredBy: '',
+    })),
+    maxStepPerTurn: 15,
+    completion: {
+      timeLimitMinutes: null,
+      characterMayEnd: true,
+      minTurnsBeforeEnd: 3,
+      thresholds: [],
+    },
+  };
+}
 
 export const KnowledgeSchema = z.strictObject({
   /** Knowledge the character may draw on. */
@@ -269,6 +371,7 @@ export const SimulationDefinitionSchema = z.strictObject({
   character: CharacterSchema,
   scenario: ScenarioDetailsSchema,
   behavior: BehaviorSchema,
+  dynamics: DynamicsSchema,
   knowledge: KnowledgeSchema,
   evaluation: EvaluationSettingsSchema,
   advanced: AdvancedSchema,
@@ -316,8 +419,6 @@ export function createBlankDefinition(locale: Locale = 'he'): SimulationDefiniti
     },
     behavior: {
       difficulty: 'standard',
-      resistance: 3,
-      openness: 3,
       emotionalTriggers: [],
       requiredBehaviors: [],
       prohibitedBehaviors: [],
@@ -325,6 +426,7 @@ export function createBlankDefinition(locale: Locale = 'he'): SimulationDefiniti
       disclosure: [],
       terminationConditions: [],
     },
+    dynamics: defaultDynamics(),
     knowledge: { character: [], evaluator: [] },
     evaluation: {
       mode: 'scored',
@@ -364,6 +466,8 @@ export const DefinitionIssueCodeSchema = z.enum([
   'duplicateId',
   'fictionalOnly',
   'voiceUnavailable',
+  'disabledVariable',
+  'outOfRange',
 ]);
 export type DefinitionIssueCode = z.infer<typeof DefinitionIssueCodeSchema>;
 
@@ -477,6 +581,21 @@ export function definitionIssues(definition: SimulationDefinition): DefinitionIs
   if (advanced.maxTurns === null) add('advanced', 'maxTurns', 'required');
   if (advanced.modality === 'voice') add('advanced', 'modality', 'voiceUnavailable');
 
+  // Dynamics are edited on the behaviour tab.
+  const dynamicsIssue = (path: string, code: DefinitionIssueCode) =>
+    issues.push({ path: `dynamics.${path}`, section: 'behavior', code });
+  const { completion, variables } = definition.dynamics;
+  const enabled = new Set(variables.filter((v) => v.enabled).map((v) => v.key));
+  const seen = new Set<string>();
+  completion.thresholds.forEach((threshold, index) => {
+    if (!enabled.has(threshold.variable))
+      dynamicsIssue(`completion.thresholds.${index}.variable`, 'disabledVariable');
+    if (seen.has(threshold.id)) dynamicsIssue(`completion.thresholds.${index}.id`, 'duplicateId');
+    seen.add(threshold.id);
+  });
+  if (advanced.maxTurns !== null && completion.minTurnsBeforeEnd > advanced.maxTurns)
+    dynamicsIssue('completion.minTurnsBeforeEnd', 'outOfRange');
+
   return issues;
 }
 
@@ -540,10 +659,56 @@ export type ImportResult =
 export const IMPORT_MAX_BYTES = 512 * 1024;
 
 /**
- * Upgrades older export envelopes to the current schema. There is only version 1 so far;
- * each later version adds one step here, so old exports keep importing.
+ * Upgrades older definitions to the current schema, one version at a time, so old exports,
+ * stored drafts and local demo drafts keep loading. Each step accepts only the shape it
+ * upgrades; anything else is left for the schema to reject.
  */
-const MIGRATIONS: Readonly<Record<number, (simulation: unknown) => unknown>> = {};
+const MIGRATIONS: Readonly<Record<number, (simulation: unknown) => unknown>> = {
+  // 1 -> 2: the 1-5 resistance and openness settings become state variables (dynamics).
+  1: (simulation) => {
+    if (typeof simulation !== 'object' || simulation === null) return simulation;
+    const v1 = simulation as Record<string, unknown>;
+    const behavior = { ...((v1.behavior ?? {}) as Record<string, unknown>) };
+    const character = (v1.character ?? {}) as Record<string, unknown>;
+    const level = (value: unknown) =>
+      typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 5 ? value : 3;
+    const emotion = EmotionSchema.safeParse(character.initialEmotion);
+    const dynamics = defaultDynamics(
+      emotion.success ? emotion.data : 'calm',
+      level(behavior.resistance),
+      level(behavior.openness),
+    );
+    delete behavior.resistance;
+    delete behavior.openness;
+    return { ...v1, schemaVersion: 2, behavior, dynamics };
+  },
+};
+
+export type UpgradeResult =
+  | { ok: true; definition: SimulationDefinition }
+  | { ok: false; reason: 'newer_version' | 'unsupported_version' | 'invalid'; error?: z.ZodError };
+
+/** A stored or imported definition of any supported version, as the current version. */
+export function upgradeDefinition(value: unknown, fromVersion?: number): UpgradeResult {
+  let version =
+    fromVersion ??
+    (typeof value === 'object' && value !== null && 'schemaVersion' in value
+      ? Number((value as { schemaVersion: unknown }).schemaVersion)
+      : BUILDER_SCHEMA_VERSION);
+  if (!Number.isInteger(version)) return { ok: false, reason: 'invalid' };
+  if (version > BUILDER_SCHEMA_VERSION) return { ok: false, reason: 'newer_version' };
+  let simulation = value;
+  while (version < BUILDER_SCHEMA_VERSION) {
+    const migrate = MIGRATIONS[version];
+    if (!migrate) return { ok: false, reason: 'unsupported_version' };
+    simulation = migrate(simulation);
+    version += 1;
+  }
+  const result = SimulationDefinitionSchema.safeParse(simulation);
+  return result.success
+    ? { ok: true, definition: result.data }
+    : { ok: false, reason: 'invalid', error: result.error };
+}
 
 export function parseImport(text: string): ImportResult {
   let json: unknown;
@@ -558,27 +723,18 @@ export function parseImport(text: string): ImportResult {
   if (!envelope.success || envelope.data.format !== EXPORT_FORMAT) {
     return { ok: false, reason: 'wrong_format', issues: [] };
   }
-  let version = envelope.data.schemaVersion;
-  if (version > BUILDER_SCHEMA_VERSION) return { ok: false, reason: 'newer_version', issues: [] };
-  let simulation = envelope.data.simulation;
-  while (version < BUILDER_SCHEMA_VERSION) {
-    const migrate = MIGRATIONS[version];
-    if (!migrate) return { ok: false, reason: 'unsupported_version', issues: [] };
-    simulation = migrate(simulation);
-    version += 1;
-  }
-  const result = SimulationDefinitionSchema.safeParse(simulation);
-  if (!result.success) {
+  const result = upgradeDefinition(envelope.data.simulation, envelope.data.schemaVersion);
+  if (!result.ok) {
     return {
       ok: false,
-      reason: 'invalid',
-      issues: result.error.issues.slice(0, 20).map((issue) => ({
+      reason: result.reason,
+      issues: (result.error?.issues ?? []).slice(0, 20).map((issue) => ({
         path: issue.path.map(String).join('.') || '(root)',
         message: issue.message,
       })),
     };
   }
-  return { ok: true, definition: result.data };
+  return { ok: true, definition: result.definition };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -605,6 +761,7 @@ export function toParticipantView(id: string, definition: SimulationDefinition):
       name: character.name.trim(),
       role: character.roleTitle.trim(),
       openingLine: character.openingMessage.trim(),
+      avatarTone: character.avatarTone,
     },
     learnerRole: general.participantRole.trim(),
     learnerBriefing: scenario.participantInfo.trim(),

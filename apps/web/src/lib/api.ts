@@ -1,7 +1,15 @@
 import { z } from 'zod';
 import {
   AiAdminStatusSchema,
+  ApiErrorCodeSchema,
   ApiErrorSchema,
+  CreatedLinkSchema,
+  EvaluationJobStatusSchema,
+  LinkPreviewSchema,
+  ParticipantSessionViewSchema,
+  ParticipantTurnResultSchema,
+  PublishingStateSchema,
+  TurnStreamEventSchema,
   ProviderTestResultSchema,
   RehearsalEvaluationResultSchema,
   EvaluationResponseSchema,
@@ -27,7 +35,9 @@ import {
 } from '@ngg/shared';
 import type {
   ApiErrorCode,
+  CreateLinkRequest,
   CreateSimulationRequest,
+  ParticipantTurnResult,
   EvaluationRequest,
   KnowledgeBaseCreate,
   KnowledgeExtraction,
@@ -144,6 +154,19 @@ export function studioApi(base: '/api/studio' | '/api/demo/studio') {
         KnowledgeBaseListSchema,
         signalOnly(signal),
       ).then((r) => r.knowledgeBases),
+    /** Publishing and participant links (database only). */
+    publishing: (id: string, signal?: AbortSignal) =>
+      request(`${sim(base, id)}/publishing`, PublishingStateSchema, signalOnly(signal)),
+    publish: (id: string, revision: number) =>
+      request(`${sim(base, id)}/publish`, PublishingStateSchema, post({ revision })),
+    createLink: (id: string, body: CreateLinkRequest) =>
+      request(`${sim(base, id)}/links`, CreatedLinkSchema, post(body)),
+    revokeLink: (id: string, linkId: string) =>
+      request(
+        `${sim(base, id)}/links/${encodeURIComponent(linkId)}/revoke`,
+        PublishingStateSchema,
+        { method: 'POST' },
+      ),
     /** One rehearsal turn. The conversation id keeps the rehearsal on one model. */
     rehearseTurn: (body: RehearsalTurnRequest, signal?: AbortSignal, keys: RequestKeys = {}) =>
       request(`${base}/rehearsal/turns`, TurnResponseSchema, post(body, signal), keyHeaders(keys)),
@@ -313,6 +336,140 @@ export const adminAiApi = {
     }),
   setKillSwitch: (enabled: boolean) =>
     request('/api/admin/ai/kill-switch', AiAdminStatusSchema, post({ enabled })),
+};
+
+// ---------------------------------------------------------------------------------------------
+// Participant sessions (links). The session token is an HttpOnly cookie set by the API.
+// ---------------------------------------------------------------------------------------------
+
+export type TurnOutcome =
+  { kind: 'done'; result: ParticipantTurnResult } | { kind: 'waiting'; retryAfterMs: number };
+
+const EvaluationOrJobSchema = z.union([EvaluationResponseSchema, EvaluationJobStatusSchema]);
+
+async function errorFrom(response: Response): Promise<ApiRequestError> {
+  const parsed = ApiErrorSchema.safeParse(await response.json().catch(() => null));
+  if (parsed.success) {
+    const { code, message, requestId } = parsed.data.error;
+    return new ApiRequestError(code, response.status, message, requestId);
+  }
+  return new ApiRequestError(
+    response.status === 502 || response.status === 504 ? 'network_error' : 'internal_error',
+    response.status,
+    `HTTP ${response.status}`,
+  );
+}
+
+export const participantApi = {
+  preview: (token: string, signal?: AbortSignal) =>
+    request(`/api/links/${encodeURIComponent(token)}`, LinkPreviewSchema, signalOnly(signal)),
+  start: (token: string) =>
+    request(
+      `/api/links/${encodeURIComponent(token)}/sessions`,
+      ParticipantSessionViewSchema,
+      post({}),
+    ),
+  session: (signal?: AbortSignal) =>
+    request('/api/session', ParticipantSessionViewSchema, signalOnly(signal)),
+  end: () => request('/api/session/end', ParticipantSessionViewSchema, { method: 'POST' }),
+  restart: () => request('/api/session/restart', ParticipantSessionViewSchema, { method: 'POST' }),
+
+  /**
+   * One message, streamed: `onDelta` receives the reply as it is written and `onReset` means the
+   * text shown so far is replaced (another model took over). The final result is the stored one.
+   * When no AI capacity is free the outcome is `waiting`; the caller retries with the same key.
+   */
+  turn: async (
+    message: string,
+    key: string,
+    handlers: { onDelta: (text: string) => void; onReset: () => void },
+    signal?: AbortSignal,
+  ): Promise<TurnOutcome> => {
+    let response: Response;
+    try {
+      response = await fetch(`${API_BASE}/api/session/turns`, {
+        method: 'POST',
+        headers: {
+          Accept: 'text/event-stream',
+          'Content-Type': 'application/json',
+          'Idempotency-Key': key,
+        },
+        body: JSON.stringify({ message }),
+        ...(signal ? { signal } : {}),
+      });
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') throw error;
+      throw new ApiRequestError('network_error', 0, 'Network request failed');
+    }
+    if (!response.ok) throw await errorFrom(response);
+    if (!response.headers.get('content-type')?.includes('text/event-stream')) {
+      const parsed = ParticipantTurnResultSchema.safeParse(await response.json().catch(() => null));
+      if (!parsed.success)
+        throw new ApiRequestError('invalid_response', 200, 'Unexpected response');
+      return { kind: 'done', result: parsed.data };
+    }
+    const reader = response.body?.getReader();
+    if (!reader) throw new ApiRequestError('invalid_response', 200, 'No stream');
+    const decoder = new TextDecoder();
+    let buffer = '';
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let boundary = buffer.indexOf('\n\n');
+        while (boundary >= 0) {
+          const block = buffer.slice(0, boundary);
+          buffer = buffer.slice(boundary + 2);
+          boundary = buffer.indexOf('\n\n');
+          const data = block
+            .split('\n')
+            .filter((line) => line.startsWith('data:'))
+            .map((line) => line.slice(5).trimStart())
+            .join('\n');
+          if (data === '') continue;
+          let json: unknown;
+          try {
+            json = JSON.parse(data);
+          } catch {
+            continue;
+          }
+          const event = TurnStreamEventSchema.safeParse(json);
+          if (!event.success) continue;
+          const e = event.data;
+          if (e.type === 'delta') handlers.onDelta(e.text);
+          else if (e.type === 'reset') handlers.onReset();
+          else if (e.type === 'done') return { kind: 'done', result: e.result };
+          else if (e.type === 'waiting')
+            return { kind: 'waiting', retryAfterMs: e.retryAfterMs ?? 5000 };
+          else {
+            const code = ApiErrorCodeSchema.safeParse(e.code);
+            throw new ApiRequestError(code.success ? code.data : 'ai_unavailable', 503, e.code);
+          }
+        }
+      }
+    } catch (error) {
+      if (error instanceof ApiRequestError) throw error;
+      if (error instanceof DOMException && error.name === 'AbortError') throw error;
+      throw new ApiRequestError('network_error', 0, 'The connection was interrupted');
+    }
+    // The stream ended without a result: the connection was interrupted.
+    throw new ApiRequestError('network_error', 0, 'The connection was interrupted');
+  },
+
+  /** The feedback report; queued while the evaluator waits for capacity (bounded). */
+  evaluation: async (signal?: AbortSignal) => {
+    const deadline = Date.now() + 3 * 60_000;
+    for (;;) {
+      const result = await request('/api/session/evaluation', EvaluationOrJobSchema, {
+        method: 'POST',
+        ...(signal ? { signal } : {}),
+      });
+      if (!('status' in result)) return result;
+      if (Date.now() > deadline) throw new ApiRequestError('ai_unavailable', 503, 'Timed out');
+      await wait(Math.min(15_000, Math.max(2000, result.retryAfterMs)), signal);
+    }
+  },
 };
 
 export const api = {

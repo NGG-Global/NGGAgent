@@ -5,7 +5,7 @@ import {
   EVALUATOR_KNOWLEDGE_RULE,
   characterReferenceMessage,
 } from '../src/engines/knowledge-prompt';
-import { buildCharacterSystemPrompt } from '../src/engines/roleplay';
+import { buildCharacterSystemPrompt } from '../src/engines/compiler';
 import { buildEvaluationRequest } from '../src/engines/evaluation';
 import { RETRIEVAL_BUDGETS, selectExcerpts } from '../src/knowledge/retrieval';
 import type { RetrievedExcerpt } from '../src/knowledge/retrieval';
@@ -117,12 +117,10 @@ describe('knowledge in prompts', () => {
     expect(json.reference_excerpts).toEqual(excerpts);
     expect(characterReferenceMessage([])).toBeNull();
 
-    const prompt = buildCharacterSystemPrompt({
-      simulation: { id: 's', definition },
-      stance: 'guarded',
-      isFinalTurn: false,
+    const prompt = buildCharacterSystemPrompt(definition, {
       canary: 'c',
       hasKnowledge: true,
+      finalTurn: false,
     });
     expect(prompt).toContain(CHARACTER_KNOWLEDGE_RULE);
     // The excerpts themselves are never part of the instructions.

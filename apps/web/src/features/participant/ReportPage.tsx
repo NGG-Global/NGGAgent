@@ -43,7 +43,7 @@ function CitedTurn({ n, speaker, text }: { n: number; speaker: string; text: str
 export function ReportPage() {
   const { t } = useI18n();
   const navigate = useNavigate();
-  const { simulation, transcript, evaluation, restart } = useParticipantSession();
+  const { simulation, transcript, evaluation, restart, canRestart } = useParticipantSession();
   usePageTitle(`${t('participant.report.title')} · ${simulation.title}`);
   const [cited, setCited] = useState<{ criterionId: string; n: number } | null>(null);
 
@@ -95,16 +95,17 @@ export function ReportPage() {
             <Printer aria-hidden="true" className="size-4" />
             {t('participant.report.print')}
           </Button>
-          <Button
-            size="sm"
-            onClick={() => {
-              restart();
-              navigate('..', { relative: 'path' });
-            }}
-          >
-            <RotateCcw aria-hidden="true" className="size-4" />
-            {t('participant.report.practiceAgain')}
-          </Button>
+          {canRestart && (
+            <Button
+              size="sm"
+              onClick={async () => {
+                if (await restart()) navigate('..', { relative: 'path' });
+              }}
+            >
+              <RotateCcw aria-hidden="true" className="size-4" />
+              {t('participant.report.practiceAgain')}
+            </Button>
+          )}
         </div>
       </header>
 

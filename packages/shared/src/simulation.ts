@@ -113,6 +113,10 @@ export const StudioSimulationSummarySchema = z.strictObject({
 });
 export type StudioSimulationSummary = z.infer<typeof StudioSimulationSummarySchema>;
 
+/** Avatar colour behind the character's initials. Characters are fictional and have no photos. */
+export const AvatarToneSchema = z.enum(['plum', 'magenta', 'violet', 'graphite']);
+export type AvatarTone = z.infer<typeof AvatarToneSchema>;
+
 /** What a learner is allowed to see before and during a session. No hidden persona or rubric instructions. */
 export const PublicSimulationSchema = z.strictObject({
   id: SlugSchema,
@@ -121,7 +125,12 @@ export const PublicSimulationSchema = z.strictObject({
   title: z.string(),
   summary: z.string(),
   estimatedMinutes: z.number().int(),
-  character: z.strictObject({ name: z.string(), role: z.string(), openingLine: z.string() }),
+  character: z.strictObject({
+    name: z.string(),
+    role: z.string(),
+    openingLine: z.string(),
+    avatarTone: AvatarToneSchema.optional(),
+  }),
   learnerRole: z.string(),
   learnerBriefing: z.string(),
   objectives: z.array(z.string()),

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { GenerationInfoSchema } from './api';
-import { EvaluationModeSchema } from './builder';
+import { EvaluationModeSchema, ItemIdSchema, StateVariableKeySchema } from './builder';
 import { LIMITS } from './limits';
 import { SlugSchema } from './simulation';
 
@@ -25,12 +25,65 @@ export type TurnRequest = z.infer<typeof TurnRequestSchema>;
 export const CharacterStateSchema = z.enum(['defensive', 'guarded', 'neutral', 'open', 'engaged']);
 export type CharacterState = z.infer<typeof CharacterStateSchema>;
 
+/** Engine limits for state and conversation memory (validated on the server). */
+export const ENGINE_LIMITS = {
+  memoryNotes: 16,
+  memoryNoteChars: 200,
+  notesPerTurn: 2,
+} as const;
+
+/**
+ * The character's runtime state: bounded variables (0-100, enabled ones only), the disclosure
+ * stages revealed so far and short notes of facts established in the conversation. Simulation
+ * mechanics only; never an assessment of the participant or the character.
+ */
+export const EngineStateSchema = z.strictObject({
+  variables: z.partialRecord(StateVariableKeySchema, z.number().int().min(0).max(100)),
+  disclosed: z.array(ItemIdSchema).max(6),
+  memory: z
+    .array(
+      z.strictObject({
+        turn: z.number().int().min(1),
+        text: z.string().min(1).max(ENGINE_LIMITS.memoryNoteChars),
+      }),
+    )
+    .max(ENGINE_LIMITS.memoryNotes),
+  /** Notes removed because memory was full; the prompt says so (nothing is dropped silently). */
+  memoryDropped: z.number().int().min(0),
+});
+export type EngineState = z.infer<typeof EngineStateSchema>;
+
+export const SessionOutcomeSchema = z.enum(['agreement', 'no_agreement', 'breakdown']);
+export type SessionOutcome = z.infer<typeof SessionOutcomeSchema>;
+
+export const CompletionReasonSchema = z.enum([
+  'participant',
+  'turn_limit',
+  'time_limit',
+  'character',
+  'threshold',
+  'restarted',
+  'expired',
+]);
+export type CompletionReason = z.infer<typeof CompletionReasonSchema>;
+
+/** How and why a conversation ended. The outcome is null when nothing was decided. */
+export const SessionCompletionSchema = z.strictObject({
+  reason: CompletionReasonSchema,
+  outcome: SessionOutcomeSchema.nullable(),
+});
+export type SessionCompletion = z.infer<typeof SessionCompletionSchema>;
+
 export const TurnResponseSchema = z.strictObject({
   reply: z.string(),
   characterState: CharacterStateSchema,
   turnIndex: z.number().int().min(1),
   turnsRemaining: z.number().int().min(0),
   generation: GenerationInfoSchema,
+  /** Creators only (rehearsals): the state after this turn. Never sent to participants. */
+  state: EngineStateSchema.optional(),
+  /** Set when this turn ended the conversation. */
+  completion: SessionCompletionSchema.nullable().optional(),
 });
 export type TurnResponse = z.infer<typeof TurnResponseSchema>;
 

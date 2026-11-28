@@ -3,7 +3,9 @@ import type { Context } from 'hono';
 import { z } from 'zod';
 import {
   BUILDER_LIMITS,
+  CreateLinkRequestSchema,
   CreateSimulationRequestSchema,
+  PublishRequestSchema,
   SaveDraftRequestSchema,
   createBlankDefinition,
 } from '@ngg/shared';
@@ -13,6 +15,7 @@ import { AppError } from '../http/errors';
 import { requireSameSite } from '../http/same-site';
 import type { AppEnv } from '../http/types';
 import { readJson } from '../http/validate';
+import type { PublishingRepository } from '../studio/publishing';
 import type { StudioRepository } from '../studio/repository';
 import { rehearsalRoutes } from '../studio/rehearsal-routes';
 import type { KnowledgeResolver, LiveResolver } from '../studio/rehearsal-routes';
@@ -21,6 +24,7 @@ import { TEMPLATES, findTemplate } from '../templates';
 export interface StudioServices {
   sessions: CreatorSessions;
   repository: StudioRepository;
+  publishing?: PublishingRepository;
 }
 
 /** Resolves the studio services for the current configuration, or null in demo mode. */
@@ -64,6 +68,19 @@ export function studioRoutes(
     return userId(c, resolve);
   };
   const repository = (c: Context<AppEnv>) => services(c, resolve).repository;
+  const publishing = (c: Context<AppEnv>) => {
+    const found = services(c, resolve).publishing;
+    if (!found) throw new AppError('not_implemented', 'Publishing is not available');
+    return found;
+  };
+  /** The web app's origin for participant links: this site, or an allowed development origin. */
+  const appOrigin = (c: Context<AppEnv>) => {
+    const origin = c.req.header('origin');
+    const own = new URL(c.req.url).origin;
+    return origin && (origin === own || c.get('config').corsAllowedOrigins.includes(origin))
+      ? origin
+      : own;
+  };
 
   return new Hono<AppEnv>()
     .get('/simulations', async (c) => {
@@ -124,6 +141,31 @@ export function studioRoutes(
     .post('/simulations/:id/restore', async (c) => {
       const user = await write(c);
       return c.json(await repository(c).setStatus(user, c.req.param('id'), 'draft'));
+    })
+    .get('/simulations/:id/publishing', async (c) => {
+      const user = await userId(c, resolve);
+      return c.json(await publishing(c).state(user, c.req.param('id')));
+    })
+    .post('/simulations/:id/publish', async (c) => {
+      const user = await write(c);
+      const body = await readJson(c, PublishRequestSchema);
+      const state = await publishing(c).publish(user, c.req.param('id'), body.revision);
+      console.warn(
+        JSON.stringify({ event: 'simulation_published', requestId: c.get('requestId') }),
+      );
+      return c.json(state, 201);
+    })
+    .post('/simulations/:id/links', async (c) => {
+      const user = await write(c);
+      const body = await readJson(c, CreateLinkRequestSchema);
+      return c.json(
+        await publishing(c).createLink(user, c.req.param('id'), body, appOrigin(c)),
+        201,
+      );
+    })
+    .post('/simulations/:id/links/:linkId/revoke', async (c) => {
+      const user = await write(c);
+      return c.json(await publishing(c).revokeLink(user, c.req.param('id'), c.req.param('linkId')));
     })
     .get('/templates', async (c) => {
       await userId(c, resolve);

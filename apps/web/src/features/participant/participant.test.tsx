@@ -31,7 +31,7 @@ describe('participant workspace', () => {
     const { router } = renderApp('/p/feedback-missed-deadlines');
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole('link', { name: 'התחלת השיחה' }));
+    await user.click(await screen.findByRole('button', { name: 'התחלת השיחה' }));
     const end = await screen.findByRole('button', { name: 'סיום השיחה' });
     expect(end).toBeDisabled();
 
@@ -76,7 +76,7 @@ describe('participant workspace', () => {
     first.unmount();
 
     renderApp('/p/feedback-missed-deadlines');
-    expect(await screen.findByRole('link', { name: 'המשך השיחה' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'המשך השיחה' })).toBeInTheDocument();
   });
 
   it('shows a friendly error for an unknown simulation', async () => {

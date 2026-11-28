@@ -1,4 +1,4 @@
-import { BUILDER_SCHEMA_VERSION, SimulationDefinitionSchema } from '@ngg/shared';
+import { BUILDER_SCHEMA_VERSION, upgradeDefinition } from '@ngg/shared';
 import type {
   KnowledgeBaseOption,
   SaveDraftResponse,
@@ -85,21 +85,24 @@ function toRow(record: RowRecord): StudioSimulationRow {
   };
 }
 
-function requireAccess(request: UserRequest): void {
+export function requireAccess(request: UserRequest): void {
   if (request.status === 'rate_limited') throw new AppError('rate_limited', 'Too many requests');
   if (request.status !== 'ok') {
     throw new AppError('no_app_access', 'This account has no access to NGG Simulation Studio');
   }
 }
 
-/** A stored definition is data from outside the Worker: validate it before use. */
-function parseStored(value: unknown, simulationId: string): SimulationDefinition {
-  const parsed = SimulationDefinitionSchema.safeParse(value);
-  if (!parsed.success) {
+/**
+ * A stored definition is data from outside the Worker: validate it before use. Drafts saved
+ * under an older schema version are upgraded on read (and saved as the current version).
+ */
+function parseStored(value: unknown, simulationId: string, version?: number): SimulationDefinition {
+  const parsed = upgradeDefinition(value, version);
+  if (!parsed.ok) {
     console.error(JSON.stringify({ event: 'stored_definition_invalid', simulationId }));
     throw new AppError('internal_error', 'The stored simulation could not be read');
   }
-  return parsed.data;
+  return parsed.definition;
 }
 
 const titleFor = (definition: SimulationDefinition, reference: string) =>
@@ -132,8 +135,8 @@ export class StudioRepository {
   }
 
   private async load(sql: SqlClient, id: string): Promise<StudioSimulationDetail> {
-    const [record] = await sql.query<RowRecord & { definition: unknown }>(
-      `${ROW_SELECT.replace('d.revision,', 'd.revision, d.definition,')} where s.id = $1`,
+    const [record] = await sql.query<RowRecord & { definition: unknown; schema_version: number }>(
+      `${ROW_SELECT.replace('d.revision,', 'd.revision, d.definition, d.schema_version,')} where s.id = $1`,
       [id],
     );
     if (!record) throw new AppError('not_found', 'Simulation not found');
@@ -141,7 +144,10 @@ export class StudioRepository {
       // Viewers see the register but not the hidden configuration.
       throw new AppError(record.can_edit ? 'not_found' : 'forbidden', 'The draft is not available');
     }
-    return { simulation: toRow(record), definition: parseStored(record.definition, id) };
+    return {
+      simulation: toRow(record),
+      definition: parseStored(record.definition, id, record.schema_version),
+    };
   }
 
   /** Organisations in which the user may create simulations. */

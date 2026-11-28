@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   SimulationDefinitionSchema,
+  upgradeDefinition,
   StudioSimulationRowSchema,
   createBlankDefinition,
 } from '@ngg/shared';
@@ -90,10 +91,18 @@ function readLocal(): Stored {
   return (
     readStorage('local', STORAGE_KEY, (value) => {
       if (typeof value !== 'object' || value === null) return null;
-      // Keep every valid entry, even if another one is damaged.
-      const entries = Object.entries(value as Record<string, unknown>).filter(
-        ([key, entry]) => StoredSchema.safeParse({ [key]: entry }).success,
-      );
+      // Keep every valid entry, even if another one is damaged. Drafts saved by an earlier
+      // version of the builder are upgraded to the current definition schema.
+      const entries = Object.entries(value as Record<string, unknown>).flatMap(([key, entry]) => {
+        const row = z
+          .object({ row: StudioSimulationRowSchema, definition: z.unknown() })
+          .safeParse(entry);
+        if (!row.success) return [];
+        const upgraded = upgradeDefinition(row.data.definition);
+        return upgraded.ok
+          ? [[key, { row: row.data.row, definition: upgraded.definition }] as const]
+          : [];
+      });
       return StoredSchema.parse(Object.fromEntries(entries));
     }) ?? {}
   );

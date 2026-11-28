@@ -96,6 +96,7 @@ export function buildProviders(
             jsonMode: 'object',
             maxTokensField: 'max_tokens',
             acceptModel: (model) => model.endsWith(':free'),
+            joinSystemMessages: true,
             checkResponse: checkOpenRouterFree,
             interpret429: interpretOpenRouter429,
             extraBody: (request) => ({

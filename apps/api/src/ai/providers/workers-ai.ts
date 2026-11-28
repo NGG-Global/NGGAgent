@@ -1,4 +1,5 @@
 import { approvedDataClassesFor } from '../catalog';
+import { joinSystemMessages } from './http';
 import { ProviderError } from '../types';
 import type { AIProvider, ModelRequest, ProviderCapabilities, ProviderOutput } from '../types';
 
@@ -88,7 +89,8 @@ export class WorkersAiProvider implements AIProvider {
     let result: WorkersAiResult;
     try {
       const run = this.ai.run(request.model, {
-        messages: request.messages.map(({ role, content }) => ({ role, content })),
+        // Gemma-family chat templates have one system slot: send one system message.
+        messages: joinSystemMessages(request.messages),
         max_tokens: request.maxOutputTokens,
         temperature: request.temperature,
         // JSON mode is supported by a listed subset of models and never with streaming.

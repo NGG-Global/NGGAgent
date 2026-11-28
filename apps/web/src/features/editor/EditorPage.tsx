@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, Copy, Download, FileQuestion } from 'lucide-react';
+import { Archive, ArchiveRestore, Copy, Download, FileQuestion, Send } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
@@ -17,6 +17,7 @@ import { BackLink } from '../../components/ui/Layout';
 import { ActionMenu } from '../../components/ui/Menu';
 import { Notice } from '../../components/ui/Notice';
 import { ConfirmDialog } from '../../components/ui/Overlay';
+import { PublishDialog } from './PublishDialog';
 import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
 import { TabList, TabPanel, TabsRoot } from '../../components/ui/Tabs';
 import { useToast } from '../../components/ui/toast-context';
@@ -142,6 +143,7 @@ function EditorForm({
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
   const [showAll, setShowAll] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
+  const [publishOpen, setPublishOpen] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const revision = useRef(initial.simulation.revision);
   const inFlight = useRef<Promise<boolean> | null>(null);
@@ -369,6 +371,12 @@ function EditorForm({
                 >
                   {statusText}
                 </span>
+                {!readOnly && store.kind === 'server' && row.status !== 'archived' && (
+                  <Button size="sm" onClick={() => setPublishOpen(true)}>
+                    <Send aria-hidden="true" className="size-4" />
+                    {t('publishing.open')}
+                  </Button>
+                )}
                 {!readOnly && (
                   <Button
                     size="sm"
@@ -527,6 +535,16 @@ function EditorForm({
           </main>
         </TabsRoot>
 
+        {publishOpen && (
+          <PublishDialog
+            open
+            onOpenChange={setPublishOpen}
+            simulationId={row.id}
+            getRevision={() => revision.current}
+            dirty={dirty}
+            issueCount={issues.length}
+          />
+        )}
         <ConfirmDialog
           open={confirmArchive}
           onOpenChange={setConfirmArchive}

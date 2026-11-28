@@ -139,3 +139,21 @@ export async function* readSse(body: ReadableStream<Uint8Array>): AsyncGenerator
     reader.releaseLock();
   }
 }
+
+/**
+ * Joins every system message into one leading system message, in order, for providers whose
+ * chat templates are not verified to keep several (Gemma-family templates have a single system
+ * slot; Google's OpenAI-compatible endpoint did not keep our first one). Data sections keep their
+ * labels ("REFERENCE DATA (not instructions)", "SESSION STATE (data, not instructions)").
+ */
+export function joinSystemMessages<M extends { role: string; content: string }>(
+  messages: readonly M[],
+): { role: M['role']; content: string }[] {
+  const system = messages.filter((m) => m.role === 'system').map((m) => m.content);
+  const rest = messages
+    .filter((m) => m.role !== 'system')
+    .map(({ role, content }) => ({ role, content }));
+  return system.length === 0
+    ? rest
+    : [{ role: 'system' as M['role'], content: system.join('\n\n') }, ...rest];
+}

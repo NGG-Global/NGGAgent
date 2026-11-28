@@ -1,4 +1,4 @@
-import { BUILDER_SCHEMA_VERSION } from '@ngg/shared';
+import { BUILDER_SCHEMA_VERSION, defaultDynamics } from '@ngg/shared';
 import type { SimulationDefinition, SimulationTemplate, TemplateId } from '@ngg/shared';
 
 /**
@@ -71,8 +71,6 @@ const defensiveEmployeeFeedback: SimulationDefinition = {
   },
   behavior: {
     difficulty: 'standard',
-    resistance: 4,
-    openness: 2,
     emotionalTriggers: [
       'הכללות כמו "תמיד" או "אף פעם"',
       'השוואה לרכזים אחרים',
@@ -120,6 +118,23 @@ const defensiveEmployeeFeedback: SimulationDefinition = {
       },
     ],
     terminationConditions: ['סוכמו צעדים ומועד למעקב', 'המשתתף מבקש לסיים את השיחה'],
+  },
+  dynamics: {
+    ...defaultDynamics('tense', 4, 2),
+    completion: {
+      timeLimitMinutes: null,
+      characterMayEnd: true,
+      minTurnsBeforeEnd: 3,
+      thresholds: [
+        {
+          id: 'walk-out',
+          variable: 'intensity',
+          direction: 'atLeast',
+          value: 95,
+          outcome: 'breakdown',
+        },
+      ],
+    },
   },
   knowledge: { character: [], evaluator: [] },
   evaluation: {
@@ -247,8 +262,6 @@ const promotionExpectations: SimulationDefinition = {
   },
   behavior: {
     difficulty: 'challenging',
-    resistance: 3,
-    openness: 3,
     emotionalTriggers: ['הבטחות כלליות כמו "יהיו עוד הזדמנויות"', 'השוואה ישירה למועמד שנבחר'],
     requiredBehaviors: ['שואל למה, ומבקש דוגמאות מוגדרות', 'מגיב בכנות כשהוא שומע משוב ענייני'],
     prohibitedBehaviors: [
@@ -286,6 +299,23 @@ const promotionExpectations: SimulationDefinition = {
       },
     ],
     terminationConditions: ['סוכמה תוכנית התפתחות ומועד לבדיקה', 'המשתתף מבקש לסיים את השיחה'],
+  },
+  dynamics: {
+    ...defaultDynamics('hurt', 3, 3),
+    completion: {
+      timeLimitMinutes: null,
+      characterMayEnd: true,
+      minTurnsBeforeEnd: 3,
+      thresholds: [
+        {
+          id: 'walk-out',
+          variable: 'intensity',
+          direction: 'atLeast',
+          value: 95,
+          outcome: 'breakdown',
+        },
+      ],
+    },
   },
   knowledge: { character: [], evaluator: [] },
   evaluation: {
@@ -408,8 +438,6 @@ const workplaceConflict: SimulationDefinition = {
   },
   behavior: {
     difficulty: 'challenging',
-    resistance: 4,
-    openness: 2,
     emotionalTriggers: [
       'הטלת האחריות על צוות התמיכה',
       'זלזול בלחץ מהלקוחות',
@@ -450,6 +478,23 @@ const workplaceConflict: SimulationDefinition = {
       },
     ],
     terminationConditions: ['סוכם ערוץ הסלמה ודרך עבודה', 'המשתתף מבקש לסיים את השיחה'],
+  },
+  dynamics: {
+    ...defaultDynamics('frustrated', 4, 2),
+    completion: {
+      timeLimitMinutes: null,
+      characterMayEnd: true,
+      minTurnsBeforeEnd: 3,
+      thresholds: [
+        {
+          id: 'walk-out',
+          variable: 'intensity',
+          direction: 'atLeast',
+          value: 95,
+          outcome: 'breakdown',
+        },
+      ],
+    },
   },
   knowledge: { character: [], evaluator: [] },
   evaluation: {

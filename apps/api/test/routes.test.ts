@@ -263,16 +263,18 @@ describe('studio rehearsal (unsaved drafts, mock provider)', () => {
 
   it('reveals disclosure stages once the character is open', async () => {
     const open = structuredClone(definition);
-    open.behavior.resistance = 1;
-    open.behavior.openness = 5;
+    const initial = { trust: 70, resistance: 20, intensity: 30, openness: 75, cooperation: 70 };
+    for (const variable of open.dynamics.variables) variable.initial = initial[variable.key];
     const response = await post('/api/demo/studio/rehearsal/turns', {
       definition: open,
       history: [opening],
       message: 'אני מבינה שזו תקופה לא פשוטה. מה היה עוזר לך?',
     });
     const turn = TurnResponseSchema.parse(await response.json());
-    expect(turn.characterState).toBe('open');
+    expect(['open', 'engaged']).toContain(turn.characterState);
     expect(turn.reply).toContain(open.behavior.disclosure[0]?.information ?? 'missing');
+    // Creators see the state in rehearsals: the stage is recorded as disclosed.
+    expect(turn.state?.disclosed).toEqual([open.behavior.disclosure[0]?.id]);
   });
 
   it('evaluates with the draft criteria and hides scores in qualitative mode', async () => {

@@ -39,6 +39,10 @@ import type { KnowledgeServices } from './routes/knowledge';
 import { adminAiRoutes } from './routes/admin-ai';
 import { studioRoutes } from './routes/studio';
 import type { StudioServices } from './routes/studio';
+import { ParticipantRepository } from './participant/repository';
+import { participantRoutes } from './participant/routes';
+import { rehearsalGateway } from './demo/rehearsal';
+import { PublishingRepository } from './studio/publishing';
 import { StudioRepository } from './studio/repository';
 
 export interface AppDependencies {
@@ -122,6 +126,7 @@ export function createApp(deps: AppDependencies = createDefaultDependencies()) {
     database: Database;
     knowledge: KnowledgeRepository;
     storage: KnowledgeStorage;
+    participants: ParticipantRepository;
   };
   const servicesByConfig = new WeakMap<AppConfig, Services>();
   const resolveServices = (c: Context<AppEnv>): Services | null => {
@@ -144,6 +149,8 @@ export function createApp(deps: AppDependencies = createDefaultDependencies()) {
           database,
         ),
         repository: new StudioRepository(database),
+        publishing: new PublishingRepository(database),
+        participants: new ParticipantRepository(database),
         database,
         knowledge: new KnowledgeRepository(database),
         storage:
@@ -274,6 +281,27 @@ export function createApp(deps: AppDependencies = createDefaultDependencies()) {
         return services && userId
           ? new PostgresKnowledgeRetriever(services.database, userId)
           : null;
+      },
+    ),
+  );
+  app.route(
+    '/api',
+    participantRoutes(
+      (c) => {
+        const services = resolveServices(c);
+        return services ? { repository: services.participants } : null;
+      },
+      (c, definition) => {
+        const ai = resolveAi(c);
+        if (ai.gateway && ai.coordinator) {
+          return { gateway: ai.gateway, coordinator: ai.coordinator, mode: 'live' };
+        }
+        if (c.get('config').mode === 'live') {
+          // Live mode never falls back to the mock for participants.
+          throw new AppError('ai_unavailable', 'Live AI is not available');
+        }
+        // Demo mode with a database: the deterministic mock, always labelled simulated.
+        return { gateway: rehearsalGateway(definition), coordinator: null, mode: 'demo' };
       },
     ),
   );

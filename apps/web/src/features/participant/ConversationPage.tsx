@@ -12,6 +12,22 @@ import { useI18n } from '../../i18n/context';
 import { usePageTitle } from '../../lib/use-page-title';
 import { useParticipantSession } from './session-context';
 
+/** The current time, refreshed at the given interval (or not at all). */
+function useNow(intervalMs: number | null): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (intervalMs === null) return;
+    const tick = () => setNow(Date.now());
+    const first = setTimeout(tick, 0);
+    const timer = setInterval(tick, intervalMs);
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+    };
+  }, [intervalMs]);
+  return now;
+}
+
 function BriefingPanel() {
   const { t } = useI18n();
   const { simulation } = useParticipantSession();
@@ -46,19 +62,25 @@ export function ConversationPage() {
   const navigate = useNavigate();
   const session = useParticipantSession();
   const { simulation, transcript, turnsRemaining, learnerTurns, busy, error, evaluation } = session;
+  const { completion, streaming, waitingUntil, endsAt } = session;
   usePageTitle(simulation.title);
   const [draft, setDraft] = useState('');
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [briefingOpen, setBriefingOpen] = useState(false);
   const listRef = useRef<HTMLOListElement>(null);
-  const limitReached = turnsRemaining <= 0;
+  const now = useNow(waitingUntil !== null ? 1000 : endsAt ? 30_000 : null);
+  const limitReached = turnsRemaining <= 0 || completion !== null;
+  const minutesLeft = endsAt ? Math.max(0, Math.ceil((Date.parse(endsAt) - now) / 60_000)) : null;
+  const waitSeconds =
+    waitingUntil !== null ? Math.max(1, Math.ceil((waitingUntil - now) / 1000)) : null;
 
   useEffect(() => {
     const list = listRef.current;
     if (list) list.scrollTop = list.scrollHeight;
-  }, [transcript.length, busy]);
+  }, [transcript.length, busy, streaming]);
 
   if (evaluation) return <Navigate to="../report" relative="path" replace />;
+  if (!session.ready) return <Navigate to=".." relative="path" replace />;
 
   async function send() {
     const message = draft.trim();
@@ -71,6 +93,10 @@ export function ConversationPage() {
     if (await session.end()) navigate('../report', { relative: 'path' });
     setConfirmEnd(false);
   }
+
+  const endLabel = completion
+    ? t('participant.live.toFeedback')
+    : t('participant.conversation.end');
 
   return (
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_17rem]">
@@ -91,17 +117,25 @@ export function ConversationPage() {
           </Button>
           <Button
             size="sm"
-            onClick={() => setConfirmEnd(true)}
-            disabled={learnerTurns === 0 || busy !== 'idle'}
+            variant={completion ? 'primary' : 'secondary'}
+            onClick={() => (completion ? void end() : setConfirmEnd(true))}
+            loading={completion !== null && busy === 'evaluating'}
+            disabled={learnerTurns === 0 || (busy !== 'idle' && !completion)}
             title={learnerTurns === 0 ? t('participant.conversation.endNeedsMessage') : undefined}
           >
-            {t('participant.conversation.end')}
+            {endLabel}
           </Button>
         </div>
 
         <div className="overflow-hidden rounded-sheet border border-rule">
           <div className="flex items-center gap-3 border-b border-rule bg-canvas/60 px-4 py-3">
-            <Avatar name={simulation.character.name} size="sm" />
+            <Avatar
+              name={simulation.character.name}
+              size="sm"
+              {...(simulation.character.avatarTone
+                ? { tone: simulation.character.avatarTone }
+                : {})}
+            />
             <div className="min-w-0 flex-1">
               <h1 id="conversation-heading" className="truncate text-[15px] font-semibold">
                 {simulation.character.name}
@@ -110,6 +144,9 @@ export function ConversationPage() {
             </div>
             <p className="shrink-0 text-meta tabular-nums text-ink-muted">
               {t('participant.conversation.turnsLeft', { count: turnsRemaining })}
+              {minutesLeft !== null && (
+                <> · {t('participant.live.minutesLeft', { count: minutesLeft })}</>
+              )}
             </p>
           </div>
           <Transcript
@@ -119,23 +156,50 @@ export function ConversationPage() {
             characterName={simulation.character.name}
             className="max-h-[min(58dvh,34rem)] min-h-56"
             footer={
-              busy === 'sending' ? (
-                <TypingRow characterName={simulation.character.name} n={transcript.length + 2} />
+              busy === 'sending' && !streaming && waitingUntil === null ? (
+                <TypingRow characterName={simulation.character.name} n={transcript.length + 1} />
               ) : undefined
             }
           />
           <div className="space-y-3 border-t border-rule bg-sheet p-3 sm:p-4">
-            {limitReached && (
-              <Notice tone="info">{t('participant.conversation.limitReached')}</Notice>
+            {waitSeconds !== null && (
+              <Notice tone="info">
+                {t('participant.live.waiting', {
+                  name: simulation.character.name,
+                  seconds: waitSeconds,
+                })}
+              </Notice>
             )}
-            {error && <Notice tone="error">{t(`errors.${error.code}`)}</Notice>}
+            {completion ? (
+              <Notice tone="info" title={t(`conversation.completion.reasons.${completion.reason}`)}>
+                {completion.outcome
+                  ? t(`conversation.completion.outcomes.${completion.outcome}`)
+                  : t('participant.live.endedHint')}
+              </Notice>
+            ) : (
+              limitReached && (
+                <Notice tone="info">{t('participant.conversation.limitReached')}</Notice>
+              )
+            )}
+            {error && (
+              <Notice tone="error">
+                {t(`errors.${error.code}`)}
+                {draft !== '' && ` ${t('participant.live.retryHint')}`}
+              </Notice>
+            )}
             <Composer
               value={draft}
               onChange={setDraft}
               onSubmit={() => void send()}
               disabled={limitReached || busy === 'evaluating'}
               sending={busy === 'sending'}
-              disabledReason={limitReached ? t('participant.conversation.limitReached') : undefined}
+              disabledReason={
+                completion
+                  ? t(`conversation.completion.reasons.${completion.reason}`)
+                  : limitReached
+                    ? t('participant.conversation.limitReached')
+                    : undefined
+              }
             />
           </div>
         </div>

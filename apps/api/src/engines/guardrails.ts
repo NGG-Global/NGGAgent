@@ -71,3 +71,26 @@ export function cleanCharacterReply(
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
+
+/**
+ * Detects verbatim copies of protected instruction text (platform rules, output format) in
+ * model output: any run of `window` characters, compared case-insensitively with collapsed
+ * whitespace. It complements the canary, which only catches the marker itself. Paraphrased or
+ * translated leaks are not detected; the canary, the rules and testing cover those.
+ */
+export function createLeakDetector(
+  protectedText: string,
+  window = 50,
+): (output: string) => boolean {
+  const normalize = (text: string) => text.toLowerCase().replace(/\s+/g, ' ');
+  const source = normalize(protectedText);
+  const shingles = new Set<string>();
+  for (let i = 0; i + window <= source.length; i += 1) shingles.add(source.slice(i, i + window));
+  return (output) => {
+    const text = normalize(output);
+    for (let i = 0; i + window <= text.length; i += 1) {
+      if (shingles.has(text.slice(i, i + window))) return true;
+    }
+    return false;
+  };
+}

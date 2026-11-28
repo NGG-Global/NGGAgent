@@ -5,7 +5,13 @@ import type { RoutedCandidate } from './router';
 import { backoffMs, sleep } from './retry';
 import type { ModelProfile } from './settings';
 import { ProviderError } from './types';
-import type { AIProvider, ChatRequest, ChatResult, ProviderFailureKind } from './types';
+import type {
+  AIProvider,
+  ChatRequest,
+  ChatResult,
+  ProviderFailureKind,
+  ProviderOutput,
+} from './types';
 
 /** What the gateway needs from the coordinator (a Durable Object stub or the core itself). */
 export type CoordinatorClient = Pick<
@@ -56,6 +62,13 @@ export interface GenerateOptions {
   waitMs?: number;
   /** Restricts routing to these model keys (connection tests of one provider). */
   onlyModels?: readonly string[];
+  /**
+   * Streaming: receives the full text of the current attempt as it grows. Providers that
+   * cannot stream deliver it once, complete. The final result is still validated by `accept`.
+   */
+  onText?: (text: string) => void;
+  /** Called before each model attempt (1-based), so a caller can discard partial text. */
+  onAttempt?: (attempt: number) => void;
 }
 
 export interface AttemptRecord {
@@ -195,6 +208,8 @@ export class AIGateway {
       });
       if (reservation.kind === 'cached') {
         const stored = reservation.result as StoredResult;
+        options.onAttempt?.(attempt);
+        options.onText?.(stored.text);
         return { ...stored, attempts: 0 };
       }
       if (reservation.kind === 'denied') {
@@ -225,6 +240,7 @@ export class AIGateway {
       }
 
       const started = Date.now();
+      options.onAttempt?.(attempt);
       try {
         const output = await this.callWithTimeout(
           provider,
@@ -235,6 +251,7 @@ export class AIGateway {
             maxOutputTokens: chosen.maxOutputTokens,
           },
           options.signal,
+          options.onText,
         );
         if (options.accept && !options.accept(output.text)) {
           throw new ProviderError(
@@ -314,6 +331,7 @@ export class AIGateway {
     options: GenerateOptions,
   ): Promise<ChatResult> {
     try {
+      options.onAttempt?.(1);
       const output = await this.callWithTimeout(
         mock,
         {
@@ -322,6 +340,7 @@ export class AIGateway {
           maxOutputTokens: this.bounded(request.maxOutputTokens),
         },
         options.signal,
+        options.onText,
       );
       if (options.accept && !options.accept(output.text)) {
         throw new ProviderError('invalid_response', 'Output failed validation');
@@ -335,11 +354,36 @@ export class AIGateway {
     }
   }
 
+  /** Reads a provider stream to the end, reporting the text as it grows. */
+  private async consumeStream(
+    provider: AIProvider,
+    request: Parameters<AIProvider['generate']>[0],
+    signal: AbortSignal,
+    onText: (text: string) => void,
+  ): Promise<ProviderOutput> {
+    const stream = provider.stream?.(request, signal);
+    if (!stream) throw new ProviderError('bad_request', `${provider.id} cannot stream`);
+    let text = '';
+    let usage: ProviderOutput['usage'];
+    let finishReason: string | undefined;
+    for await (const event of stream) {
+      if (event.type === 'delta') {
+        text += event.text;
+        onText(text);
+      } else {
+        usage = event.usage;
+        finishReason = event.finishReason;
+      }
+    }
+    return { text, model: request.model, simulated: false, usage, finishReason };
+  }
+
   private async callWithTimeout(
     provider: AIProvider,
     request: Parameters<AIProvider['generate']>[0],
     external?: AbortSignal,
-  ) {
+    onText?: (text: string) => void,
+  ): Promise<ProviderOutput> {
     const controller = new AbortController();
     const onAbort = () => controller.abort(new ProviderError('cancelled', 'Request cancelled'));
     external?.addEventListener('abort', onAbort, { once: true });
@@ -366,12 +410,15 @@ export class AIGateway {
         { once: true },
       );
     });
+    const work =
+      onText && provider.capabilities.streaming && provider.stream
+        ? this.consumeStream(provider, request, controller.signal, onText)
+        : provider.generate(request, controller.signal).then((output) => {
+            onText?.(output.text);
+            return output;
+          });
     try {
-      return await Promise.race([
-        provider.generate(request, controller.signal),
-        timeout,
-        cancelled,
-      ]);
+      return await Promise.race([work, timeout, cancelled]);
     } finally {
       clearTimeout(timer);
       external?.removeEventListener('abort', onAbort);
