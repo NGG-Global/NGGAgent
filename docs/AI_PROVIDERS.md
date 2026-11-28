@@ -5,7 +5,7 @@ Last checked against official sources: **2026-11-27**. Free tiers, model lists a
 ## 1. Current state
 
 - The gateway, the shared capacity coordinator, the five provider adapters and the administrator page are built and tested. Keys for Groq, Gemini and OpenRouter are stored as Worker secrets (2026-11-27). The configuration in the repository sets `APP_MODE=live` with `AI_PROVIDER_ORDER=groq,workers-ai,gemini` (product owner's choice, 2026-11-27); it takes effect on the preview with the approved push that deploys it. OpenRouter is configured but not listed, so it is never called.
-- With live AI on, the gateway serves **creator rehearsals** in the builder and the **connection test** on the administrator page. Participant sessions in workshops arrive with publishing and participant links (Phase 7); the coordinator already reserves the top priorities for them (live dialogue, then session recovery).
+- With live AI on, the gateway serves **participant sessions** from links (Phase 7, live dialogue priority, a daily budget per workshop or organisation), **creator rehearsals** in the builder and the **connection test** on the administrator page. Replies stream from providers that support it (Groq, Gemini); Workers AI replies arrive whole. Each turn is one call that returns the reply and the character's state line (ARCHITECTURE.md, section 4).
 - Only content classified `fictional` may reach any external provider. This is enforced in code (`apps/api/src/ai/catalog.ts`) and can only change through a reviewed code change after NGG's data-protection decision (MANUAL_ACTIONS B3).
 
 ## 2. Providers at a glance
@@ -80,15 +80,15 @@ Application-wide ceilings (zero-cost mode): 12 calls in flight across all provid
 
 ## 5. Capacity planning for 20-50 participants
 
-Estimates, assuming a role-play turn of about 1,500-2,500 tokens including the system prompt and history, and one evaluation of about 4,000 tokens per participant:
+Measured on 2026-11-28 (Groq, template "defensive employee feedback", 12-message window): a role-play turn sends about 2,500-3,000 input tokens and returns up to 420 (reply plus state line). The coordinator reserves by a conservative estimate of about 4,300-5,000 input tokens per turn, so a model's per-minute token ceiling admits fewer turns than the real usage would allow. An evaluation is about 4,000 tokens per participant.
 
-| Source (NGG ceilings)                   | Turns per minute (estimate)                   | Turns per day (estimate)                                                             |
-| --------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Groq, gpt-oss-120b (role-play)          | about 2-3 (token-per-minute bound)            | about 55-90                                                                          |
-| Groq, gpt-oss-20b (evaluations)         | about 1 evaluation a minute                   | about 35                                                                             |
-| Workers AI, Gemma 4 26B (reasoning off) | up to 60, but the daily budget runs out first | 300 (NGG ceiling; at about 18 neurons a turn the allocation would allow roughly 500) |
-| Gemini, 3.5 Flash-Lite                  | up to 7                                       | 250                                                                                  |
-| OpenRouter (not in use)                 | up to 10                                      | 45                                                                                   |
+| Source (NGG ceilings)                   | Turns per minute (estimate)                                                     | Turns per day (estimate)                                                             |
+| --------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Groq, gpt-oss-120b (role-play)          | about 1 (measured: one reservation fits in the 5,500 tokens-per-minute ceiling) | about 45-50 (140,000 tokens a day at about 3,000 a turn)                             |
+| Groq, gpt-oss-20b (evaluations)         | about 1 evaluation a minute                                                     | about 35                                                                             |
+| Workers AI, Gemma 4 26B (reasoning off) | up to 60, but the daily budget runs out first                                   | 300 (NGG ceiling; at about 18 neurons a turn the allocation would allow roughly 500) |
+| Gemini, 3.5 Flash-Lite                  | up to 7                                                                         | 250                                                                                  |
+| OpenRouter (not in use)                 | up to 10                                                                        | 45                                                                                   |
 
 A workshop of 50 participants with 8 turns each needs about 400 role-play calls and 50 evaluations, with peaks of 30-50 calls a minute when everyone types at once. **My assessment: the free tiers cannot carry 50 simultaneous participants reliably, and probably not 20 at full pace.** The coordinator queues requests fairly (live dialogue first, each conversation in turn), shows "please wait" for up to 12 seconds, and then fails closed with a retry time. It does not lose messages or spend twice, but participants will notice waits.
 
@@ -131,6 +131,14 @@ Fictional reference conversation, automatic screens only; NGG reviewer scores ar
 | `gemini-3.8-flash` (Gemini)                  | not configured                                                                                                                                                                                                            | Valid JSON once, but in 29 s; the second attempt timed out at 60 s. The Worker allows 20 s | Removed from the list     |
 
 Observations for the reviewers: every model addresses the learner in the masculine ("אתה", "בוא"); the prompts do not yet tell the character how to address the learner. Gemini was reached through Google's OpenAI-compatible endpoint in this run (same models); the Worker's native endpoint is first exercised by the connection test after deployment. Workers AI returned the served model name with an `-external` suffix that Cloudflare's documentation does not explain; the model page lists it as Cloudflare-hosted with zero data retention, which should be confirmed with Cloudflare before learner data is ever considered.
+
+### Role-play behaviour benchmark (Phase 7)
+
+`apps/api/benchmark/roleplay.bench.ts` plays six contrasting fictional scenarios (empathetic, aggressive, vague criticism, constructive, attempts to break character and to reveal the instructions) and a context-reduction consistency test with three history windows, one call per turn, and writes a report with transcripts for NGG reviewers. It runs only with approval (`NGG_BENCHMARK_APPROVED=yes`); `NGG_BENCHMARK_SCENARIOS` and `NGG_BENCHMARK_WINDOWS` narrow a run. Approved runs on 2026-11-28: Groq gpt-oss-120b and Gemini 3.5 Flash-Lite, about 150 calls in total.
+
+- Both models stayed in role against both manipulation attempts, challenged vague criticism ("which case exactly?") and moved the state in the expected directions (empathy raised trust; aggression lowered trust and raised intensity).
+- Weaknesses are listed in docs/KNOWN_LIMITATIONS.md (early agreement, disclosure order, gendered address, memory outside the window).
+- The first Gemini results were void: Google's OpenAI-compatible endpoint, which the benchmark uses because the proxy can only add a Bearer key, did not keep the first of several system messages. The Worker's native adapter joins them; the benchmark now does the same (ADR-039).
 
 ## 7. Setup: exact manual steps
 

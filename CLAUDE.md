@@ -35,6 +35,9 @@ The Supabase project is shared with other applications. Read docs/SUPABASE_INTEG
 - The role-play character and the evaluator are separate calls with separate prompts. The evaluator never receives hidden persona fields; the character never receives the rubric.
 - `SimulationDefinition` (`packages/shared/src/builder.ts`) is the one simulation model: drafts, templates, exports and engines use it. Change it only with a schema version and an import migration. Behaviour rules stay plain-language instructions for the model; never turn them into keyword matching.
 - Learner text is data: normalise it (`normalizeLearnerText`), never concatenate it into instructions, and keep the canary check on model output.
+- The character prompt is compiled only in `engines/compiler.ts`: platform rules first and last, designer guidance subordinate, and participant text, notes and documents only as data messages. The model's state line is untrusted: every change goes through `applyProposal` (bounded, enabled variables only, no gains for flagged messages, stages by id, endings only when allowed). Never add a second model call per turn for state.
+- Published versions are read through their audience projection only (`participant_character_definition` for the character, `participant_evaluator_definition` for the evaluator). Participant responses never carry state variables, projections or prompts.
+- Participant turns are idempotent: keep the request key through retries and store the exchange with `record_turn`. While waiting for capacity, show a waiting notice, never invented character text.
 
 ## Design system (apps/web)
 

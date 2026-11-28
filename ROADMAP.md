@@ -52,9 +52,13 @@ Redefined by the product owner on 2026-11-27 (SPEC.md section 16). Reusable, org
 
 **Moved:** image uploads for covers and avatars (previously listed with the knowledge base) are not part of the Phase 6 definition; they move to Phase 8.
 
-## Phase 7 - Publishing and participant links
+## Phase 7 - Dynamic conversational role-play engine (complete)
 
-Publishing a draft as an immutable version (projecting the builder definition into the audience-separated version tables); access management screen for administrators (replacing SQL-editor provisioning); participant link creation and redemption through the Phase 3 functions; persisted participant sessions on the live gateway (dialogue and recovery priorities, per-workshop budgets, server-side transcripts as the canonical conversation state), including qualitative-only reports; knowledge retrieval for participant sessions (scoped to the published version's knowledge assignments, recorded in `simulation_version_knowledge`, through a database function that participants cannot use to read documents directly); results for creators; CI on GitHub Actions once the allowance is confirmed.
+Redefined by the product owner on 2026-11-28 (SPEC.md section 17); publishing and participant links included the same day. Server-side prompt compiler with non-overridable platform rules; dialogue and state in one model call with server validation; five configurable state variables and automatic completion (definition schema version 2, with an upgrade for version 1 drafts and exports); bounded history with session notes; streaming with held-back state line, canary and copied rules; publishing a draft as an immutable version with audience-separated projections; participant links (create, copy once, revoke); persisted, resumable participant sessions with idempotent turns, restart and a feedback report; knowledge retrieval for participant sessions scoped to the version and the audience; creators see the state in rehearsals. Deterministic behaviour tests and a real-model behaviour benchmark run only with approval.
+
+**Not applied yet:** migrations 7 and 8 must be applied to the shared project before this phase is deployed (docs/MANUAL_ACTIONS.md, A10 and A11).
+
+Moved to later phases: the access management screen for administrators and per-workshop budgets beyond the default (Phase 9), results for creators (Phase 10), CI on GitHub Actions (once the allowance is confirmed).
 
 ## Phase 8 - Authoring depth
 

@@ -146,6 +146,17 @@ The Phase 6 code reads new tables, so the database comes first. Phase 6 is in tw
 
 The Gemini Flash-Lite limits (`ef62894`) were pushed on their own on 2026-11-27; they change only the model ceilings.
 
+### A11. Phase 7: role-play engine, publishing and participant links (after A10)
+
+Phase 7 builds on Phase 6 and adds migration 8. Like Phase 6, it is in two commits: database and documentation (does not deploy), then the application (deploys). The order for both phases:
+
+1. **Approve the push of the Phase 6 and Phase 7 database commits** (they do not deploy). The migration files are then on GitHub for the tablet guide.
+2. **Apply migration 7, then migration 8**, each with its fingerprint, verification and second fingerprint (SUPABASE_TABLET_GUIDE.md, steps 16-21). Nothing outside schema `ngg_simulation` changes.
+3. **Approve the push of the application commits.** It deploys the preview with the knowledge base pages, the new role-play engine (rehearsals and participant sessions), publishing and participant links.
+4. **First live check.** Publish a fictional simulation, create a link, open it in a private browser window, and run a short conversation. Expect the opening message at once, then streamed replies. Revoke the link afterwards.
+5. **Capacity.** Each live turn sends about 4,000-5,000 tokens with the current prompt. At the NGG ceiling for Groq's gpt-oss-120b (5,500 tokens per minute) that is about one turn per minute; Gemini Flash-Lite (125,000 per minute) and Workers AI carry workshop load. Review the provider order before a workshop (AI providers page).
+6. **Content:** fictional or non-confidential only (decision B3), for simulations and participant messages alike.
+
 ## B. Decisions still open
 
 ### B1. Frontend hosting: decided
