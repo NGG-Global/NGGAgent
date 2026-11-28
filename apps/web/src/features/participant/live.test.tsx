@@ -169,6 +169,110 @@ describe('live participant session (link)', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe(`/join/${TOKEN}/report`));
   });
 
+  const ended = view({
+    status: 'ended',
+    learnerTurns: 1,
+    transcript: [
+      opening,
+      { n: 2, role: 'learner', content: 'אני מבין' },
+      { n: 3, role: 'character', content: 'טוב.' },
+    ],
+    completion: { reason: 'participant', outcome: null },
+  });
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { 'Content-Type': 'application/json' },
+    });
+
+  it('shows the feedback as pending while it is prepared, never an invented report', async () => {
+    let calls = 0;
+    stubFetch({
+      ...health,
+      [`GET /api/links/${TOKEN}`]: { body: preview({ existingSession: { status: 'ended' } }) },
+      'GET /api/session': { body: ended },
+      'POST /api/session/evaluation': () => {
+        calls += 1;
+        return calls === 1
+          ? json({ status: 'queued', retryAfterMs: 2000 }, 202)
+          : json({ ...evaluation, generation: { ...evaluation.generation, simulated: false } });
+      },
+    });
+    renderApp(`/join/${TOKEN}/report`);
+    expect(await screen.findByRole('heading', { name: 'המשוב בהכנה' })).toBeInTheDocument();
+    expect(screen.queryByTestId('overall-score')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('overall-score', {}, { timeout: 4000 })).toHaveTextContent(
+      '75',
+    );
+    expect(calls).toBe(2);
+  });
+
+  it('says when the feedback could not be prepared, and asks again only when the participant does', async () => {
+    const urls: string[] = [];
+    let calls = 0;
+    const fetchMock = stubFetch({
+      ...health,
+      [`GET /api/links/${TOKEN}`]: { body: preview({ existingSession: { status: 'ended' } }) },
+      'GET /api/session': { body: ended },
+      'POST /api/session/evaluation': () => {
+        calls += 1;
+        return calls === 1
+          ? json({ error: { code: 'ai_unavailable', message: 'x', requestId: 'r' } }, 503)
+          : json(evaluation);
+      },
+    });
+    renderApp(`/join/${TOKEN}/report`);
+    const user = userEvent.setup();
+    expect(
+      await screen.findByRole('heading', { name: 'לא הצלחנו להכין את המשוב כרגע' }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'ניסיון נוסף' }));
+    expect(await screen.findByTestId('overall-score')).toBeInTheDocument();
+    for (const [url] of fetchMock.mock.calls) urls.push(String(url));
+    expect(urls.filter((url) => url.includes('/api/session/evaluation'))).toEqual([
+      '/api/session/evaluation',
+      '/api/session/evaluation?retry=1',
+    ]);
+  });
+
+  it('presents an insufficient-evidence report without a score', async () => {
+    stubFetch({
+      ...health,
+      [`GET /api/links/${TOKEN}`]: { body: preview({ existingSession: { status: 'ended' } }) },
+      'GET /api/session': {
+        body: {
+          ...ended,
+          evaluation: {
+            status: 'ready',
+            report: {
+              ...evaluation,
+              overall: {
+                ...evaluation.overall,
+                status: 'insufficient_evidence',
+                score: null,
+                passed: null,
+                assessedCriteria: 0,
+              },
+              criteria: evaluation.criteria.map((c) => ({
+                ...c,
+                status: 'not_assessable',
+                notAssessableReason: 'insufficient_evidence',
+                score: null,
+                explanation: '',
+                excerpts: [],
+              })),
+            },
+          },
+        },
+      },
+    });
+    renderApp(`/join/${TOKEN}/report`);
+    expect(await screen.findByTestId('overall-insufficient')).toBeInTheDocument();
+    expect(screen.queryByTestId('overall-score')).not.toBeInTheDocument();
+    expect(screen.getByText('לא ניתן להעריך')).toBeInTheDocument();
+    expect(screen.getByText(/לא היה בשיחה די מידע/)).toBeInTheDocument();
+  });
+
   it('labels a session whose replies come from the demo provider as soon as it starts', async () => {
     stubFetch({
       ...health,

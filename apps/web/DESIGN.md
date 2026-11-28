@@ -377,10 +377,18 @@ The numbered transcript is the system's spine.
 
 ### Evidence Citations (signature)
 
-- Under each criterion, the evidence text is followed by "from the conversation" and one citation pill per cited turn: highlight tint, accent-hover text, highlight-rule ring.
+- Under each criterion, the assessor's explanation is followed by its verified quotations: each quotation in typographic quotes after a plum-300 quote mark, ending with one citation pill for its turn (highlight tint, accent-hover text, highlight-rule ring). Quotations are the participant's own words, checked by the server; nothing is paraphrased inside quotes.
 - Selecting a citation fills it with accessible magenta and highlights the cited turn in the transcript. The highlight holds until another citation is chosen.
 - From 1024px, where the transcript sits beside the criteria, the citation scrolls that turn into view in the side transcript.
 - Below 1024px the page does not jump: the cited turn is shown in place under its criterion (magenta number disc, speaker label, full text, highlight tint and highlight-rule ring), and the transcript further down still highlights it.
+
+### Feedback Report (Phase 8)
+
+- The report reads top to bottom as an observation form: overall result, criteria on the rubric's scale ("4 of 5", isolated left to right), critical mistakes in a danger-tinted ruled box, strengths and areas to improve, alternative formulations (what was said beside what could be said), numbered next steps, limitations and the learning-and-development disclaimer, then the practise-again prompt.
+- A criterion that could not be assessed has no bar: a neutral "not assessable" badge and the reason, never a zero.
+- Without enough evidence the overall figure is replaced by a short statement and the coverage line ("2 of 4 criteria assessed"). Qualitative reports show a badge instead of a figure.
+- While the feedback is prepared, the page shows a calm pending state (heading, explanation, spinner with the next check); a failure says the conversation is saved and offers a retry. No report is ever invented.
+- The creator's review screen shows the same report inside a sheet (the embedded variant uses rules instead of boxes, so sheets never nest), a review form in its own sheet, and the review history as a ruled list.
 
 ### Criteria Meters and Charts
 

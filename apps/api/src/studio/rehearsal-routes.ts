@@ -5,12 +5,12 @@ import {
   RehearsalTurnRequestSchema,
   rehearsalIssues,
 } from '@ngg/shared';
-import type { EvaluationResponse, RehearsalJob, SimulationDefinition } from '@ngg/shared';
-import { GatewayUnavailableError } from '../ai/gateway';
+import type { RehearsalJob, SimulationDefinition } from '@ngg/shared';
 import type { AIGateway, CoordinatorClient } from '../ai/gateway';
 import { STUDIO_BUDGET_KEYS } from '../ai/settings';
 import { rehearsalGateway } from '../demo/rehearsal';
 import { runEvaluation } from '../engines/evaluation';
+import { advanceEvaluationJob } from '../evaluation/jobs';
 import type { PromptExcerpt } from '../engines/knowledge-prompt';
 import { runTurn } from '../engines/roleplay';
 import { AppError } from '../http/errors';
@@ -50,7 +50,7 @@ export type KnowledgeResolver = (c: Context<AppEnv>) => Promise<KnowledgeRetriev
  * character never receives evaluator-only knowledge. A retrieval failure is logged and the
  * rehearsal continues without excerpts, so the creator can still test the conversation.
  */
-async function excerptsFor(
+export async function excerptsFor(
   retriever: KnowledgeRetriever | null | undefined,
   definition: SimulationDefinition,
   audience: KnowledgeAudience,
@@ -89,8 +89,6 @@ const headerKey = (c: Context<AppEnv>, name: string): string | undefined => {
   return value && KEY.test(value) ? value : undefined;
 };
 
-const JOB_LEASE_MS = 60_000;
-
 /**
  * Rehearsal of an unsaved draft. Signed-in creators get the live gateway when it is configured
  * (administrative priority, so live workshops come first); otherwise the deterministic mock,
@@ -98,7 +96,7 @@ const JOB_LEASE_MS = 60_000;
  * response is 202 with a retry time and the client resumes the job, so nothing is lost and
  * nothing runs unattended in the background.
  */
-function evaluationQuery(
+export function evaluationQuery(
   definition: SimulationDefinition,
   transcript: readonly { role: string; content: string }[],
 ): string {
@@ -111,62 +109,53 @@ function evaluationQuery(
 }
 
 export function rehearsalRoutes(resolveLive?: LiveResolver, resolveKnowledge?: KnowledgeResolver) {
-  async function runJob(c: Context<AppEnv>, live: LiveRehearsal, jobId: string) {
-    const { claimed, job } = await live.coordinator.jobClaim(jobId, JOB_LEASE_MS);
-    if (!job) throw new AppError('not_found', 'Evaluation job not found');
-    if (!claimed) {
-      if (job.status === 'done') return c.json(job.result as EvaluationResponse);
-      if (job.status === 'failed') {
-        throw new AppError(
-          job.error === 'ai_paused' ? 'ai_paused' : 'ai_unavailable',
-          'The evaluation could not be completed',
+  async function runJob(
+    c: Context<AppEnv>,
+    live: LiveRehearsal,
+    jobId: string,
+    submit?: { payload: unknown },
+  ) {
+    const outcome = await advanceEvaluationJob(
+      live.coordinator,
+      jobId,
+      async (stored) => {
+        const payload = RehearsalEvaluationRequestSchema.parse(stored);
+        const knowledge = await excerptsFor(
+          await resolveKnowledge?.(c),
+          payload.definition,
+          'evaluator',
+          evaluationQuery(payload.definition, payload.transcript),
         );
-      }
-      return c.json<RehearsalJob>({ jobId, status: 'running', retryAfterMs: 3000 }, 202);
-    }
-    const payload = RehearsalEvaluationRequestSchema.parse(job.payload);
-    const knowledge = await excerptsFor(
-      await resolveKnowledge?.(c),
-      payload.definition,
-      'evaluator',
-      evaluationQuery(payload.definition, payload.transcript),
-    );
-    try {
-      const result = await runEvaluation(
-        live.gateway,
-        { id: 'rehearsal', definition: payload.definition },
-        payload.transcript,
-        {
-          mode: 'live',
-          knowledge,
-          routing: {
-            priority: 'evaluation',
-            sessionKey: live.userKey,
-            budgetKeys: STUDIO_BUDGET_KEYS,
-            requestKey: `job:${jobId}`,
-            waitMs: 3000,
-            signal: c.req.raw.signal,
+        return runEvaluation(
+          live.gateway,
+          { id: 'rehearsal', definition: payload.definition },
+          payload.transcript,
+          {
+            mode: 'live',
+            knowledge,
+            completion: payload.completion ?? null,
+            routing: {
+              priority: 'evaluation',
+              sessionKey: live.userKey,
+              budgetKeys: STUDIO_BUDGET_KEYS,
+              requestKey: `job:${jobId}`,
+              waitMs: 3000,
+            },
           },
-        },
-      );
-      await live.coordinator.jobFinish(jobId, { result });
-      return c.json(result);
-    } catch (error) {
-      if (
-        error instanceof GatewayUnavailableError &&
-        (error.reason === 'capacity' || error.reason === 'queue_full')
-      ) {
-        await live.coordinator.jobRelease(jobId);
-        const retryAfterMs = Math.min(30_000, Math.max(2000, error.retryAfterMs ?? 5000));
-        return c.json<RehearsalJob>({ jobId, status: 'queued', retryAfterMs }, 202);
-      }
-      const code =
-        error instanceof GatewayUnavailableError && error.reason === 'kill_switch'
-          ? 'ai_paused'
-          : 'ai_unavailable';
-      await live.coordinator.jobFinish(jobId, { error: code });
-      throw error;
+        );
+      },
+      { ...(submit ? { submit } : {}), retry: c.req.query('retry') === '1' },
+    );
+    if (outcome.kind === 'failed') {
+      throw new AppError('ai_unavailable', 'The evaluation could not be completed');
     }
+    if (outcome.kind === 'pending') {
+      return c.json<RehearsalJob>(
+        { jobId, status: outcome.status, retryAfterMs: outcome.retryAfterMs },
+        202,
+      );
+    }
+    return c.json(outcome.report);
   }
 
   return new Hono<AppEnv>()
@@ -230,14 +219,13 @@ export function rehearsalRoutes(resolveLive?: LiveResolver, resolveKnowledge?: K
             rehearsalGateway(definition),
             { id: 'rehearsal', definition },
             body.transcript,
-            { mode: 'demo', knowledge },
+            { mode: 'demo', knowledge, completion: body.completion ?? null },
           ),
         );
       }
       const key = headerKey(c, 'idempotency-key') ?? crypto.randomUUID();
       const jobId = `${live.userKey}:${key}`;
-      await live.coordinator.jobSubmit(jobId, 'evaluation', body);
-      return runJob(c, live, jobId);
+      return runJob(c, live, jobId, { payload: body });
     })
     .post('/jobs/:id/run', async (c) => {
       const live = await resolveLive?.(c);

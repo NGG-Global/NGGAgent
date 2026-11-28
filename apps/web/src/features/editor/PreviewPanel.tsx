@@ -19,6 +19,7 @@ import { Notice } from '../../components/ui/Notice';
 import { ErrorState } from '../../components/ui/States';
 import { useI18n } from '../../i18n/context';
 import { newRequestKey, toApiRequestError } from '../../lib/api';
+import { isolateLtr } from '../../lib/format';
 import type { ApiRequestError } from '../../lib/api';
 import type { StudioStore } from '../studio/store';
 import { SectionIntro } from './ContentSections';
@@ -246,7 +247,7 @@ function Rehearsal({ store }: { store: StudioStore }) {
     setBusy('evaluation');
     setError(null);
     try {
-      setResult(await store.rehearseEvaluation({ definition, transcript }));
+      setResult(await store.rehearseEvaluation({ definition, transcript, completion }));
     } catch (caught) {
       setError(toApiRequestError(caught));
     } finally {
@@ -374,9 +375,8 @@ function Rehearsal({ store }: { store: StudioStore }) {
 
 function RehearsalResult({ result }: { result: EvaluationResponse }) {
   const { t } = useI18n();
-  const { definition } = useEditor();
-  const labels = new Map(definition.evaluation.criteria.map((c) => [c.id, c.label.trim()]));
   const scored = result.mode === 'scored';
+  const { overall } = result;
   return (
     <section
       aria-labelledby="rehearsal-result"
@@ -386,26 +386,34 @@ function RehearsalResult({ result }: { result: EvaluationResponse }) {
         <h3 id="rehearsal-result" className="text-base font-semibold">
           {t('editor.preview.result')}
         </h3>
-        {scored && result.passed !== null ? (
-          <Badge tone={result.passed ? 'success' : 'warning'}>
-            {t(result.passed ? 'editor.preview.passed' : 'editor.preview.notPassed')}
+        {overall.status === 'insufficient_evidence' ? (
+          <Badge tone="neutral">{t('participant.report.insufficientTitle')}</Badge>
+        ) : scored && overall.passed !== null ? (
+          <Badge tone={overall.passed ? 'success' : 'warning'}>
+            {t(overall.passed ? 'editor.preview.passed' : 'editor.preview.notPassed')}
           </Badge>
         ) : (
           <Badge tone="info">{t('editor.preview.qualitative')}</Badge>
         )}
       </div>
-      {scored && result.overallScore !== null && (
+      {scored && overall.score !== null && (
         <p className="text-sm">
           {t('editor.preview.overall')}:{' '}
-          <strong className="text-lg font-semibold tabular-nums">{result.overallScore}</strong>
-          {result.passingScore !== null && (
+          <strong className="text-lg font-semibold tabular-nums">{overall.score}</strong>
+          {overall.passingScore !== null && (
             <span className="text-ink-muted">
               {' '}
-              · {t('editor.preview.target', { score: result.passingScore })}
+              · {t('editor.preview.target', { score: overall.passingScore })}
             </span>
           )}
         </p>
       )}
+      <p className="text-meta tabular-nums text-ink-muted">
+        {t('participant.report.coverage', {
+          assessed: overall.assessedCriteria,
+          total: overall.totalCriteria,
+        })}
+      </p>
       <p className="max-w-[65ch] text-sm leading-6 text-ink-muted">{result.summary}</p>
       {result.criticalMistakes.length > 0 && (
         <div>
@@ -423,21 +431,56 @@ function RehearsalResult({ result }: { result: EvaluationResponse }) {
         {result.criteria.map((criterion) => (
           <li key={criterion.criterionId} className="space-y-1 py-3">
             <p className="flex flex-wrap items-baseline justify-between gap-2 text-sm font-medium">
-              {labels.get(criterion.criterionId) ?? criterion.criterionId}
-              {criterion.score !== null && (
-                <span className="tabular-nums text-ink-muted">{criterion.score}</span>
+              {criterion.label}
+              {criterion.status === 'not_assessable' ? (
+                <span className="text-meta text-ink-muted">
+                  {t('participant.report.notAssessable')}
+                </span>
+              ) : (
+                criterion.score !== null && (
+                  <span className="tabular-nums text-ink-muted">
+                    {t('participant.report.scoreOf', {
+                      score: isolateLtr(String(criterion.score)),
+                      max: isolateLtr(String(result.scale.max)),
+                    })}
+                  </span>
+                )
               )}
             </p>
-            <p className="text-meta leading-5 text-ink-muted">{criterion.evidence}</p>
-            {criterion.evidenceRefs.length > 0 && (
-              <p className="text-meta text-ink-subtle">
-                {t('editor.preview.cited', { refs: criterion.evidenceRefs.join(', ') })}
-              </p>
+            {criterion.explanation && (
+              <p className="text-meta leading-5 text-ink-muted">{criterion.explanation}</p>
             )}
-            <p className="text-meta leading-5">{criterion.suggestion}</p>
+            {criterion.excerpts.map((excerpt) => (
+              <p key={`${excerpt.n}:${excerpt.quote}`} className="text-meta leading-5">
+                <span className="tabular-nums text-ink-subtle">
+                  {t('participant.report.citation', { n: excerpt.n })}:
+                </span>{' '}
+                “{excerpt.quote}”
+              </p>
+            ))}
           </li>
         ))}
       </ul>
+      {result.nextSteps.length > 0 && (
+        <div>
+          <h4 className="text-sm font-semibold">{t('participant.report.nextStepsTitle')}</h4>
+          <ol className="mt-1 list-decimal ps-5 text-sm leading-6">
+            {result.nextSteps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+        </div>
+      )}
+      {result.limitations.length > 0 && (
+        <div>
+          <h4 className="text-sm font-semibold">{t('participant.report.limitationsTitle')}</h4>
+          <ul className="mt-1 list-disc ps-5 text-meta leading-5 text-ink-muted">
+            {result.limitations.map((limit) => (
+              <li key={limit}>{limit}</li>
+            ))}
+          </ul>
+        </div>
+      )}
     </section>
   );
 }

@@ -5,8 +5,12 @@ import { cn } from '../../lib/cn';
 export interface MeterRow {
   id: string;
   label: string;
-  /** Null for qualitative rows: the label and detail are shown without a bar. */
+  /** Bar length on a 0-100 scale. Null: the label and detail are shown without a bar. */
   value: number | null;
+  /** The printed value, when it differs from the bar (e.g. "4 of 5" on a 1-5 scale). */
+  display?: string;
+  /** Shown after the label when there is no bar (e.g. "not assessable"). */
+  status?: ReactNode;
   /** Extra content under the bar (evidence, suggestion). */
   detail?: ReactNode;
 }
@@ -36,9 +40,12 @@ export function MeterList({
           return (
             <li key={row.id} className="py-3.5">
               {row.value === null ? (
-                <span className="text-sm font-medium text-ink">{row.label}</span>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="text-sm font-medium text-ink">{row.label}</span>
+                  {row.status}
+                </div>
               ) : (
-                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-2 sm:grid-cols-[minmax(10rem,14rem)_minmax(0,1fr)_3rem]">
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-2 sm:grid-cols-[minmax(10rem,14rem)_minmax(0,1fr)_4.5rem]">
                   <span className="text-sm font-medium text-ink">{row.label}</span>
                   <span className="order-3 col-span-2 sm:order-none sm:col-span-1">
                     <span className="relative block h-2 rounded-full bg-data-track">
@@ -58,8 +65,8 @@ export function MeterList({
                       )}
                     </span>
                   </span>
-                  <span className="text-end text-sm font-semibold tabular-nums text-ink">
-                    {row.value}
+                  <span className="whitespace-nowrap text-end text-sm font-semibold tabular-nums text-ink">
+                    {row.display ?? row.value}
                   </span>
                 </div>
               )}

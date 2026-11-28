@@ -43,6 +43,7 @@ import { ParticipantRepository } from './participant/repository';
 import { participantRoutes } from './participant/routes';
 import { rehearsalGateway } from './demo/rehearsal';
 import { PublishingRepository } from './studio/publishing';
+import { ResultsRepository } from './studio/results';
 import { StudioRepository } from './studio/repository';
 
 export interface AppDependencies {
@@ -150,6 +151,7 @@ export function createApp(deps: AppDependencies = createDefaultDependencies()) {
         ),
         repository: new StudioRepository(database),
         publishing: new PublishingRepository(database),
+        results: new ResultsRepository(database),
         participants: new ParticipantRepository(database),
         database,
         knowledge: new KnowledgeRepository(database),

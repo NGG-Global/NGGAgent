@@ -144,7 +144,7 @@ test.describe('no-code builder (demo mode: drafts in this browser, mock AI)', ()
       await (await download.createReadStream()).toArray().then((c) => Buffer.concat(c).toString()),
     ) as { format: string; schemaVersion: number; simulation: { general: { name: string } } };
     expect(exported.format).toBe('ngg-simulation-studio/simulation');
-    expect(exported.schemaVersion).toBe(2);
+    expect(exported.schemaVersion).toBe(3);
 
     // Import it back as a new simulation.
     exported.simulation.general.name = 'קונפליקט מיובא';

@@ -137,11 +137,11 @@ describe.skipIf(!approved || models.length === 0)('Hebrew benchmark (real provid
       '',
       '## Evaluation: automatic checks',
       '',
-      '| Model | Result | Criteria | Cited utterances | Latency |',
+      '| Model | Result | Assessed criteria | Verified excerpts | Latency |',
       '| --- | --- | --- | --- | --- |',
       ...evaluations.map((e) =>
         e.result
-          ? `| ${e.model.key} | valid JSON | ${e.result.criteria.length}/${definition.evaluation.criteria.length} | ${e.result.criteria.reduce((s, c) => s + c.evidenceRefs.length, 0)} | ${e.ms} ms |`
+          ? `| ${e.model.key} | valid JSON | ${e.result.overall.assessedCriteria}/${definition.evaluation.criteria.length} | ${e.result.criteria.reduce((s, c) => s + c.excerpts.length, 0)} | ${e.ms} ms |`
           : `| ${e.model.key} | failed (${e.error}) | - | - | - |`,
       ),
       '',
@@ -153,7 +153,8 @@ describe.skipIf(!approved || models.length === 0)('Hebrew benchmark (real provid
               e.result.summary,
               '',
               ...e.result.criteria.map(
-                (c) => `- **${c.criterionId}** (${c.score ?? '-'}): ${c.evidence} ${c.suggestion}`,
+                (c) =>
+                  `- **${c.criterionId}** (${c.score ?? c.notAssessableReason ?? '-'}): ${c.explanation} ${c.excerpts.map((x) => `[${x.n}] "${x.quote}"`).join(' ')}`,
               ),
               '',
             ]

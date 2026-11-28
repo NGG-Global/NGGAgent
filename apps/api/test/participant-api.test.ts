@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   ApiErrorSchema,
   CreatedLinkSchema,
+  EvaluationJobStatusSchema,
   EvaluationResponseSchema,
   KnowledgeBaseSummarySchema,
   LinkPreviewSchema,
@@ -9,6 +10,8 @@ import {
   ParticipantTurnResultSchema,
   PublishingStateSchema,
   SaveDraftResponseSchema,
+  SessionEvaluationDetailSchema,
+  SimulationResultsSchema,
   StudioSimulationDetailSchema,
   TurnStreamEventSchema,
 } from '@ngg/shared';
@@ -18,6 +21,7 @@ import type { Bindings } from '../src/config';
 import { CoordinatorCore, MemoryCoordinatorStorage } from '../src/ai/coordinator/core';
 import { coordinatorConfig, parseAiSettings } from '../src/ai/settings';
 import { TEMPLATES } from '../src/templates';
+import { evaluatorReply } from './support/evaluator-output';
 import { createMember, createOrg, openProject } from '../../../supabase/tests/harness';
 import type { TestDatabase } from '../../../supabase/tests/harness';
 import { FakeSupabaseAuth, SUPABASE_URL, testConnector } from './support/supabase';
@@ -55,7 +59,7 @@ class ScriptedModel {
       this.failNext = false;
       return new Response('{"error":{"message":"overloaded"}}', { status: 503 });
     }
-    const content = json ? this.evaluation() : this.roleplay();
+    const content = json ? this.evaluation(body.messages) : this.roleplay();
     if (body.stream) {
       const encoder = new TextEncoder();
       const pieces = content.match(/[\s\S]{1,6}/g) ?? [];
@@ -95,20 +99,12 @@ class ScriptedModel {
     return `${REPLY}\n<<STATE>> {"d":{"trust":6,"resistance":-4},"reveal":"","note":"","end":"${end}"}`;
   }
 
-  private evaluation(): string {
-    return JSON.stringify({
-      criteria: CRITERIA.map((criterion) => ({
-        criterionId: criterion.id,
-        score: 70,
-        evidence: 'ציטוט',
-        evidenceRefs: [2],
-        suggestion: 'להמשיך כך.',
-      })),
-      summary: 'סיכום.',
-      strengths: [],
-      improvements: [],
-      criticalMistakes: [],
-    });
+  private evaluation(messages: { role: string; content: string }[]): string {
+    return evaluatorReply(
+      messages,
+      CRITERIA.map((criterion) => criterion.id),
+      4,
+    );
   }
 }
 
@@ -125,6 +121,7 @@ describe('publishing and participant sessions through the API', () => {
   let env: Bindings;
   let simulationId: string;
   let linkToken: string;
+  let coordinator: CoordinatorCore;
 
   beforeAll(async () => {
     await auth.init();
@@ -159,14 +156,15 @@ describe('publishing and participant sessions through the API', () => {
         },
       ]),
     };
+    coordinator = new CoordinatorCore(
+      coordinatorConfig(parseAiSettings(env as Record<string, unknown>)),
+      new MemoryCoordinatorStorage(),
+    );
     app = createApp({
       ...createDefaultDependencies(),
       fetch: auth.fetch,
       aiFetch: model.fetch,
-      aiCoordinator: new CoordinatorCore(
-        coordinatorConfig(parseAiSettings(env as Record<string, unknown>)),
-        new MemoryCoordinatorStorage(),
-      ),
+      aiCoordinator: coordinator,
       connectDatabase: () => testConnector(db),
     });
   });
@@ -596,6 +594,163 @@ describe('publishing and participant sessions through the API', () => {
     expect(
       (await request(`/api/studio/simulations/${simulationId}/publishing`, { cookie })).status,
     ).toBe(401);
+  });
+
+  it('(setup) allows more concurrent sessions for the Phase 8 tests', async () => {
+    // Earlier tests leave sessions active; the default per-organisation limit is small.
+    await db.query(
+      'update ngg_simulation.app_limits set max_concurrent_sessions = 100, max_concurrent_sessions_per_org = 100',
+    );
+  });
+
+  /** A session with one exchange, ended by the participant. */
+  async function finishedSession(message = 'מה לדעתך היה עוזר כאן?') {
+    const { cookie, view } = await startSession();
+    await json(
+      await turn(cookie, message, `turn-${crypto.randomUUID().slice(0, 12)}`),
+      ParticipantTurnResultSchema,
+    );
+    await json(
+      await request('/api/session/end', { method: 'POST', cookie }),
+      ParticipantSessionViewSchema,
+    );
+    return { cookie, view };
+  }
+  const sessionIdOf = (cookie: string) => cookie.split('=')[1]?.split('.')[0] ?? '';
+
+  it('shows feedback as pending, never invented, while the AI service is paused or failing', async () => {
+    const { cookie } = await finishedSession();
+    await coordinator.setKillSwitch(true);
+    model.requests = [];
+    const paused = await request('/api/session/evaluation', { method: 'POST', cookie });
+    expect(paused.status).toBe(202);
+    expect(EvaluationJobStatusSchema.parse(await paused.json())).toMatchObject({
+      status: 'queued',
+    });
+    expect(model.requests).toHaveLength(0);
+    const view = await json(
+      await request('/api/session', { cookie }),
+      ParticipantSessionViewSchema,
+    );
+    expect(view.evaluation.report).toBeNull();
+    await coordinator.setKillSwitch(false);
+
+    // A provider failure is retried later (bounded), still without a report.
+    model.failNext = true;
+    const failed = await request('/api/session/evaluation', { method: 'POST', cookie });
+    expect(failed.status).toBe(202);
+    const ready = await json(
+      await request('/api/session/evaluation', { method: 'POST', cookie }),
+      EvaluationResponseSchema,
+    );
+    expect(ready.schemaVersion).toBe(2);
+    expect(ready.criteria.every((c) => c.excerpts.every((e) => e.n === 2))).toBe(true);
+  });
+
+  it('gives creators the results, and lets them prepare feedback for a finished session once', async () => {
+    const { cookie } = await finishedSession();
+    const sessionId = sessionIdOf(cookie);
+    const results = await json(
+      await request(`/api/studio/simulations/${simulationId}/results`, { user: creator }),
+      SimulationResultsSchema,
+    );
+    const row = results.sessions.find((s) => s.sessionId === sessionId);
+    expect(row).toMatchObject({ status: 'ended', learnerTurns: 1, evaluation: { status: 'none' } });
+    for (const user of [viewer, outsider]) {
+      expect(
+        (await request(`/api/studio/simulations/${simulationId}/results`, { user })).status,
+      ).toBe(404);
+      expect((await request(`/api/studio/sessions/${sessionId}/evaluation`, { user })).status).toBe(
+        404,
+      );
+    }
+
+    model.requests = [];
+    const report = await json(
+      await request(`/api/studio/sessions/${sessionId}/evaluation`, {
+        method: 'POST',
+        user: creator,
+      }),
+      EvaluationResponseSchema,
+    );
+    const calls = model.requests.length;
+    expect(calls).toBeGreaterThan(0);
+    // The participant's request finds the same result: one evaluation per session.
+    const participantReport = await json(
+      await request('/api/session/evaluation', { method: 'POST', cookie }),
+      EvaluationResponseSchema,
+    );
+    expect(participantReport).toEqual(report);
+    expect(model.requests).toHaveLength(calls);
+
+    const { cookie: active } = await startSession();
+    expect(
+      (
+        await request(`/api/studio/sessions/${sessionIdOf(active)}/evaluation`, {
+          method: 'POST',
+          user: creator,
+        })
+      ).status,
+    ).toBe(409);
+  });
+
+  it('records a human review with its reason, refuses a stale one, and shows participants the result', async () => {
+    const { cookie } = await finishedSession();
+    const sessionId = sessionIdOf(cookie);
+    await json(
+      await request('/api/session/evaluation', { method: 'POST', cookie }),
+      EvaluationResponseSchema,
+    );
+    const detail = await json(
+      await request(`/api/studio/sessions/${sessionId}/evaluation`, { user: creator }),
+      SessionEvaluationDetailSchema,
+    );
+    expect(detail.rubric.scale).toBe('1-5');
+    expect(detail.reviews).toEqual([]);
+    expect(detail.originalReport).toBeNull();
+    const first = detail.report?.criteria[0];
+    if (!first) throw new Error('no criteria');
+
+    const review = (baseRevision: number, score: number, user = creator) =>
+      request(`/api/studio/sessions/${sessionId}/evaluation/reviews`, {
+        method: 'POST',
+        user,
+        body: {
+          baseRevision,
+          reason: 'הציטוט לא מראה הקשבה מלאה.',
+          criteria: [
+            { criterionId: first.criterionId, status: 'assessed', score, explanation: 'עודכן.' },
+          ],
+        },
+      });
+    expect((await review(0, 9)).status).toBe(422);
+    expect((await review(0, 2, viewer)).status).toBe(404);
+    const reviewed = await json(await review(0, 2), SessionEvaluationDetailSchema);
+    expect(reviewed.reviews).toHaveLength(1);
+    expect(reviewed.reviews[0]).toMatchObject({
+      revision: 1,
+      reason: 'הציטוט לא מראה הקשבה מלאה.',
+    });
+    expect(reviewed.reviews[0]?.changes).toContainEqual({
+      criterionId: first.criterionId,
+      field: 'score',
+      from: first.score,
+      to: 2,
+    });
+    expect(reviewed.originalReport?.criteria[0]?.score).toBe(first.score);
+    expect(reviewed.report?.review?.revision).toBe(1);
+
+    // Someone who still sees revision 0 cannot overwrite the review.
+    const stale = await review(0, 3);
+    expect(stale.status).toBe(409);
+    expect(await errorCode(stale)).toBe('conflict');
+
+    const view = await json(
+      await request('/api/session', { cookie }),
+      ParticipantSessionViewSchema,
+    );
+    expect(view.evaluation.report?.criteria[0]).toMatchObject({ score: 2, reviewed: true });
+    expect(JSON.stringify(view)).not.toContain('הציטוט לא מראה הקשבה מלאה');
   });
 
   it('counts sessions per version and revokes links', async () => {

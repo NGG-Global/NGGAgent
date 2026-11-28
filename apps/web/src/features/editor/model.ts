@@ -87,6 +87,10 @@ const LIST_LABELS: Readonly<
       label: 'editor.evaluation.label',
       description: 'editor.evaluation.description',
       id: 'editor.evaluation.label',
+      observableBehaviors: 'editor.evaluation.behaviors',
+      anchors: 'editor.evaluation.anchors',
+      strongExamples: 'editor.evaluation.strongExamples',
+      weakExamples: 'editor.evaluation.weakExamples',
     },
   },
   'evaluation.criticalMistakes': {

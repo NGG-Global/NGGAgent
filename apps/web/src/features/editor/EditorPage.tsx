@@ -1,4 +1,12 @@
-import { Archive, ArchiveRestore, Copy, Download, FileQuestion, Send } from 'lucide-react';
+import {
+  Archive,
+  ArchiveRestore,
+  ChartColumn,
+  Copy,
+  Download,
+  FileQuestion,
+  Send,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
@@ -396,6 +404,15 @@ function EditorForm({
                       icon: <Copy />,
                       onSelect: () => void duplicate(),
                     },
+                    ...(store.kind === 'server'
+                      ? [
+                          {
+                            label: t('editor.actions.results'),
+                            icon: <ChartColumn />,
+                            onSelect: () => navigate(`/simulations/${row.id}/results`),
+                          },
+                        ]
+                      : []),
                     {
                       label: t('editor.actions.export'),
                       icon: <Download />,

@@ -57,7 +57,13 @@ describe('participant workspace', () => {
     expect(router.state.location.pathname).toBe('/p/feedback-missed-deadlines/report');
     expect(screen.getByText(/משוב מדומה/)).toBeInTheDocument();
 
-    const citation = screen.getByRole('button', { name: 'הצגת תור 2 בתמליל' });
+    // The criterion's quotation and the alternative phrasing both cite turn 2.
+    const [citation] = screen.getAllByRole('button', { name: 'הצגת תור 2 בתמליל' });
+    if (!citation) throw new Error('no citation');
+    expect(screen.getByText(/4\u2069? מתוך \u2066?5/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'ניסוחים חלופיים' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'צעדים לתרגול הבא' })).toBeInTheDocument();
+    expect(screen.getByText(/אינו הערכת עובדים רשמית/)).toBeInTheDocument();
     await user.click(citation);
     expect(citation).toHaveAttribute('aria-pressed', 'true');
     expect(document.getElementById('utterance-2')).toHaveAttribute('aria-current', 'true');

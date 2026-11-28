@@ -73,8 +73,12 @@ export class AiCoordinator extends DurableObject<Bindings> {
     return this.core.jobClaim(id, leaseMs);
   }
 
-  jobRelease(id: string) {
-    return this.core.jobRelease(id);
+  jobRelease(id: string, options?: { failed?: boolean }) {
+    return this.core.jobRelease(id, options);
+  }
+
+  jobRetry(id: string, minAgeMs: number) {
+    return this.core.jobRetry(id, minAgeMs);
   }
 
   jobFinish(id: string, outcome: { result: unknown } | { error: string }) {

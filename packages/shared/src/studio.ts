@@ -1,7 +1,12 @@
 import { z } from 'zod';
 import { KnowledgeRefSchema, SimulationDefinitionSchema } from './builder';
 import { LocaleSchema } from './locale';
-import { ConversationMessageSchema, EngineStateSchema, LearnerMessageSchema } from './session';
+import {
+  ConversationMessageSchema,
+  EngineStateSchema,
+  LearnerMessageSchema,
+  SessionCompletionSchema,
+} from './session';
 import { LIMITS } from './limits';
 import {
   SimulationCategorySchema,
@@ -134,5 +139,7 @@ export const RehearsalEvaluationRequestSchema = z.strictObject({
     .array(ConversationMessageSchema)
     .min(2)
     .max(LIMITS.historyMaxMessages + 1),
+  /** How the rehearsal ended, when it ended on its own; given to the evaluator as context. */
+  completion: SessionCompletionSchema.nullable().optional(),
 });
 export type RehearsalEvaluationRequest = z.infer<typeof RehearsalEvaluationRequestSchema>;

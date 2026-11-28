@@ -10,7 +10,6 @@ import {
 import type {
   AppMode,
   EvaluationJobStatus,
-  EvaluationResponse,
   ParticipantSessionView,
   ParticipantTurnResult,
   SimulationDefinition,
@@ -19,6 +18,7 @@ import type {
 import { GatewayUnavailableError } from '../ai/gateway';
 import type { AIGateway, CoordinatorClient } from '../ai/gateway';
 import { runEvaluation } from '../engines/evaluation';
+import { advanceEvaluationJob, evaluationJobId } from '../evaluation/jobs';
 import type { PromptExcerpt } from '../engines/knowledge-prompt';
 import { normalizeLearnerText } from '../engines/guardrails';
 import { generateTurn } from '../engines/roleplay';
@@ -50,7 +50,6 @@ export type ParticipantAiResolver = (
 
 export const SESSION_COOKIE = 'ngg_participant';
 const KEY = /^[A-Za-z0-9-]{8,64}$/;
-const JOB_LEASE_MS = 60_000;
 
 function readCredential(c: Context<AppEnv>): SessionCredential | null {
   const value = getCookie(c, SESSION_COOKIE);
@@ -135,16 +134,18 @@ export function participantRoutes(resolve: ParticipantResolver, resolveAi: Parti
     return true;
   }
 
+  /** Advances the session's evaluation job: the report, "pending" (202) or a failure. */
   async function runJob(
     c: Context<AppEnv>,
     credential: SessionCredential,
     ai: ParticipantAi,
-    jobId: string,
+    retry: boolean,
   ) {
     const repo = repository(c);
     const context = await repo.evaluatorContext(credential);
     if (context.report) return c.json(context.report);
-    const evaluate = async (signal?: AbortSignal) => {
+    const jobId = evaluationJobId(context.request.sessionId);
+    const evaluate = async () => {
       const learnerTexts = context.transcript
         .filter((m) => m.role === 'learner')
         .map((m) => m.content);
@@ -163,12 +164,12 @@ export function participantRoutes(resolve: ParticipantResolver, resolveAi: Parti
         {
           mode: ai.mode,
           knowledge: excerptsOf(knowledge),
+          completion: context.completion,
           routing: {
             priority: 'evaluation',
             sessionKey: `session:${context.request.sessionId}`,
             requestKey: `job:${jobId}`,
             waitMs: 3000,
-            ...(signal ? { signal } : {}),
           },
         },
       );
@@ -178,36 +179,23 @@ export function participantRoutes(resolve: ParticipantResolver, resolveAi: Parti
       await repo.recordReport(credential, report);
       return c.json(report);
     }
-    const { claimed, job } = await ai.coordinator.jobClaim(jobId, JOB_LEASE_MS);
-    if (!job) throw new AppError('not_found', 'Evaluation not found');
-    if (!claimed) {
-      if (job.status === 'done') return c.json(job.result as EvaluationResponse);
-      if (job.status === 'failed')
-        throw new AppError('ai_unavailable', 'The feedback could not be prepared');
-      return c.json<EvaluationJobStatus>({ status: 'running', retryAfterMs: 3000 }, 202);
+    const outcome = await advanceEvaluationJob(ai.coordinator, jobId, () => evaluate(), {
+      submit: { payload: { sessionId: context.request.sessionId } },
+      retry,
+    });
+    if (outcome.kind === 'failed') {
+      throw new AppError('ai_unavailable', 'The feedback could not be prepared');
     }
-    try {
-      const report = await evaluate(c.req.raw.signal);
-      await repo.recordReport(credential, report);
-      await ai.coordinator.jobFinish(jobId, { result: report });
-      return c.json(report);
-    } catch (error) {
-      if (
-        error instanceof GatewayUnavailableError &&
-        (error.reason === 'capacity' || error.reason === 'queue_full')
-      ) {
-        await ai.coordinator.jobRelease(jobId);
-        const retryAfterMs = Math.min(30_000, Math.max(2000, error.retryAfterMs ?? 5000));
-        return c.json<EvaluationJobStatus>({ status: 'queued', retryAfterMs }, 202);
-      }
-      await ai.coordinator.jobFinish(jobId, {
-        error:
-          error instanceof GatewayUnavailableError && error.reason === 'kill_switch'
-            ? 'ai_paused'
-            : 'ai_unavailable',
-      });
-      throw error;
+    if (outcome.kind === 'pending') {
+      return c.json<EvaluationJobStatus>(
+        { status: outcome.status, retryAfterMs: outcome.retryAfterMs },
+        202,
+      );
     }
+    await repo.recordReport(credential, outcome.report);
+    // The stored report is authoritative (the first one wins if two were ever produced).
+    const stored = await repo.evaluatorContext(credential);
+    return c.json(stored.report ?? outcome.report);
   }
 
   return new Hono<AppEnv>()
@@ -432,12 +420,7 @@ export function participantRoutes(resolve: ParticipantResolver, resolveAi: Parti
         throw new AppError('conflict', 'There is nothing to give feedback on');
       }
       const ai = resolveAi(c, context.definition);
-      const jobId = `participant:${context.request.sessionId}`;
-      if (ai.coordinator)
-        await ai.coordinator.jobSubmit(jobId, 'evaluation', {
-          sessionId: context.request.sessionId,
-        });
-      return runJob(c, credential, ai, jobId);
+      return runJob(c, credential, ai, c.req.query('retry') === '1');
     })
     .post('/session/forget', (c) => {
       // Lets a shared device drop the session cookie; the session itself stays as a record.

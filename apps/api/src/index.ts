@@ -33,7 +33,13 @@ async function runRetention(env: Bindings): Promise<void> {
       const [row] = await connection.query<{ result: Record<string, number> }>(
         'select ngg_simulation.apply_retention() as result',
       );
-      console.warn(JSON.stringify({ event: 'retention_completed', ...row?.result }));
+      // Quotations in feedback reports go with the transcript (migration 9).
+      const [redacted] = await connection.query<{ result: Record<string, number> }>(
+        'select ngg_simulation.redact_report_evidence() as result',
+      );
+      console.warn(
+        JSON.stringify({ event: 'retention_completed', ...row?.result, ...redacted?.result }),
+      );
     } finally {
       await connection.close();
     }

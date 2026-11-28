@@ -25,6 +25,7 @@ export type CoordinatorClient = Pick<
   | 'jobGet'
   | 'jobClaim'
   | 'jobRelease'
+  | 'jobRetry'
   | 'jobFinish'
 >;
 

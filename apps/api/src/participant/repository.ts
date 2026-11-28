@@ -1,8 +1,8 @@
 import {
   EngineStateSchema,
-  EvaluationResponseSchema,
   PublicSimulationSchema,
   upgradeDefinition,
+  readEvaluationReport,
 } from '@ngg/shared';
 import type {
   CompletionReason,
@@ -195,33 +195,30 @@ export class ParticipantRepository {
       'select max_restarts_per_session from ngg_simulation.app_limits',
     );
     const state = EngineStateSchema.safeParse(session.engine_state);
-    const report = EvaluationResponseSchema.safeParse(result?.report);
-    const completion: SessionCompletion | null =
-      request.status === 'expired'
-        ? { reason: 'expired', outcome: null }
-        : session.completion_reason
-          ? { reason: session.completion_reason, outcome: session.outcome }
-          : request.status === 'ended'
-            ? { reason: 'participant', outcome: null }
-            : null;
+    const transcript = messages.map((m) => ({
+      n: Number(m.turn_number),
+      role: m.speaker,
+      content: m.content,
+    }));
+    const report = readEvaluationReport(result?.report, {
+      criteria: simulation.data.criteria.map((criterion) => ({ ...criterion, weight: 1 })),
+      transcript,
+    });
+    const completion = completionOf(request.status, session);
     return {
       request,
       definition: definition.definition,
       simulation: simulation.data,
       linkId: data.link_id ?? '',
       workshopId: session.workshop_id,
-      transcript: messages.map((m) => ({
-        n: Number(m.turn_number),
-        role: m.speaker,
-        content: m.content,
-      })),
+      transcript,
       state: state.success ? state.data : null,
       startedAt: new Date(session.started_at),
       expiresAt: new Date(session.expires_at),
       completion,
       restartCount: Number(session.restart_count),
       maxRestarts: Number(limits?.max_restarts_per_session ?? 0),
-      report: report.success ? report.data : null,
+      report,
     };
   }
 
@@ -381,6 +378,7 @@ export class ParticipantRepository {
     request: ParticipantRequest;
     definition: SimulationDefinition;
     transcript: SessionMessage[];
+    completion: SessionCompletion | null;
     report: EvaluationResponse | null;
   }> {
     return this.as(credential, async (sql, request) => {
@@ -403,16 +401,28 @@ export class ParticipantRepository {
         `select report from ngg_simulation.evaluation_results where session_id = $1`,
         [request.sessionId],
       );
-      const report = EvaluationResponseSchema.safeParse(result?.report);
+      const transcript = messages.map((m) => ({
+        n: Number(m.turn_number),
+        role: m.speaker,
+        content: m.content,
+      }));
+      const [session] = await sql.query<{
+        status: string;
+        completion_reason: CompletionReason | null;
+        outcome: SessionOutcome | null;
+      }>(
+        `select status, completion_reason, outcome from ngg_simulation.simulation_sessions where id = $1`,
+        [request.sessionId],
+      );
       return {
         request,
         definition: definition.definition,
-        transcript: messages.map((m) => ({
-          n: Number(m.turn_number),
-          role: m.speaker,
-          content: m.content,
-        })),
-        report: report.success ? report.data : null,
+        transcript,
+        completion: completionOf(request.status, session),
+        report: readEvaluationReport(result?.report, {
+          criteria: definition.definition.evaluation.criteria,
+          transcript,
+        }),
       };
     });
   }
@@ -421,13 +431,36 @@ export class ParticipantRepository {
     await this.as(credential, (sql) =>
       sql.query(`select ngg_simulation.record_session_report($1, $2, $3, $4, $5)`, [
         JSON.stringify(report),
-        report.overallScore,
-        report.passed,
-        JSON.stringify(
-          report.criteria.map((c) => ({ criterionId: c.criterionId, score: c.score })),
-        ),
+        report.overall.score,
+        report.overall.passed,
+        JSON.stringify(analyticsCriteria(report)),
         JSON.stringify(report.generation),
       ]),
     );
   }
+}
+
+/** How the conversation ended, from the session row. */
+function completionOf(
+  status: string,
+  session:
+    { completion_reason: CompletionReason | null; outcome: SessionOutcome | null } | undefined,
+): SessionCompletion | null {
+  if (status === 'expired') return { reason: 'expired', outcome: null };
+  if (session?.completion_reason) {
+    return { reason: session.completion_reason, outcome: session.outcome };
+  }
+  return status === 'ended' ? { reason: 'participant', outcome: null } : null;
+}
+
+/**
+ * The per-criterion summary stored next to the report for analytics: status and score on the
+ * scale. Never quotations (they live only in the report, and are redacted with the transcript).
+ */
+export function analyticsCriteria(report: EvaluationResponse) {
+  return report.criteria.map((criterion) => ({
+    criterionId: criterion.criterionId,
+    status: criterion.status,
+    score: criterion.score,
+  }));
 }

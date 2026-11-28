@@ -12,6 +12,7 @@ import type { Bindings } from '../src/config';
 import { CoordinatorCore, MemoryCoordinatorStorage } from '../src/ai/coordinator/core';
 import { coordinatorConfig, parseAiSettings } from '../src/ai/settings';
 import { TEMPLATES } from '../src/templates';
+import { evaluatorReply } from './support/evaluator-output';
 import {
   createMember,
   createOrg,
@@ -58,19 +59,7 @@ class FakeGroq {
     }
     const json = (body.response_format as { type?: string } | undefined)?.type === 'json_object';
     const content = json
-      ? JSON.stringify({
-          criteria: criteriaIds.map((criterionId) => ({
-            criterionId,
-            score: 72,
-            evidence: 'ציטוט',
-            evidenceRefs: [2],
-            suggestion: 'המשך כך.',
-          })),
-          summary: 'סיכום.',
-          strengths: [],
-          improvements: [],
-          criticalMistakes: [],
-        })
+      ? evaluatorReply(body.messages as { role: string; content: string }[], criteriaIds, 4)
       : 'אני מבינה. מה בדיוק קרה?';
     return new Response(
       JSON.stringify({
@@ -240,9 +229,7 @@ describe('live AI gateway behind the studio and admin APIs', () => {
       'POST',
       `/api/studio/rehearsal/jobs/${encodeURIComponent(job.jobId)}/run`,
     );
-    expect(EvaluationResponseSchema.parse(await again.json()).overallScore).toBe(
-      evaluation.overallScore,
-    );
+    expect(EvaluationResponseSchema.parse(await again.json()).overall).toEqual(evaluation.overall);
     expect(groq.calls).toHaveLength(calls);
   });
 

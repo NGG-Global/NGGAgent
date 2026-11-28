@@ -12,6 +12,8 @@ import type { ParticipantSession } from './session-context';
 
 /** Automatic attempts while AI capacity is busy, before the participant is asked to retry. */
 const MAX_WAITS = 6;
+/** The longest pause between checks while the feedback is queued. */
+const MAX_FEEDBACK_WAIT_MS = 60_000;
 
 const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
@@ -52,10 +54,54 @@ export function LiveSessionProvider({
   const [pending, setPending] = useState<string | null>(null);
   const [streaming, setStreaming] = useState<string | null>(null);
   const [waitingUntil, setWaitingUntil] = useState<number | null>(null);
+  const [feedback, setFeedback] = useState<ParticipantSession['feedback']>({
+    status: initial?.evaluation.report ? 'ready' : 'none',
+    nextCheckAt: null,
+  });
   const pendingKey = useRef<{ text: string; key: string } | null>(null);
   const controller = useRef<AbortController | null>(null);
+  const feedbackController = useRef<AbortController | null>(null);
 
-  useEffect(() => () => controller.current?.abort(), []);
+  useEffect(
+    () => () => {
+      controller.current?.abort();
+      feedbackController.current?.abort();
+    },
+    [],
+  );
+
+  /**
+   * Drives the feedback job: asks the API, and while the job is queued (no free capacity, a
+   * used-up free quota, a paused service) checks again after the time the API suggests. Only
+   * one loop runs at a time; it stops when the page closes. A failure is shown as such.
+   */
+  const requestFeedback = useCallback((retry = false) => {
+    if (feedbackController.current) return;
+    const own = new AbortController();
+    feedbackController.current = own;
+    setFeedback({ status: 'pending', nextCheckAt: null });
+    void (async () => {
+      let again = retry;
+      try {
+        for (;;) {
+          const result = await participantApi.evaluation({ retry: again, signal: own.signal });
+          again = false;
+          if (!('status' in result)) {
+            setEvaluation(result);
+            setFeedback({ status: 'ready', nextCheckAt: null });
+            return;
+          }
+          const pause = Math.min(MAX_FEEDBACK_WAIT_MS, Math.max(2000, result.retryAfterMs));
+          setFeedback({ status: 'pending', nextCheckAt: Date.now() + pause });
+          await sleep(pause, own.signal);
+        }
+      } catch {
+        if (!own.signal.aborted) setFeedback({ status: 'failed', nextCheckAt: null });
+      } finally {
+        if (feedbackController.current === own) feedbackController.current = null;
+      }
+    })();
+  }, []);
 
   const adopt = useCallback((next: ParticipantSessionView) => {
     setView(next);
@@ -161,8 +207,8 @@ export function LiveSessionProvider({
     setError(null);
     try {
       if (view.status === 'active') adopt(await participantApi.end());
-      const report = await participantApi.evaluation();
-      setEvaluation(report);
+      // The report page shows the feedback as it becomes ready (or that it is pending).
+      if (!evaluation) requestFeedback();
       return true;
     } catch (caught) {
       setError(toApiRequestError(caught));
@@ -170,13 +216,16 @@ export function LiveSessionProvider({
     } finally {
       setBusy('idle');
     }
-  }, [adopt, view]);
+  }, [adopt, view, evaluation, requestFeedback]);
 
   const restart = useCallback(async () => {
     setError(null);
     try {
       const next = await participantApi.restart();
+      feedbackController.current?.abort();
+      feedbackController.current = null;
       setEvaluation(null);
+      setFeedback({ status: 'none', nextCheckAt: null });
       adopt(next);
       return true;
     } catch (caught) {
@@ -204,6 +253,7 @@ export function LiveSessionProvider({
     started: view !== null,
     ready: view !== null,
     evaluation,
+    feedback: evaluation ? { status: 'ready', nextCheckAt: null } : feedback,
     busy,
     error,
     simulated: view?.simulated ?? false,
@@ -215,6 +265,7 @@ export function LiveSessionProvider({
     begin,
     send,
     end,
+    requestFeedback,
     restart,
   };
 

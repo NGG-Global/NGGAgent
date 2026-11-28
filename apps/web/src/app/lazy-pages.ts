@@ -25,6 +25,14 @@ export const KnowledgeDocumentPage = lazy(() =>
     default: m.KnowledgeDocumentPage,
   })),
 );
+export const ResultsPage = lazy(() =>
+  import('../features/results/ResultsPage').then((m) => ({ default: m.ResultsPage })),
+);
+export const SessionReviewPage = lazy(() =>
+  import('../features/results/SessionReviewPage').then((m) => ({
+    default: m.SessionReviewPage,
+  })),
+);
 export const WorkshopsPage = lazy(() =>
   import('../features/workshops/WorkshopsPage').then((m) => ({ default: m.WorkshopsPage })),
 );

@@ -4,6 +4,8 @@ import {
   BUILDER_LIMITS as L,
   DifficultySchema,
   EvaluationModeSchema,
+  EvaluationScaleSchema,
+  anchorBands,
   ModalitySchema,
   ModelPreferenceSchema,
   ResponseLengthSchema,
@@ -334,6 +336,11 @@ export function KnowledgeSection({ options }: { options: QueryResult<KnowledgeBa
   );
 }
 
+/** A band of the scale as text that stays left to right inside Hebrew ("1–2", "3"). */
+function bandLabel(band: { min: number; max: number }): string {
+  return isolateLtr(band.min === band.max ? String(band.min) : `${band.min}–${band.max}`);
+}
+
 export function EvaluationSection() {
   const { t } = useI18n();
   const { definition, update, readOnly, hasErrorUnder } = useEditor();
@@ -341,6 +348,7 @@ export function EvaluationSection() {
   const criterionNoun = t('editor.evaluation.criterion');
   const mistakeNoun = t('editor.evaluation.mistake');
   const totalWeight = e.criteria.reduce((sum, c) => sum + c.weight, 0);
+  const bands = anchorBands(e.scale);
 
   return (
     <div className="space-y-6">
@@ -356,6 +364,17 @@ export function EvaluationSection() {
             label: t(`editor.evaluation.modes.${value}`),
           }))}
           onChange={(v) => update((d) => void (d.evaluation.mode = v))}
+        />
+        <ChoiceRow
+          path="evaluation.scale"
+          label={t('editor.evaluation.scale')}
+          hint={t('editor.evaluation.scaleHint')}
+          value={e.scale}
+          options={EvaluationScaleSchema.options.map((value) => ({
+            value,
+            label: t(`editor.evaluation.scales.${value}`),
+          }))}
+          onChange={(v) => update((d) => void (d.evaluation.scale = v))}
         />
         {e.mode === 'scored' && (
           <NumberField
@@ -432,7 +451,12 @@ export function EvaluationSection() {
                 />
                 <Disclosure
                   topic={t('editor.evaluation.detailsTopic')}
-                  forceOpen={hasErrorUnder(`${base}.observableBehaviors`)}
+                  forceOpen={
+                    hasErrorUnder(`${base}.observableBehaviors`) ||
+                    hasErrorUnder(`${base}.anchors`) ||
+                    hasErrorUnder(`${base}.strongExamples`) ||
+                    hasErrorUnder(`${base}.weakExamples`)
+                  }
                 >
                   <div className="space-y-5">
                     <ListField
@@ -459,7 +483,9 @@ export function EvaluationSection() {
                         <TextField
                           key={level}
                           path={`${base}.anchors.${level}`}
-                          label={isolateLtr(t(`editor.evaluation.${level}`))}
+                          label={t(`editor.evaluation.${level}`, {
+                            range: bandLabel(bands[level]),
+                          })}
                           value={criterion.anchors[level]}
                           onChange={(v) =>
                             update(
@@ -471,6 +497,22 @@ export function EvaluationSection() {
                         />
                       ))}
                     </div>
+                    {(['strongExamples', 'weakExamples'] as const).map((kind) => (
+                      <ListField
+                        key={kind}
+                        path={`${base}.${kind}`}
+                        label={t(`editor.evaluation.${kind}`)}
+                        hint={t('editor.evaluation.examplesHint')}
+                        noun={t('editor.evaluation.example')}
+                        values={criterion[kind]}
+                        onChange={(v) =>
+                          update((d) => void (at(d.evaluation.criteria, index)[kind] = v))
+                        }
+                        max={L.examples}
+                        maxLength={L.exampleText}
+                        audience="hidden"
+                      />
+                    ))}
                   </div>
                 </Disclosure>
               </ItemFrame>
@@ -490,6 +532,8 @@ export function EvaluationSection() {
                   observableBehaviors: [],
                   weight: 3,
                   anchors: { low: '', mid: '', high: '' },
+                  strongExamples: [],
+                  weakExamples: [],
                 }),
               )
             }

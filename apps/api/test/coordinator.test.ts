@@ -71,6 +71,18 @@ describe('coordinator: atomic quota reservations', () => {
     expect(denied.every((r) => r.kind === 'denied' && r.reason === 'capacity')).toBe(true);
   });
 
+  it('declines at once a request larger than the per-minute allowance at its priority', async () => {
+    const { core } = setup();
+    // groq:a allows 10,000 tokens a minute; evaluations may use 80% of it.
+    const large = candidate('groq:a', 'g1', 4_500); // 9,000 tokens in all
+    const evaluation = await core.reserve(
+      request({ priority: 'evaluation', candidates: [large], waitMs: 5_000 }),
+    );
+    expect(evaluation).toMatchObject({ kind: 'denied', reason: 'no_candidates' });
+    // The same request at dialogue priority fits the full allowance.
+    granted(await core.reserve(request({ candidates: [large] })));
+  });
+
   it('counts requests in a rolling minute and tells callers when to retry', async () => {
     const { core, clock } = setup();
     for (let i = 0; i < 10; i += 1) {

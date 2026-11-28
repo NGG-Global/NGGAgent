@@ -135,7 +135,7 @@ describe('knowledge in prompts', () => {
         { role: 'learner', content: 'מה קרה?' },
       ],
       'c',
-      excerpts,
+      { knowledge: excerpts },
     );
     const system = request.messages[0]?.content ?? '';
     const user = JSON.parse(request.messages[1]?.content ?? '{}') as Record<string, unknown>;

@@ -22,6 +22,11 @@ export interface ParticipantSession {
   /** The conversation can be shown (a live session needs its server session first). */
   ready: boolean;
   evaluation: EvaluationResponse | null;
+  /**
+   * The feedback while it is not ready: being prepared (queued until AI capacity is free; the
+   * next check is at `nextCheckAt`), or could not be prepared. Never an invented report.
+   */
+  feedback: { status: 'none' | 'pending' | 'failed' | 'ready'; nextCheckAt: number | null };
   busy: 'idle' | 'sending' | 'evaluating';
   error: ApiRequestError | null;
   /** Output from the deterministic demo provider, labelled as such. */
@@ -38,8 +43,10 @@ export interface ParticipantSession {
   /** Prepares the attempt (a live session is created on the server); false on failure. */
   begin: () => Promise<boolean>;
   send: (message: string) => Promise<boolean>;
-  /** Ends the conversation if needed and prepares the feedback report. */
+  /** Ends the conversation if needed and starts preparing the feedback report. */
   end: () => Promise<boolean>;
+  /** Asks for the feedback (again after a failure, when `retry` is set). */
+  requestFeedback: (retry?: boolean) => void;
   restart: () => Promise<boolean>;
 }
 

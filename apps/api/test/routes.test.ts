@@ -294,7 +294,7 @@ describe('studio rehearsal (unsaved drafts, mock provider)', () => {
     expect(scored.criteria.map((c) => c.criterionId)).toEqual(
       definition.evaluation.criteria.map((c) => c.id),
     );
-    expect(scored.overallScore).not.toBeNull();
+    expect(scored.overall.score).not.toBeNull();
 
     const words = EvaluationResponseSchema.parse(
       await (
@@ -305,8 +305,8 @@ describe('studio rehearsal (unsaved drafts, mock provider)', () => {
       ).json(),
     );
     expect(words.mode).toBe('qualitative');
-    expect(words.overallScore).toBeNull();
-    expect(words.passed).toBeNull();
+    expect(words.overall.score).toBeNull();
+    expect(words.overall.passed).toBeNull();
     expect(words.criteria.every((c) => c.score === null)).toBe(true);
   });
 

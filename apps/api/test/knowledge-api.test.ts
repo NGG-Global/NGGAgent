@@ -20,6 +20,7 @@ import { coordinatorConfig, parseAiSettings } from '../src/ai/settings';
 import type { KnowledgeStorage } from '../src/knowledge/storage';
 import { AppError } from '../src/http/errors';
 import { TEMPLATES } from '../src/templates';
+import { evaluatorReply } from './support/evaluator-output';
 import { createMember, createOrg, openProject } from '../../../supabase/tests/harness';
 import type { TestDatabase } from '../../../supabase/tests/harness';
 import { FakeSupabaseAuth, SUPABASE_URL, testConnector } from './support/supabase';
@@ -82,19 +83,11 @@ class CapturingProvider {
     this.requests.push({ messages: body.messages });
     const json = body.response_format?.type === 'json_object';
     const content = json
-      ? JSON.stringify({
-          criteria: criteria.map((criterion) => ({
-            criterionId: criterion.id,
-            score: 70,
-            evidence: 'ציטוט',
-            evidenceRefs: [2],
-            suggestion: 'המשך כך.',
-          })),
-          summary: 'סיכום.',
-          strengths: [],
-          improvements: [],
-          criticalMistakes: [],
-        })
+      ? evaluatorReply(
+          body.messages,
+          criteria.map((criterion) => criterion.id),
+          4,
+        )
       : 'אני שומעת. מה בדיוק קרה?';
     return new Response(
       JSON.stringify({

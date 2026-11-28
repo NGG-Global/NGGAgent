@@ -17,6 +17,8 @@ import {
   KnowledgeBasesPage,
   KnowledgeDocumentPage,
   WorkshopsPage,
+  ResultsPage,
+  SessionReviewPage,
   AnalyticsPage,
   ProvidersPage,
   SettingsPage,
@@ -85,6 +87,8 @@ export const routes: RouteObject[] = [
         children: [
           { index: true, element: <OverviewPage /> },
           { path: 'simulations', element: <SimulationsPage /> },
+          { path: 'simulations/:simulationId/results', element: <ResultsPage /> },
+          { path: 'results/:sessionId', element: <SessionReviewPage /> },
           { path: 'knowledge', element: <KnowledgeBasesPage /> },
           { path: 'knowledge/:knowledgeBaseId', element: <KnowledgeBasePage /> },
           {

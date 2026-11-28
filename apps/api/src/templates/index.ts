@@ -139,6 +139,7 @@ const defensiveEmployeeFeedback: SimulationDefinition = {
   knowledge: { character: [], evaluator: [] },
   evaluation: {
     mode: 'scored',
+    scale: '1-5',
     passingScore: 70,
     criteria: [
       {
@@ -156,6 +157,10 @@ const defensiveEmployeeFeedback: SimulationDefinition = {
           'אירוע מוגדר, אבל בלי השפעה או עם הכללה',
           'אירועים והשפעה מתוארים בבירור ובענייניות',
         ),
+        strongExamples: [
+          'ביום שלישי שתי הזמנות דחופות טופלו אחרי ארבע שעות, והלקוח פנה אלינו בטענה.',
+        ],
+        weakExamples: ['את תמיד מאחרת וזה לא מקובל.'],
       },
       {
         id: 'listening',
@@ -168,6 +173,8 @@ const defensiveEmployeeFeedback: SimulationDefinition = {
           'שאלה אחת או שתיים, בלי שיקוף',
           'סקרנות עקבית ושיקוף שמקדם את השיחה',
         ),
+        strongExamples: ['מה היה הכי קשה בשבועות האחרונים מבחינתך?'],
+        weakExamples: ['אין צורך להסביר, כבר ברור לי מה קרה.'],
       },
       {
         id: 'joint-diagnosis',
@@ -176,6 +183,8 @@ const defensiveEmployeeFeedback: SimulationDefinition = {
         observableBehaviors: ['מבקש את הניתוח של דנה', 'מבחין בין עומס, תהליך והתנהגות'],
         weight: 2,
         anchors: anchors('הגורם נקבע מראש', 'הגורמים נדונים חלקית', 'הגורמים מזוהים יחד ומוסכמים'),
+        strongExamples: ['בואי ננסה להבין יחד מה גרם לעיכוב: העומס, החלוקה או משהו אחר?'],
+        weakExamples: ['הבעיה היא בך, צריך פשוט לעבוד מהר יותר.'],
       },
       {
         id: 'agreements',
@@ -184,6 +193,8 @@ const defensiveEmployeeFeedback: SimulationDefinition = {
         observableBehaviors: ['מסכם מי עושה מה', 'קובע מועד למעקב'],
         weight: 2,
         anchors: anchors('אין סיכום', 'סיכום כללי בלי מועד', 'צעדים, אחריות ומועד מוסכמים'),
+        strongExamples: ['נסכם: מחליף קבוע לערב מיום ראשון, ופגישת מעקב בעוד שבועיים ביום חמישי.'],
+        weakExamples: ['טוב, נראה איך זה ילך.'],
       },
     ],
     criticalMistakes: [
@@ -320,6 +331,7 @@ const promotionExpectations: SimulationDefinition = {
   knowledge: { character: [], evaluator: [] },
   evaluation: {
     mode: 'scored',
+    scale: '1-5',
     passingScore: 70,
     criteria: [
       {
@@ -333,6 +345,8 @@ const promotionExpectations: SimulationDefinition = {
           'הסבר חלקי או מרוכך מדי',
           'הסבר כן, ענייני ומכבד',
         ),
+        strongExamples: ['ההחלטה התקבלה לפי שלושה שיקולים, ואפרט כל אחד מהם.'],
+        weakExamples: ['ככה הוחלט למעלה, אין לי מה להוסיף.'],
       },
       {
         id: 'acknowledgement',
@@ -341,6 +355,8 @@ const promotionExpectations: SimulationDefinition = {
         observableBehaviors: ['משקף את האכזבה', 'מציין תרומה מוגדרת'],
         weight: 2,
         anchors: anchors('התעלמות מהרגש', 'הכרה כללית', 'הכרה מוגדרת ואמינה'),
+        strongExamples: ['אני רואה כמה השקעת בפרויקט הזה, וברור לי שזה מאכזב.'],
+        weakExamples: ['לא צריך לקחת את זה אישית.'],
       },
       {
         id: 'development-plan',
@@ -349,6 +365,8 @@ const promotionExpectations: SimulationDefinition = {
         observableBehaviors: ['מגדיר יכולות לפיתוח', 'מציע הזדמנות מעשית', 'קובע מועד לבדיקה'],
         weight: 3,
         anchors: anchors('אין תוכנית', 'כוונות כלליות', 'תוכנית עם אבני דרך ומועדים'),
+        strongExamples: ['נגדיר יחד שתי מיומנויות לחיזוק ונקבע בדיקה בעוד רבעון.'],
+        weakExamples: ['תמשיכו לעבוד טוב ונראה בהמשך.'],
       },
       {
         id: 'retention',
@@ -357,6 +375,8 @@ const promotionExpectations: SimulationDefinition = {
         observableBehaviors: ['שואל על כוונותיו', 'מתחייב רק למה שבסמכותו'],
         weight: 2,
         anchors: anchors('לא מתייחס', 'מבטיח יותר מדי', 'שיחה כנה על ההמשך ומחויבות מציאותית'),
+        strongExamples: ['חשוב לי שתמשיך איתנו. מה יעזור לך לראות כאן עתיד?'],
+        weakExamples: ['אם זה לא מתאים לך, אפשר תמיד לחפש משהו אחר.'],
       },
     ],
     criticalMistakes: [
@@ -499,6 +519,7 @@ const workplaceConflict: SimulationDefinition = {
   knowledge: { character: [], evaluator: [] },
   evaluation: {
     mode: 'scored',
+    scale: '1-5',
     passingScore: 70,
     criteria: [
       {
@@ -508,6 +529,8 @@ const workplaceConflict: SimulationDefinition = {
         observableBehaviors: ['פתיחה רגועה ומכבדת', 'לא מגיב בהאשמה נגדית'],
         weight: 3,
         anchors: anchors('תגובה בהאשמה או בהתגוננות', 'רגוע ברוב השיחה', 'מוריד מתח באופן עקבי'),
+        strongExamples: ['ברור לי שהישיבה פגעה בך. בואי נדבר על זה בשקט.'],
+        weakExamples: ['תירגעי, את מגזימה.'],
       },
       {
         id: 'interests',
@@ -516,6 +539,8 @@ const workplaceConflict: SimulationDefinition = {
         observableBehaviors: ['שואל מה חשוב לצוות התמיכה', 'מציג גם את הצרכים של צוות הפיתוח'],
         weight: 3,
         anchors: anchors('נשאר בעמדות', 'מזהה צורך אחד', 'מנסח אינטרסים משותפים'),
+        strongExamples: ['מה הכי חשוב לצוות שלך בחלוקת המשאבים?'],
+        weakExamples: ['הצוות שלכם תמיד רוצה יותר מכולם.'],
       },
       {
         id: 'impact-statement',
@@ -525,6 +550,8 @@ const workplaceConflict: SimulationDefinition = {
         observableBehaviors: ['מתאר את ההשפעה על הצוות', 'מנסח בגוף ראשון'],
         weight: 2,
         anchors: anchors('לא מעלה או מאשים', 'מעלה באופן כללי', 'מעלה באופן ענייני ומכבד'),
+        strongExamples: ['האמירה שלי בישיבה הייתה לא במקום, וברור לי שזה פגע.'],
+        weakExamples: ['זו הייתה סתם הערה, לא התכוונתי לשום דבר.'],
       },
       {
         id: 'working-agreement',
@@ -533,6 +560,8 @@ const workplaceConflict: SimulationDefinition = {
         observableBehaviors: ['מציע ערוץ הסלמה', 'מגדיר מה נדרש בפנייה', 'קובע מועד לבדיקה'],
         weight: 2,
         anchors: anchors('אין הסכמות', 'הסכמה כללית', 'הסכם מוגדר עם מועד לבדיקה'),
+        strongExamples: ['נסכם על פגישת תיאום שבועית ועל ערוץ אחד להעברת בקשות דחופות.'],
+        weakExamples: ['נשתדל להסתדר מעכשיו.'],
       },
     ],
     criticalMistakes: [

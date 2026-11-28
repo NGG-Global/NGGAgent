@@ -6,7 +6,7 @@ import { AvatarToneSchema, SimulationCategorySchema } from './simulation';
 import type { PublicSimulation } from './simulation';
 
 /**
- * The no-code builder's simulation definition (schema version 2).
+ * The no-code builder's simulation definition (schema version 3).
  *
  * One generic document describes any conversational role-play: general details, the
  * character, the scenario, behaviour, knowledge, evaluation and advanced settings. It is
@@ -25,11 +25,12 @@ import type { PublicSimulation } from './simulation';
  * - creator: never sent to a model (client name, model preferences).
  *
  * Version 2 (Phase 7) adds `dynamics`: the character's bounded state variables and the
- * conditions that end a conversation automatically. Version 1 documents are upgraded by
+ * conditions that end a conversation automatically. Version 3 (Phase 8) adds the rubric's
+ * numeric scale and strong and weak examples per criterion. Older documents are upgraded by
  * `upgradeDefinition` (drafts, imports and local demo drafts alike).
  */
 
-export const BUILDER_SCHEMA_VERSION = 2;
+export const BUILDER_SCHEMA_VERSION = 3;
 
 /** Maximum lengths and counts. The editor uses the same values for input limits. */
 export const BUILDER_LIMITS = {
@@ -68,6 +69,8 @@ export const BUILDER_LIMITS = {
   anchor: 300,
   criticalMistakes: 8,
   instructions: 4000,
+  examples: 3,
+  exampleText: 300,
   minutesMin: 1,
   minutesMax: 120,
   turnsMin: 2,
@@ -340,6 +343,9 @@ export const CriterionSchema = z.strictObject({
   observableBehaviors: list(BUILDER_LIMITS.observableBehaviors),
   weight: intIn(1, 5),
   anchors: ScoringAnchorsSchema,
+  /** Short examples of strong and weak performance (what a participant might say). */
+  strongExamples: list(BUILDER_LIMITS.examples, BUILDER_LIMITS.exampleText),
+  weakExamples: list(BUILDER_LIMITS.examples, BUILDER_LIMITS.exampleText),
 });
 export type Criterion = z.infer<typeof CriterionSchema>;
 
@@ -348,8 +354,33 @@ export const CriticalMistakeSchema = z.strictObject({
   description: s(BUILDER_LIMITS.listItem),
 });
 
+/** The numeric scale criteria are scored on. The overall result is a percentage of it. */
+export const EvaluationScaleSchema = z.enum(['1-4', '1-5', '0-10', '0-100']);
+export type EvaluationScale = z.infer<typeof EvaluationScaleSchema>;
+
+export function scaleRange(scale: EvaluationScale): { min: number; max: number } {
+  const [min = 0, max = 100] = scale.split('-').map(Number);
+  return { min, max };
+}
+
+/**
+ * The scale points each anchor describes: the lower, middle and upper part of the scale
+ * (1-4: 1, 2-3, 4; 1-5: 1-2, 3, 4-5; 0-10: 0-3, 4-6, 7-10; 0-100: 0-33, 34-66, 67-100).
+ */
+export function anchorBands(scale: EvaluationScale) {
+  const { min, max } = scaleRange(scale);
+  const edge = Math.floor((max - min - 1) / 3);
+  return {
+    low: { min, max: min + edge },
+    mid: { min: min + edge + 1, max: max - edge - 1 },
+    high: { min: max - edge, max },
+  };
+}
+
 export const EvaluationSettingsSchema = z.strictObject({
   mode: EvaluationModeSchema,
+  scale: EvaluationScaleSchema,
+  /** Percentage of the scale (0-100) the overall result must reach; scored mode only. */
   passingScore: intIn(0, 100).nullable(),
   criteria: z.array(CriterionSchema).max(BUILDER_LIMITS.criteria),
   criticalMistakes: z.array(CriticalMistakeSchema).max(BUILDER_LIMITS.criticalMistakes),
@@ -430,6 +461,7 @@ export function createBlankDefinition(locale: Locale = 'he'): SimulationDefiniti
     knowledge: { character: [], evaluator: [] },
     evaluation: {
       mode: 'scored',
+      scale: '1-5',
       passingScore: 70,
       criteria: [
         {
@@ -439,6 +471,8 @@ export function createBlankDefinition(locale: Locale = 'he'): SimulationDefiniti
           observableBehaviors: [],
           weight: 3,
           anchors: { low: '', mid: '', high: '' },
+          strongExamples: [],
+          weakExamples: [],
         },
       ],
       criticalMistakes: [],
@@ -468,6 +502,7 @@ export const DefinitionIssueCodeSchema = z.enum([
   'voiceUnavailable',
   'disabledVariable',
   'outOfRange',
+  'incompleteAnchors',
 ]);
 export type DefinitionIssueCode = z.infer<typeof DefinitionIssueCodeSchema>;
 
@@ -564,11 +599,23 @@ export function definitionIssues(definition: SimulationDefinition): DefinitionIs
   evaluation.criteria.forEach((criterion, index) => {
     requireText('evaluation', `criteria.${index}.label`, criterion.label);
     requireText('evaluation', `criteria.${index}.description`, criterion.description);
-    noBlankItems(
+    // Evidence-based assessment needs at least one behaviour an assessor can observe.
+    requireItems(
       'evaluation',
       `criteria.${index}.observableBehaviors`,
       criterion.observableBehaviors,
     );
+    noBlankItems('evaluation', `criteria.${index}.strongExamples`, criterion.strongExamples);
+    noBlankItems('evaluation', `criteria.${index}.weakExamples`, criterion.weakExamples);
+    // Anchors are optional, but a partial set would mislead the assessor.
+    const anchors = [criterion.anchors.low, criterion.anchors.mid, criterion.anchors.high];
+    const filledAnchors = anchors.filter((anchor) => !blank(anchor)).length;
+    if (filledAnchors > 0 && filledAnchors < 3) {
+      (['low', 'mid', 'high'] as const).forEach((band) => {
+        if (blank(criterion.anchors[band]))
+          add('evaluation', `criteria.${index}.anchors.${band}`, 'incompleteAnchors');
+      });
+    }
   });
   uniqueIds('evaluation', 'criteria', evaluation.criteria);
   evaluation.criticalMistakes.forEach((mistake, index) =>
@@ -681,6 +728,26 @@ const MIGRATIONS: Readonly<Record<number, (simulation: unknown) => unknown>> = {
     delete behavior.resistance;
     delete behavior.openness;
     return { ...v1, schemaVersion: 2, behavior, dynamics };
+  },
+  // 2 -> 3: scores keep their 0-100 meaning; criteria gain empty example lists.
+  2: (simulation) => {
+    if (typeof simulation !== 'object' || simulation === null) return simulation;
+    const v2 = simulation as Record<string, unknown>;
+    const evaluation = { ...((v2.evaluation ?? {}) as Record<string, unknown>) };
+    const criteria = Array.isArray(evaluation.criteria) ? evaluation.criteria : [];
+    return {
+      ...v2,
+      schemaVersion: 3,
+      evaluation: {
+        ...evaluation,
+        scale: '0-100',
+        criteria: criteria.map((criterion: unknown) =>
+          typeof criterion === 'object' && criterion !== null
+            ? { ...criterion, strongExamples: [], weakExamples: [] }
+            : criterion,
+        ),
+      },
+    };
   },
 };
 

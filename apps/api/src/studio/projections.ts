@@ -7,7 +7,9 @@ import type { SimulationDefinition } from '@ngg/shared';
  * Both are complete SimulationDefinition documents, so each engine runs unchanged, but every
  * field meant for the other audience is blank: the character projection has no criteria,
  * anchors, critical mistakes or evaluator instructions and knowledge; the evaluator projection
- * has no hidden persona, private information, behaviour, dynamics or character knowledge.
+ * has no hidden persona, private information, boundaries, behaviour, dynamics or character
+ * knowledge. It keeps the scenario background (context, central conflict, expected challenges)
+ * so the assessor understands the situation the participant was in.
  * Creator-only fields (client name) are in neither.
  */
 
@@ -41,7 +43,14 @@ export function evaluatorProjection(definition: SimulationDefinition): Simulatio
       language: character.language,
       openingMessage: character.openingMessage,
     },
-    scenario: { ...blank.scenario, participantInfo: scenario.participantInfo },
+    // The situation as the assessor needs it (Phase 8); never private information or boundaries.
+    scenario: {
+      ...blank.scenario,
+      context: scenario.context,
+      centralConflict: scenario.centralConflict,
+      participantInfo: scenario.participantInfo,
+      expectedChallenges: [...scenario.expectedChallenges],
+    },
     dynamics: defaultDynamics(),
     knowledge: { character: [], evaluator: [...definition.knowledge.evaluator] },
     evaluation: structuredClone(definition.evaluation),

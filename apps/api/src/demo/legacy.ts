@@ -59,6 +59,8 @@ export function definitionFromSimulation(simulation: Simulation): SimulationDefi
     knowledge: { character: [], evaluator: [] },
     evaluation: {
       mode: 'scored',
+      // The Phase 1 fixtures score 0–100 directly.
+      scale: '0-100',
       passingScore: rubric.passingScore,
       criteria: rubric.criteria.map((criterion) => ({
         id: criterion.id,
@@ -67,6 +69,8 @@ export function definitionFromSimulation(simulation: Simulation): SimulationDefi
         observableBehaviors: [],
         weight: criterion.weight,
         anchors: { low: '', mid: '', high: '' },
+        strongExamples: [],
+        weakExamples: [],
       })),
       criticalMistakes: [],
     },

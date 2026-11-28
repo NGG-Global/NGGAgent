@@ -7,13 +7,7 @@ import type { AIProvider, ChatRequest } from '../src/ai/types';
 import { createDefaultDependencies } from '../src/app';
 import { DEMO_SCRIPTS } from '../src/demo/scripts';
 import { DEMO_SIMULATIONS, findDemoSimulation } from '../src/demo/simulations';
-import {
-  buildEvaluationRequest,
-  learnerUtteranceNumbers,
-  parseEvaluatorOutput,
-  runEvaluation,
-  weightedScore,
-} from '../src/engines/evaluation';
+import { buildEvaluationRequest, runEvaluation } from '../src/engines/evaluation';
 import { buildCharacterSystemPrompt } from '../src/engines/compiler';
 import { runTurn } from '../src/engines/roleplay';
 import { STANCE_ORDER } from '../src/engines/stance';
@@ -205,10 +199,13 @@ describe('evaluation engine', () => {
     const strongAgain = await runEvaluation(demo(), runtime, strongTranscript, { mode: 'demo' });
     const weak = await runEvaluation(demo(), runtime, weakTranscript, { mode: 'demo' });
     expect(strong).toEqual(strongAgain);
-    expect(strong.overallScore).toBeGreaterThan(weak.overallScore ?? 100);
     expect(strong.mode).toBe('scored');
-    expect(strong.passed).toBe(true);
-    expect(weak.passed).toBe(false);
+    expect(strong.overall.status).toBe('assessed');
+    expect(strong.overall.passed).toBe(true);
+    // One accusing sentence is not enough evidence for an overall result.
+    expect(weak.overall.status).toBe('insufficient_evidence');
+    expect(weak.overall.score).toBeNull();
+    expect(weak.overall.passed).toBeNull();
     expect(strong.criteria.map((c) => c.criterionId)).toEqual(
       simulation.rubric.criteria.map((c) => c.id),
     );
@@ -229,85 +226,6 @@ describe('evaluation engine', () => {
     ).rejects.toBeInstanceOf(AppError);
   });
 
-  it('rejects evaluator output with missing, extra or duplicate criteria', () => {
-    const entry = (criterionId: string) => ({
-      criterionId,
-      score: 80,
-      evidence: '',
-      evidenceRefs: [],
-      suggestion: '',
-    });
-    const base = { summary: '', strengths: [], improvements: [] };
-    const ids = simulation.rubric.criteria.map((c) => c.id);
-    expect(
-      parseEvaluatorOutput(
-        JSON.stringify({ ...base, criteria: ids.map(entry) }),
-        simulation.rubric,
-      ),
-    ).not.toBeNull();
-    expect(
-      parseEvaluatorOutput(
-        JSON.stringify({ ...base, criteria: ids.slice(1).map(entry) }),
-        simulation.rubric,
-      ),
-    ).toBeNull();
-    expect(
-      parseEvaluatorOutput(
-        JSON.stringify({ ...base, criteria: [...ids, 'invented'].map(entry) }),
-        simulation.rubric,
-      ),
-    ).toBeNull();
-    expect(
-      parseEvaluatorOutput(
-        JSON.stringify({
-          ...base,
-          criteria: [ids[0], ids[0], ids[1], ids[2]].map((id) => entry(id ?? 'x')),
-        }),
-        simulation.rubric,
-      ),
-    ).toBeNull();
-    expect(parseEvaluatorOutput('not json', simulation.rubric)).toBeNull();
-    expect(
-      parseEvaluatorOutput(
-        '```json\n' + JSON.stringify({ ...base, criteria: ids.map(entry) }) + '\n```',
-        simulation.rubric,
-      ),
-    ).not.toBeNull();
-  });
-
-  it('keeps only evidence references that point at learner utterances', () => {
-    const ids = simulation.rubric.criteria.map((c) => c.id);
-    const output = {
-      criteria: ids.map((criterionId) => ({
-        criterionId,
-        score: 70,
-        evidence: '',
-        evidenceRefs: [9, 2, 1, 4, 2, 6, 8],
-        suggestion: '',
-      })),
-      summary: '',
-      strengths: [],
-      improvements: [],
-    };
-    const parsed = parseEvaluatorOutput(
-      JSON.stringify(output),
-      simulation.rubric,
-      new Set([2, 4, 6, 8]),
-    );
-    // 1 is the character, 9 does not exist, duplicates collapse, at most three are kept.
-    expect(parsed?.criteria[0]?.evidenceRefs).toEqual([2, 4, 6]);
-  });
-
-  it('cites the learner utterances the mock evaluator relied on', async () => {
-    const result = await runEvaluation(demo(), runtime, strongTranscript, { mode: 'demo' });
-    const learnerNumbers = learnerUtteranceNumbers(strongTranscript);
-    const listening = result.criteria.find((c) => c.criterionId === 'active-listening');
-    expect(listening?.evidenceRefs.length).toBeGreaterThan(0);
-    for (const criterion of result.criteria) {
-      for (const ref of criterion.evidenceRefs) expect(learnerNumbers.has(ref)).toBe(true);
-    }
-  });
-
   it('numbers transcript utterances in the evaluator request', () => {
     const request = buildEvaluationRequest(runtime, strongTranscript, 'canary');
     const payload = JSON.parse(request.messages[1]?.content ?? '{}') as {
@@ -316,39 +234,18 @@ describe('evaluation engine', () => {
     expect(payload.transcript.map((u) => u.n)).toEqual(strongTranscript.map((_, i) => i + 1));
   });
 
-  it('computes the weighted overall score on the server', () => {
-    const output = {
-      criteria: [
-        {
-          criterionId: 'specific-feedback',
-          score: 100,
-          evidence: '',
-          evidenceRefs: [],
-          suggestion: '',
-        },
-        {
-          criterionId: 'active-listening',
-          score: 0,
-          evidence: '',
-          evidenceRefs: [],
-          suggestion: '',
-        },
-        {
-          criterionId: 'open-questions',
-          score: 50,
-          evidence: '',
-          evidenceRefs: [],
-          suggestion: '',
-        },
-        { criterionId: 'next-steps', score: 50, evidence: '', evidenceRefs: [], suggestion: '' },
-      ],
-      summary: '',
-      strengths: [],
-      improvements: [],
-      criticalMistakes: [],
-    };
-    // (100*3 + 0*3 + 50*2 + 50*2) / 10 = 50
-    expect(weightedScore(output, simulation.rubric)).toBe(50);
+  it('cites only exact quotations from learner messages in the demo evaluation', async () => {
+    const result = await runEvaluation(demo(), runtime, strongTranscript, { mode: 'demo' });
+    const learner = new Map(
+      strongTranscript.map((m, i) => [i + 1, m] as const).filter(([, m]) => m.role === 'learner'),
+    );
+    const listening = result.criteria.find((c) => c.criterionId === 'active-listening');
+    expect(listening?.excerpts.length).toBeGreaterThan(0);
+    for (const criterion of result.criteria) {
+      for (const excerpt of criterion.excerpts) {
+        expect(learner.get(excerpt.n)?.content).toContain(excerpt.quote);
+      }
+    }
   });
 
   it('mock provider rejects purposes it has no responder for', async () => {

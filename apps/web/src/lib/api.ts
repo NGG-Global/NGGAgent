@@ -25,7 +25,9 @@ import {
   KnowledgeVersionTextSchema,
   PublicSimulationSchema,
   SaveDraftResponseSchema,
+  SessionEvaluationDetailSchema,
   SessionResponseSchema,
+  SimulationResultsSchema,
   SimulationSummarySchema,
   StudioSimulationDetailSchema,
   StudioSimulationListSchema,
@@ -45,6 +47,7 @@ import type {
   KnowledgeMimeType,
   RehearsalEvaluationRequest,
   RehearsalTurnRequest,
+  ReviewRequest,
   SaveDraftRequest,
   SignInRequest,
   TurnRequest,
@@ -128,6 +131,9 @@ const sim = (base: string, id: string) => `${base}/simulations/${encodeURICompon
  * Builder endpoints. `base` is `/api/studio` (database, signed-in creators) or
  * `/api/demo/studio` (demo: examples, templates and rehearsal; drafts stay in the browser).
  */
+/** A feedback report, or the status of its job while it is queued or running. */
+const EvaluationOrJobSchema = z.union([EvaluationResponseSchema, EvaluationJobStatusSchema]);
+
 export function studioApi(base: '/api/studio' | '/api/demo/studio') {
   return {
     list: (signal?: AbortSignal) =>
@@ -166,6 +172,28 @@ export function studioApi(base: '/api/studio' | '/api/demo/studio') {
         `${sim(base, id)}/links/${encodeURIComponent(linkId)}/revoke`,
         PublishingStateSchema,
         { method: 'POST' },
+      ),
+    /** Participant results and human review (database only). */
+    results: (id: string, signal?: AbortSignal) =>
+      request(`${sim(base, id)}/results`, SimulationResultsSchema, signalOnly(signal)),
+    sessionEvaluation: (sessionId: string, signal?: AbortSignal) =>
+      request(
+        `${base}/sessions/${encodeURIComponent(sessionId)}/evaluation`,
+        SessionEvaluationDetailSchema,
+        signalOnly(signal),
+      ),
+    /** One step of a creator-run evaluation: the report, or a status while it is queued. */
+    evaluateSession: (sessionId: string, options: { retry?: boolean; signal?: AbortSignal } = {}) =>
+      request(
+        `${base}/sessions/${encodeURIComponent(sessionId)}/evaluation${options.retry ? '?retry=1' : ''}`,
+        EvaluationOrJobSchema,
+        { method: 'POST', ...(options.signal ? { signal: options.signal } : {}) },
+      ),
+    reviewSession: (sessionId: string, body: ReviewRequest) =>
+      request(
+        `${base}/sessions/${encodeURIComponent(sessionId)}/evaluation/reviews`,
+        SessionEvaluationDetailSchema,
+        post(body),
       ),
     /** One rehearsal turn. The conversation id keeps the rehearsal on one model. */
     rehearseTurn: (body: RehearsalTurnRequest, signal?: AbortSignal, keys: RequestKeys = {}) =>
@@ -345,8 +373,6 @@ export const adminAiApi = {
 export type TurnOutcome =
   { kind: 'done'; result: ParticipantTurnResult } | { kind: 'waiting'; retryAfterMs: number };
 
-const EvaluationOrJobSchema = z.union([EvaluationResponseSchema, EvaluationJobStatusSchema]);
-
 async function errorFrom(response: Response): Promise<ApiRequestError> {
   const parsed = ApiErrorSchema.safeParse(await response.json().catch(() => null));
   if (parsed.success) {
@@ -458,18 +484,15 @@ export const participantApi = {
   },
 
   /** The feedback report; queued while the evaluator waits for capacity (bounded). */
-  evaluation: async (signal?: AbortSignal) => {
-    const deadline = Date.now() + 3 * 60_000;
-    for (;;) {
-      const result = await request('/api/session/evaluation', EvaluationOrJobSchema, {
-        method: 'POST',
-        ...(signal ? { signal } : {}),
-      });
-      if (!('status' in result)) return result;
-      if (Date.now() > deadline) throw new ApiRequestError('ai_unavailable', 503, 'Timed out');
-      await wait(Math.min(15_000, Math.max(2000, result.retryAfterMs)), signal);
-    }
-  },
+  /**
+   * One step of the feedback job: the report, or a status while it is queued or running (the
+   * caller checks again after `retryAfterMs`). `retry` asks again after a failure.
+   */
+  evaluation: (options: { retry?: boolean; signal?: AbortSignal } = {}) =>
+    request(`/api/session/evaluation${options.retry ? '?retry=1' : ''}`, EvaluationOrJobSchema, {
+      method: 'POST',
+      ...(options.signal ? { signal: options.signal } : {}),
+    }),
 };
 
 export const api = {

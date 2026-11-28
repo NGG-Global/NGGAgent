@@ -1,3 +1,4 @@
+import { scaleRange } from '@ngg/shared';
 import type { CharacterState, EvaluatorOutput, Locale, SimulationDefinition } from '@ngg/shared';
 import { AIGateway } from '../ai/gateway';
 import { MockProvider } from '../ai/providers/mock';
@@ -153,31 +154,45 @@ const POSITIVE: readonly ConversationSignal[] = [
   'next-steps',
 ];
 const clamp = (value: number) => Math.max(0, Math.min(100, Math.round(value)));
-const quote = (text: string) => `"${text.length > 120 ? `${text.slice(0, 119)}…` : text}"`;
+/** The mock quotes the start of the message, word for word (a real quotation, never edited). */
+const quote = (text: string) => text.slice(0, 280);
 
 const COPY = {
   he: {
-    noEvidence: 'לא נמצאה בתמליל אמירה שממחישה את הקריטריון.',
-    suggestion: (label: string) =>
-      `כדי לחזק את "${label}", כדאי לשלב שאלה פתוחה, שיקוף של מה שנשמע ודוגמה מוגדרת.`,
+    noEvidence: 'בשיחה לא נמצאה אמירה שמאפשרת להעריך את הקריטריון הזה, ולכן אין די מידע להערכה.',
+    explanation: (label: string) =>
+      `ההערכה של "${label}" מבוססת על האמירה המצוטטת. זוהי הערכה מדומה של מצב ההדגמה.`,
     summary:
       'זוהי הערכה מדומה של מצב ההדגמה. היא בודקת את מבנה המשוב ואת ההגדרות, לא את איכות השיחה.',
     strength: (label: string) => `${label}: נמצאה דוגמה בתמליל.`,
     improvement: (label: string) => `${label}: כדאי לחזק בשיחה הבאה.`,
+    nextStep: (label: string) =>
+      `כדי לחזק את "${label}", כדאי לשלב שאלה פתוחה, שיקוף של מה שנשמע ודוגמה מוגדרת.`,
+    suggested: 'אני רוצה להבין את התמונה מנקודת המבט שלך. מה הכי חשוב לך שיקרה מכאן?',
+    reason: 'שאלה פתוחה מזמינה את הצד השני לשתף, ומאפשרת להתקדם להסכמות.',
+    short: 'השיחה הייתה קצרה, ולכן ההערכה מבוססת על מעט אמירות.',
   },
   en: {
-    noEvidence: 'Nothing in the transcript illustrates this criterion.',
-    suggestion: (label: string) =>
-      `To strengthen "${label}", add an open question, reflect what you heard and give a concrete example.`,
+    noEvidence:
+      'Nothing in the conversation allows this criterion to be assessed, so there is not enough information.',
+    explanation: (label: string) =>
+      `The assessment of "${label}" rests on the quoted statement. This is a simulated demo assessment.`,
     summary:
       'This is a simulated demo assessment. It checks the feedback structure and the settings, not the quality of the conversation.',
     strength: (label: string) => `${label}: an example was found in the transcript.`,
     improvement: (label: string) => `${label}: worth strengthening next time.`,
+    nextStep: (label: string) =>
+      `To strengthen "${label}", add an open question, reflect what you heard and give a concrete example.`,
+    suggested: 'I would like to understand how you see it. What matters most to you from here?',
+    reason: 'An open question invites the other side to share and moves the conversation forward.',
+    short: 'The conversation was short, so the assessment rests on few statements.',
   },
 } as const;
 
 function rehearsalEvaluation(definition: SimulationDefinition): MockResponder {
   const copy = COPY[definition.character.language];
+  const { min, max } = scaleRange(definition.evaluation.scale);
+  const scored = definition.evaluation.mode === 'scored';
   return (request) => {
     const utterances = readLearnerUtterances(request);
     const positive = new Set(
@@ -187,38 +202,54 @@ function rehearsalEvaluation(definition: SimulationDefinition): MockResponder {
     const supporting = utterances.filter((u) => POSITIVE.some((s) => u.signals.has(s)));
 
     const criteria = definition.evaluation.criteria.map((criterion, index) => {
-      const jitter = (fnv1a32(`${criterion.id}|${utterances.length}`) % 13) - 6;
-      const score = clamp(50 + 9 * positive.size - 12 * blame + jitter);
+      const label = criterion.label.trim();
       const evidence = supporting[index % Math.max(supporting.length, 1)];
-      return {
-        criterionId: criterion.id,
-        label: criterion.label.trim(),
-        score,
-        evidence: evidence ? quote(evidence.text) : copy.noEvidence,
-        evidenceRefs: evidence ? [evidence.n] : [],
-        suggestion: copy.suggestion(criterion.label.trim()),
-      };
+      if (!evidence) {
+        return { criterionId: criterion.id, label, percent: null, evidence: null };
+      }
+      const jitter = (fnv1a32(`${criterion.id}|${utterances.length}`) % 13) - 6;
+      const percent = clamp(50 + 9 * positive.size - 12 * blame + jitter);
+      return { criterionId: criterion.id, label, percent, evidence };
     });
+    const weakest = utterances.find((u) => !POSITIVE.some((s) => u.signals.has(s)));
 
     const output: EvaluatorOutput = {
-      criteria: criteria.map(({ criterionId, score, evidence, evidenceRefs, suggestion }) => ({
+      criteria: criteria.map(({ criterionId, label, percent, evidence }) => ({
         criterionId,
-        score,
-        evidence,
-        evidenceRefs,
-        suggestion,
+        assessable: evidence !== null,
+        score:
+          evidence !== null && scored && percent !== null
+            ? min + Math.round((percent / 100) * (max - min))
+            : null,
+        evidence: evidence ? [{ n: evidence.n, quote: quote(evidence.text) }] : [],
+        explanation: evidence ? copy.explanation(label) : copy.noEvidence,
       })),
-      summary: copy.summary,
+      // Critical mistakes need judgement; the mock never claims one.
+      criticalMistakes: [],
       strengths: criteria
-        .filter((c) => c.score >= 70)
+        .filter((c) => c.percent !== null && c.percent >= 70)
         .slice(0, 3)
         .map((c) => copy.strength(c.label)),
       improvements: criteria
-        .filter((c) => c.score < 70)
+        .filter((c) => c.percent !== null && c.percent < 70)
         .slice(0, 3)
         .map((c) => copy.improvement(c.label)),
-      // Critical mistakes need judgement; the mock never claims one.
-      criticalMistakes: [],
+      alternatives: weakest
+        ? [
+            {
+              n: weakest.n,
+              original: quote(weakest.text),
+              suggested: copy.suggested,
+              reason: copy.reason,
+            },
+          ]
+        : [],
+      nextSteps: criteria
+        .filter((c) => c.percent === null || c.percent < 70)
+        .slice(0, 3)
+        .map((c) => copy.nextStep(c.label)),
+      limitations: utterances.length < 3 ? [copy.short] : [],
+      summary: copy.summary,
     };
     return JSON.stringify(output);
   };

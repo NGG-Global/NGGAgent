@@ -20,12 +20,23 @@ export interface RoutedCandidate extends Candidate {
 }
 
 /**
- * Conservative token estimate. Hebrew text often costs more tokens per character than English,
- * so two characters per token over-reserves rather than under-reserves.
+ * Conservative token estimate, by script: Hebrew and other non-Latin text at two characters per
+ * token, Latin text, digits and JSON punctuation at three (English usually takes about four).
+ * Measured on 2026-11-28 against Groq's reported usage for a role-play turn (about 2,700 input
+ * tokens), this estimates about 3,200-3,300: it still over-reserves, but no longer by so much
+ * that an evaluation prompt (mostly English instructions) cannot fit a model's per-minute limit.
+ * Reservations are reconciled with the provider's reported usage after each call.
  */
 export function estimateTokens(messages: readonly ChatMessage[]): number {
-  const chars = messages.reduce((sum, message) => sum + message.content.length, 0);
-  return Math.ceil(chars / 2) + 8 * messages.length;
+  let latin = 0;
+  let other = 0;
+  for (const message of messages) {
+    for (let i = 0; i < message.content.length; i += 1) {
+      if (message.content.charCodeAt(i) < 128) latin += 1;
+      else other += 1;
+    }
+  }
+  return Math.ceil(latin / 3 + other / 2) + 8 * messages.length;
 }
 
 /** Failover stays within one group: the same privacy policy and the same quality tier. */

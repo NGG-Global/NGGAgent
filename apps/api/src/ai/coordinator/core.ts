@@ -147,6 +147,8 @@ export interface Job {
   result?: unknown;
   error?: string | undefined;
   attempts: number;
+  /** Processing attempts that ended in a provider failure (bounded by the caller). */
+  failures?: number;
   leaseUntil: number;
   createdAt: number;
   updatedAt: number;
@@ -453,6 +455,20 @@ export class CoordinatorCore {
     }
     if (candidates.length === 0)
       return { kind: 'denied', reason: 'no_candidates', retryAfterMs: MINUTE };
+    // A request larger than a model's whole per-minute (or daily) allowance at this priority
+    // could never be granted: waiting for it would never end, so such a model is not offered.
+    const fitting = candidates.filter((c) => this.canEverFit(c, input.priority));
+    if (fitting.length === 0) {
+      console.warn(
+        JSON.stringify({
+          event: 'ai_request_exceeds_limits',
+          priority: input.priority,
+          tokens: Math.min(...candidates.map((c) => c.inputTokens + c.outputTokens)),
+        }),
+      );
+      return { kind: 'denied', reason: 'no_candidates', retryAfterMs: MINUTE };
+    }
+    candidates = fitting;
 
     let retryAfterMs = Number.POSITIVE_INFINITY;
     for (const candidate of candidates) {
@@ -474,6 +490,19 @@ export class CoordinatorCore {
       reason: 'capacity',
       retryAfterMs: Number.isFinite(retryAfterMs) ? Math.ceil(retryAfterMs) : MINUTE,
     };
+  }
+
+  /** Whether one request of this size fits the token limits at all, with nothing else running. */
+  private canEverFit(candidate: Candidate, priority: Priority): boolean {
+    const model = this.config.models[candidate.modelKey];
+    if (!model) return false;
+    const tokens = candidate.inputTokens + candidate.outputTokens;
+    const share = this.config.headroom[priority];
+    return [model.limits, this.config.providers[model.provider] ?? {}].every(
+      (limits: Limits) =>
+        (limits.tpm === undefined || tokens <= limits.tpm * share) &&
+        (limits.tpd === undefined || tokens <= limits.tpd),
+    );
   }
 
   /** 0 if the candidate can be granted now, otherwise milliseconds until it might be. */
@@ -957,15 +986,42 @@ export class CoordinatorCore {
     return { claimed: true, job: next };
   }
 
-  async jobRelease(id: string): Promise<void> {
+  /**
+   * Returns a running job to the queue: no capacity was free (not counted), or the attempt
+   * failed and may be tried again (counted in `failures`, so the caller can bound retries).
+   */
+  async jobRelease(id: string, options: { failed?: boolean } = {}): Promise<void> {
     const job = await this.jobGet(id);
     if (!job || job.status !== 'running') return;
     await this.storage.put(`job:${id}`, {
       ...job,
       status: 'queued',
+      failures: (job.failures ?? 0) + (options.failed ? 1 : 0),
       leaseUntil: 0,
       updatedAt: this.now(),
     });
+  }
+
+  /**
+   * Puts a failed job back in the queue when a person asks to try again, at most once per
+   * `minAgeMs`. A job that is done, queued or running is returned unchanged, so a retry can
+   * never produce a second result.
+   */
+  async jobRetry(id: string, minAgeMs: number): Promise<Job | undefined> {
+    const job = await this.jobGet(id);
+    if (!job || job.status !== 'failed') return job;
+    const now = this.now();
+    if (now - job.updatedAt < minAgeMs) return job;
+    const next: Job = {
+      ...job,
+      status: 'queued',
+      error: undefined,
+      failures: 0,
+      leaseUntil: 0,
+      updatedAt: now,
+    };
+    await this.storage.put(`job:${id}`, next);
+    return next;
   }
 
   async jobFinish(id: string, outcome: { result: unknown } | { error: string }): Promise<void> {

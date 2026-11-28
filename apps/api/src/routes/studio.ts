@@ -16,6 +16,8 @@ import { requireSameSite } from '../http/same-site';
 import type { AppEnv } from '../http/types';
 import { readJson } from '../http/validate';
 import type { PublishingRepository } from '../studio/publishing';
+import type { ResultsRepository } from '../studio/results';
+import { resultsRoutes } from '../studio/results-routes';
 import type { StudioRepository } from '../studio/repository';
 import { rehearsalRoutes } from '../studio/rehearsal-routes';
 import type { KnowledgeResolver, LiveResolver } from '../studio/rehearsal-routes';
@@ -25,6 +27,7 @@ export interface StudioServices {
   sessions: CreatorSessions;
   repository: StudioRepository;
   publishing?: PublishingRepository;
+  results?: ResultsRepository;
 }
 
 /** Resolves the studio services for the current configuration, or null in demo mode. */
@@ -187,5 +190,19 @@ export function studioRoutes(
       c.set('userId', await write(c));
       await next();
     })
-    .route('/rehearsal', rehearsalRoutes(resolveLive, resolveKnowledge));
+    .route('/rehearsal', rehearsalRoutes(resolveLive, resolveKnowledge))
+    .route(
+      '/',
+      resultsRoutes(
+        (c) => {
+          const found = services(c, resolve).results;
+          if (!found) throw new AppError('not_implemented', 'Results are not available');
+          return found;
+        },
+        (c) => userId(c, resolve),
+        write,
+        resolveLive,
+        resolveKnowledge,
+      ),
+    );
 }
