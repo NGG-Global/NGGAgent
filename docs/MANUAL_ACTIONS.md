@@ -130,12 +130,12 @@ Done on 2026-11-27: the Hebrew benchmark ran with approval (Groq, Gemini, Worker
 
 Still open:
 
-1. **Approve the push of the live configuration.** It deploys the preview with `APP_MODE=live`: signed-in creators rehearse on real models, connection tests call the providers, and the creator demo banner disappears. The participant workspace stays the labelled scripted demo until Phase 7. Then run **בדיקת חיבור** (Test connection) for Groq, Workers AI and Gemini on **ספקי בינה מלאכותית** (AI providers).
+1. **Approve the push of the live configuration:** done 2026-11-28 with the Phase 7 deployment (health reports live mode). It deployed the preview with `APP_MODE=live`: signed-in creators rehearse on real models, connection tests call the providers, and the creator demo banner disappears. The participant workspace stays the labelled scripted demo until Phase 7. Then run **בדיקת חיבור** (Test connection) for Groq, Workers AI and Gemini on **ספקי בינה מלאכותית** (AI providers).
 2. **Gemini limits:** done 2026-11-27 (Flash-Lite 15 RPM, 250K TPM, 500 RPD in AI Studio; NGG ceilings set to half). Re-check them in AI Studio after any change to the Google project.
 3. **Reviewer scores**: two NGG reviewers score the benchmark reports (table at the end of each report).
 4. **Benchmark access, when no longer needed**: delete the Groq and Gemini keys saved for the benchmark in the cloud environment's settings, and remove the two Workers AI rows from the Cloudflare token if it should stay minimal. The deployed Worker needs neither.
 
-### A10. Phase 6: knowledge bases (database done 2026-11-28; application push pending)
+### A10. Phase 6: knowledge bases (done 2026-11-28)
 
 The Phase 6 code reads new tables, so the database comes first. Phase 6 is in two commits: the database and documentation commit (does not deploy: it changes nothing under `apps/` or `packages/`) and the application commit (deploys).
 
@@ -146,16 +146,29 @@ The Phase 6 code reads new tables, so the database comes first. Phase 6 is in tw
 
 The Gemini Flash-Lite limits (`ef62894`) were pushed on their own on 2026-11-27; they change only the model ceilings.
 
-### A11. Phase 7: role-play engine, publishing and participant links (database done 2026-11-28; application push pending)
+### A11. Phase 7: role-play engine, publishing and participant links (done 2026-11-28)
 
 Phase 7 builds on Phase 6 and adds migration 8. Like Phase 6, it is in two commits: database and documentation (does not deploy), then the application (deploys). The order for both phases:
 
 1. **Approve the push of the Phase 6 and Phase 7 database commits:** done 2026-11-28 (`8ebe61c`, `5ed929d`; no deployment).
 2. **Apply migration 7, then migration 8:** done by the project owner on 2026-11-28, with the pre-check, both fingerprints and the verification (SUPABASE_TABLET_GUIDE.md, steps 16-21).
-3. **Approve the push of the application commits.** It deploys the preview with the knowledge base pages, the new role-play engine (rehearsals and participant sessions), publishing and participant links.
+3. **Approve the push of the application commits:** done 2026-11-28; the preview was deployed and checked (health live, database ok, participant routes reachable).
 4. **First live check.** Publish a fictional simulation, create a link, open it in a private browser window, and run a short conversation. Expect the opening message at once, then streamed replies. Revoke the link afterwards.
 5. **Capacity.** Each live turn sends about 4,000-5,000 tokens with the current prompt. At the NGG ceiling for Groq's gpt-oss-120b (5,500 tokens per minute) that is about one turn per minute; Gemini Flash-Lite (125,000 per minute) and Workers AI carry workshop load. Review the provider order before a workshop (AI providers page).
 6. **Content:** fictional or non-confidential only (decision B3), for simulations and participant messages alike.
+
+### A12. Phase 8: independent evaluation, results and human review (open)
+
+Phase 8 adds migration 9 (`20261130120000_ngg_simulation_evaluation.sql`). Again two commits: database and documentation (does not deploy), then the application (deploys the preview). The order matters: **apply migration 9 before pushing the application**, because the creator results and review pages and the retention job use what it adds. Participant sessions and feedback keep working without it.
+
+1. **Approve the push of the database and documentation commit.** It does not deploy.
+2. **Apply migration 9** with the pre-check, both fingerprints and the verification, as before (SUPABASE_TABLET_GUIDE.md, Part 8, steps 22-24). It creates one table (`evaluation_reviews`) and five functions, adds columns and a unique constraint to NGG's own `evaluation_results`, and changes no data and nothing outside schema `ngg_simulation`. The verification query should report "all nine migrations recorded".
+3. **Approve the push of the application commit.** It deploys the preview with the new evaluator, the feedback report, the results and review pages and the rubric settings.
+4. **First check after deployment.** Finish a short fictional conversation through a participant link and open the feedback: expect quotations from the conversation, scores on the rubric's scale, next steps and the disclaimer; with no free capacity the page says the feedback is being prepared. Then open the simulation's results (editor menu, "Participant results"), open the session and try a review with a reason; the participant's report shows "reviewed".
+5. **Drafts to complete.** Publishing now requires at least one observable behaviour per criterion, and either all three anchors or none. Existing drafts are upgraded automatically (scores keep their 0-100 scale); a draft that lacks observable behaviours shows what to fill in before it can be published again. Published versions are not affected.
+6. **Decision: evaluation capacity for longer conversations.** The only approved evaluation model, Groq gpt-oss-20b, has NGG's ceiling of 5,500 tokens a minute, and evaluations may use 80% of it. A typical evaluation (about six participant messages or fewer) fits; a longer conversation does not, and its participant is told the feedback could not be prepared (AI_PROVIDERS.md, section 5). Options: (a) check the account's real gpt-oss-20b limit in the Groq console and, if it is Groq's published 8,000 tokens a minute, raise NGG's ceiling to about 7,000 (a one-line change in `apps/api/wrangler.jsonc`, deployed with a push); (b) approve a second evaluation model after an approved benchmark run (step 7). Both stay within the free tiers.
+7. **Real-model evaluation (optional, needs approval).** `NGG_BENCHMARK_APPROVED=yes npm run ai:benchmark -w @ngg/api -- evaluation` assesses the five fictional reference conversations with each configured free model (about 10 calls per model, plus at most one retry each) and writes a report for NGG reviewers. It was not run in this phase; it uses free quota and needs the keys and your approval for that run.
+8. **Content:** fictional or non-confidential only (decision B3). Scores are for learning and development, not personnel decisions; say so to workshop sponsors.
 
 ## B. Decisions still open
 

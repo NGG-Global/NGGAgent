@@ -30,6 +30,7 @@ const NGG_TABLES = [
   'simulation_sessions',
   'conversation_messages',
   'evaluation_results',
+  'evaluation_reviews',
   'ai_provider_configs',
   'quota_counters',
   'usage_events',

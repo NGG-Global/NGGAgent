@@ -2,21 +2,22 @@
 
 Each phase ends with tests, lint, typecheck and build passing, updated docs/PROGRESS.md and docs/MANUAL_ACTIONS.md, and a commit. Work stops at the end of each phase for review. Nothing is pushed, deployed or created in external services without the developer's approval.
 
-The product owner redefined Phase 2 on 2026-11-26 as the design system and product experience, Phase 3 as the integration with an existing shared Supabase project, on 2026-11-27 Phase 4 as the complete no-code agent and simulation builder, Phase 5 as the zero-budget multi-provider AI gateway and Phase 6 as knowledge base management. The phases that followed moved down accordingly. Phase numbers shown in the application's copy follow this table.
+The product owner redefined Phase 2 on 2026-11-26 as the design system and product experience, Phase 3 as the integration with an existing shared Supabase project, on 2026-11-27 Phase 4 as the complete no-code agent and simulation builder, Phase 5 as the zero-budget multi-provider AI gateway and Phase 6 as knowledge base management, and on 2026-11-28 Phase 7 as the dynamic role-play engine and Phase 8 as independent, evidence-based pedagogical evaluation. The phases that followed moved down accordingly. Phase numbers shown in the application's copy follow this table.
 
-| Phase | Name                                        | Status                                                         |
-| ----- | ------------------------------------------- | -------------------------------------------------------------- |
-| 1     | Foundation                                  | **Complete**                                                   |
-| 2     | Design system and product experience        | **Complete**                                                   |
-| 3     | Shared Supabase integration                 | **Complete** (applied to the shared project 2026-11-26/27)     |
-| 4     | No-code agent and simulation builder        | **Complete**                                                   |
-| 5     | Live AI gateway                             | **Complete** (live on the preview since 2026-11-27)            |
-| 6     | Knowledge base management                   | **Complete** (migration 7 to be applied to the shared project) |
-| 7     | Publishing and participant links            | Next                                                           |
-| 8     | Authoring depth: versions, review, approval | Planned                                                        |
-| 9     | Workshop orchestration                      | Planned                                                        |
-| 10    | Learning analytics and usage management     | Planned                                                        |
-| 11    | Voice interaction (optional)                | Planned                                                        |
+| Phase | Name                                               | Status                                                         |
+| ----- | -------------------------------------------------- | -------------------------------------------------------------- |
+| 1     | Foundation                                         | **Complete**                                                   |
+| 2     | Design system and product experience               | **Complete**                                                   |
+| 3     | Shared Supabase integration                        | **Complete** (applied to the shared project 2026-11-26/27)     |
+| 4     | No-code agent and simulation builder               | **Complete**                                                   |
+| 5     | Live AI gateway                                    | **Complete** (live on the preview since 2026-11-27)            |
+| 6     | Knowledge base management                          | **Complete** (migration 7 applied 2026-11-28)                  |
+| 7     | Role-play engine, publishing and participant links | **Complete** (migration 8 applied 2026-11-28)                  |
+| 8     | Independent evidence-based evaluation              | **Complete** (migration 9 to be applied to the shared project) |
+| 9     | Authoring depth: versions, review, approval        | Planned                                                        |
+| 10    | Workshop orchestration                             | Planned                                                        |
+| 11    | Learning analytics and usage management            | Planned                                                        |
+| 12    | Voice interaction (optional)                       | Planned                                                        |
 
 ## Phase 1 - Foundation (complete)
 
@@ -58,22 +59,26 @@ Redefined by the product owner on 2026-11-28 (SPEC.md section 17); publishing an
 
 Migrations 7 and 8 were applied to the shared project on 2026-11-28 (docs/MANUAL_ACTIONS.md, A10 and A11).
 
-Moved to later phases: the access management screen for administrators and per-workshop budgets beyond the default (Phase 9), results for creators (Phase 10), CI on GitHub Actions (once the allowance is confirmed).
+Moved to later phases: the access management screen for administrators and per-workshop budgets beyond the default (Phase 10), CI on GitHub Actions (once the allowance is confirmed). Results for creators were delivered in Phase 8 (register and review); analytics across sessions remain in Phase 11.
 
-## Phase 8 - Authoring depth
+## Phase 8 - Independent evidence-based evaluation (complete)
+
+Defined by the product owner on 2026-11-28 (SPEC.md section 18). An evaluator independent of the character, run after the conversation at a lower priority than live dialogue, as a queued and resumable job shared by the participant and creator paths. Rubrics gain a numeric scale (1-4, 1-5, 0-10, 0-100), anchor bands per scale, strong and weak examples, and stricter validation (definition schema version 3, with an upgrade for version 2 drafts and exports). Structured output with verified quotations only; criteria without verified evidence are "not assessable"; weighted results computed in code; no overall result below half of the rubric weight. Bounded retries, provider-failure recovery, duplicate prevention, prompt-injection defences, evaluator versioning, and a pending state instead of an invented report. A Hebrew feedback report with criteria on the rubric's scale, quoted evidence linked to the transcript, alternative formulations, next steps, limitations and the learning-and-development disclaimer. Creators see participant results, can prepare feedback for a finished session, and can review and override an evaluation with a required reason and an append-only audit history (migration 9). Fictional reference conversations with hand-written expectations; deterministic tests for strong, weak, incomplete and insufficient-evidence conversations, fabricated quotations, malicious transcripts, invalid JSON and quota exhaustion; a real-model evaluator benchmark that runs only with approval.
+
+## Phase 9 - Authoring depth
 
 Image uploads for covers and avatars to `ngg-simulation-assets` (registration, quotas and policies exist since Phase 3).
 
 More templates per category, version history and comparison, review and approval before publishing, and creator collaboration on drafts (live co-editing; Phase 4 detects concurrent saves). Design options carried over from the Phase 2 review: highlighting the quoted span inside a cited turn, observation-form headings and a printed-sheet header on the report, and completion state per editor tab.
 
-## Phase 9 - Workshop orchestration
+## Phase 10 - Workshop orchestration
 
-Workshops and cohorts; enrolment and invitations; scheduling within provider quotas with fair queuing; live facilitator dashboard; staggered start support.
+Workshops and cohorts; enrolment and invitations; scheduling within provider quotas with fair queuing; live facilitator dashboard; staggered start support. The access management screen for administrators and per-workshop budgets.
 
-## Phase 10 - Learning analytics and usage management
+## Phase 11 - Learning analytics and usage management
 
-Scores by criterion and over time; cohort comparison; exports; usage and quota dashboards for administrators. Replaces the Phase 2 sample analytics.
+Scores by criterion and over time; cohort comparison; exports; usage and quota dashboards for administrators; inter-rater agreement between the evaluator and human reviewers. Replaces the Phase 2 sample analytics.
 
-## Phase 11 - Voice interaction (optional)
+## Phase 12 - Voice interaction (optional)
 
 Browser speech input and output. Hebrew support in browser speech APIs varies by browser and operating system, so this will be validated on NGG's target devices before it is committed.
