@@ -211,3 +211,16 @@ Scope, as defined by the product owner on 2026-11-28: a facilitator-facing works
 - **Load testing.** Reproducible tests for 10, 20, 30, 50 and 100 participants covering simultaneous and staggered starts, throttling, provider failure, daily quota exhaustion, database contention, reconnections, duplicate submissions and simultaneous evaluations, measuring latency, success rate, queue length, provider distribution and completion rate, with deterministic mocks; live-provider tests only with explicit approval and within free quotas; no production capacity claimed from mock tests.
 
 Acceptance: the deliverables above, docs/CAPACITY_PLANNING.md and docs/WORKSHOP_RUNBOOK.md with the actual limitations and remaining uncertainty; `npm run check`, the end-to-end tests and `npm run test:load` pass. Design and operations: ARCHITECTURE.md (section 5a, ADR-046 to ADR-051), docs/MANUAL_ACTIONS.md (A13).
+
+## 20. Phase 10 scope and acceptance criteria (publishing, secure participant access and organisational branding)
+
+Scope, as defined by the product owner on 2026-11-28: the path from a creator's draft to a participant's conversation, with access control, branding and privacy.
+
+- **Publishing workflow.** Creators preview drafts (rehearsal), publish validated configurations as immutable versions, create shareable links, revoke links, unpublish a simulation, and publish updated versions without changing sessions already started on earlier versions.
+- **Participant access.** Anonymous secure links by default (no account), workshop links, optional access codes, and sign-in where configured (members of the link's organisation). Links are unguessable, scoped to one version, revocable and expiring. Public clients receive neither database privileges nor internal simulation configuration; authorisation is narrow and enforced by the backend.
+- **Access controls.** Maximum sessions per link, maximum conversations in progress per link, link expiration, workshop admission requirements and restart allowances per link; protection against automated abuse.
+- **Branding.** Per organisation: logo, display name, primary colour, welcome message and completion message. NGG is the default platform identity.
+- **Participant flow.** Open the link, read the introduction, review the participant role and privacy information, enter, converse, end, receive feedback when available, optionally retry. Participant URLs never expose creator interfaces.
+- **Privacy.** Pseudonymous participation (optional nickname), only necessary information collected, a clear statement of what facilitators see, retention per organisation (shorter than the platform's only) and deletion by the participant.
+
+Acceptance: the creator-to-participant lifecycle is tested end to end, including anonymous access, expired links, revocation, unauthorised data access, concurrent admission and version preservation; `npm run check` and the end-to-end tests pass. Design: ARCHITECTURE.md (section 5b, ADR-052 to ADR-057); operations: docs/MANUAL_ACTIONS.md (A14).

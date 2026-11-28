@@ -172,6 +172,8 @@ Phase 8 adds migration 9 (`20261130120000_ngg_simulation_evaluation.sql`). Again
 
 ### A13. Phase 9: Workshop Mode (open)
 
+**Push order now follows A14:** the Phase 9 and Phase 10 database commits are pushed together first (no deployment), then migrations 10 and 11 are applied, then both application commits are pushed together. Steps 4 to 8 below still apply.
+
 Phase 9 adds migration 10 (`20261201120000_ngg_simulation_workshops.sql`). As before, two commits: database and documentation (does not deploy), then the application (deploys the preview). **Apply migration 10 before pushing the application**: the workshop pages, the waiting room and the participant routes for workshop links use what it adds. Links that are not workshop links keep working without it.
 
 1. **Approve the push of the database and documentation commit.** It does not deploy.
@@ -182,6 +184,25 @@ Phase 9 adds migration 10 (`20261201120000_ngg_simulation_workshops.sql`). As be
 6. **Decision: database concurrency.** `ngg_simulation.app_limits` allows 8 active conversations for the service and per organisation, so larger workshops run in turns through the waiting room. To allow more, the project owner can run a reviewed update in the shared project, for example `update ngg_simulation.app_limits set max_concurrent_sessions = 30, max_concurrent_sessions_per_org = 30;` (NGG's own table, effective at once, reversible the same way). Check the shared project's capacity with its owner first. No change is made without your decision.
 7. **Controlled live pilot (needs approval for the run).** The load tests use simulated providers. A small pilot on the preview (3 facilitators as participants, about 18 conversation requests and 3 evaluations) is the only way to confirm the estimates; procedure in WORKSHOP_RUNBOOK.md, section 6. It was not run in Phase 9.
 8. **Content:** fictional or non-confidential only (decision B3).
+
+### A14. Phase 10: publishing, secure participant access and branding (open)
+
+Phase 10 adds migration 11 (`20261202120000_ngg_simulation_access.sql`), which requires migration 10. The local commits are ordered so that both database and documentation commits (Phase 9, then Phase 10) come before both application commits; pushing up to the Phase 10 database commit therefore deploys nothing.
+
+1. **Approve the push of the two database and documentation commits** (Phase 9 and Phase 10). They change only `supabase/` and documentation, so the deployment workflow does not run.
+2. **Apply migration 10, then migration 11**, each with the pre-check, both fingerprints and the verification (SUPABASE_TABLET_GUIDE.md, Part 9 steps 25-27, then Part 10 steps 28-30). Migration 11 adds one table (`organization_branding`) and ten functions, adds columns to NGG's own `participant_links` and `simulation_sessions`, changes no data and nothing outside schema `ngg_simulation`. The final verification should report "all eleven migrations recorded".
+3. **Approve the push of the two application commits** (Phase 9 and Phase 10). This deploys the preview. **Both migrations must be applied first:** from Phase 10 every participant link enters through `enter_link`, so without migration 11 no participant could start a conversation.
+4. **Decision: enable the daily retention job.** The Cron Trigger in `apps/api/wrangler.jsonc` is still commented out, so nothing is purged on a schedule: neither the platform's 180-day transcript retention nor an organisation's shorter one. The participant introduction now states the retention period, so the job should run before links are shared outside the team. Enabling it is a small configuration change that uses one of the account's five free Cron Triggers, costs nothing and deploys with a push; I have not made it without your approval. After deployment, the trigger should appear in the Cloudflare dashboard (the Worker's settings, under triggers).
+5. **First check after deployment** (fictional content only):
+   - As an organisation administrator, open Settings, "Branding and privacy": set a display name, a light colour (the page shows the darker shade used for buttons) and a welcome message, upload a small PNG logo, and optionally a shorter retention.
+   - Publish a fictional simulation and create a link with an access code and "concurrent conversations" set to 1. Copy the link and the code; neither is shown again.
+   - In a private browser window open the link: the organisation's logo, name and welcome message, and the privacy section with the retention period. Entering without the code is refused; with the code the conversation starts.
+   - In a second private window, the same link answers that it is full while the first conversation is active.
+   - End the first conversation and delete it from the feedback page; the page confirms the deletion.
+   - Unpublish the simulation: the link reports that the simulation is not available. Publish again (a new version) and create a new link to continue.
+6. **Decision: who may use sign-in links.** A sign-in link accepts any member of the link's organisation, including viewers. Participants sign in on the same page as creators, and their role decides what else they can open. Learner-only accounts would be a new role (Phase 11).
+7. **Optional: a challenge against automated abuse.** Links are unguessable, limited per link and session, and access codes lock after 20 failures. A visual challenge such as Cloudflare Turnstile (free) would need a site key and an account setting, and is not added without your approval.
+8. **Content and client data.** Fictional or non-confidential simulation content only (decision B3). Organisation names, logos and messages identify NGG's clients; enter them only with the client's agreement.
 
 ## B. Decisions still open
 

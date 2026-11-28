@@ -2,7 +2,7 @@
 
 Each phase ends with tests, lint, typecheck and build passing, updated docs/PROGRESS.md and docs/MANUAL_ACTIONS.md, and a commit. Work stops at the end of each phase for review. Nothing is pushed, deployed or created in external services without the developer's approval.
 
-The product owner redefined Phase 2 on 2026-11-26 as the design system and product experience, Phase 3 as the integration with an existing shared Supabase project, on 2026-11-27 Phase 4 as the complete no-code agent and simulation builder, Phase 5 as the zero-budget multi-provider AI gateway and Phase 6 as knowledge base management, on 2026-11-28 Phase 7 as the dynamic role-play engine, Phase 8 as independent, evidence-based pedagogical evaluation and Phase 9 as Workshop Mode with capacity planning. The phases that followed moved down accordingly. Phase numbers shown in the application's copy follow this table.
+The product owner redefined Phase 2 on 2026-11-26 as the design system and product experience, Phase 3 as the integration with an existing shared Supabase project, on 2026-11-27 Phase 4 as the complete no-code agent and simulation builder, Phase 5 as the zero-budget multi-provider AI gateway and Phase 6 as knowledge base management, on 2026-11-28 Phase 7 as the dynamic role-play engine, Phase 8 as independent, evidence-based pedagogical evaluation, Phase 9 as Workshop Mode with capacity planning and Phase 10 as publishing, secure participant access and organisational branding. The phases that followed moved down accordingly. Phase numbers shown in the application's copy follow this table.
 
 | Phase | Name                                                | Status                                                          |
 | ----- | --------------------------------------------------- | --------------------------------------------------------------- |
@@ -15,9 +15,10 @@ The product owner redefined Phase 2 on 2026-11-26 as the design system and produ
 | 7     | Role-play engine, publishing and participant links  | **Complete** (migration 8 applied 2026-11-28)                   |
 | 8     | Independent evidence-based evaluation               | **Complete** (migration 9 applied 2026-11-28)                   |
 | 9     | Workshop Mode, capacity planning, admission control | **Complete** (migration 10 to be applied to the shared project) |
-| 10    | Authoring depth and administration                  | Planned                                                         |
-| 11    | Learning analytics and usage management             | Planned                                                         |
-| 12    | Voice interaction (optional)                        | Planned                                                         |
+| 10    | Publishing, secure participant access and branding  | **Complete** (migration 11 to be applied after migration 10)    |
+| 11    | Authoring depth and administration                  | Planned                                                         |
+| 12    | Learning analytics and usage management             | Planned                                                         |
+| 13    | Voice interaction (optional)                        | Planned                                                         |
 
 ## Phase 1 - Foundation (complete)
 
@@ -71,7 +72,13 @@ Defined by the product owner on 2026-11-28 (SPEC.md section 19). Workshop config
 
 Not in this phase: invitations and enrolment, cohorts, and the access management screen for administrators (moved to Phase 10).
 
-## Phase 10 - Authoring depth and administration
+## Phase 10 - Publishing, secure participant access and organisational branding (complete)
+
+Defined by the product owner on 2026-11-28 (SPEC.md section 20). Link options (access code shown once with a salted hash stored and a lockout after repeated failures, sign-in for members of the organisation, conversations in progress per link, restarts per link); one database entry point for participants (`enter_link`) for plain and workshop links; unpublishing (versions retired, links stop admitting, started sessions continue); organisation branding (display name, logo stored in the database, accessible accent colour, welcome and completion messages) with NGG as the default; a privacy section on the participant introduction (who sees what, retention, deletion); pseudonymous nicknames; deletion of the conversation and feedback by the participant; a shorter retention per organisation (migration 11).
+
+Not in this phase: a challenge against automated abuse from an external service (for example Cloudflare Turnstile; it needs approval), participant accounts outside the organisation, and the access management screen for administrators (Phase 11).
+
+## Phase 11 - Authoring depth and administration
 
 Invitations and enrolment for workshops, cohorts, and the access management screen for administrators (moved from the former workshop phase).
 
@@ -79,10 +86,10 @@ Image uploads for covers and avatars to `ngg-simulation-assets` (registration, q
 
 More templates per category, version history and comparison, review and approval before publishing, and creator collaboration on drafts (live co-editing; Phase 4 detects concurrent saves). Design options carried over from the Phase 2 review: highlighting the quoted span inside a cited turn, observation-form headings and a printed-sheet header on the report, and completion state per editor tab.
 
-## Phase 11 - Learning analytics and usage management
+## Phase 12 - Learning analytics and usage management
 
 Scores by criterion and over time; cohort comparison; exports; usage and quota dashboards for administrators; inter-rater agreement between the evaluator and human reviewers. Replaces the Phase 2 sample analytics.
 
-## Phase 12 - Voice interaction (optional)
+## Phase 13 - Voice interaction (optional)
 
 Browser speech input and output. Hebrew support in browser speech APIs varies by browser and operating system, so this will be validated on NGG's target devices before it is committed.

@@ -4,12 +4,12 @@
 -- =============================================================================
 select item, result, detail
 from (
-  select 1 as ord, 'all ten migrations recorded' as item,
+  select 1 as ord, 'all eleven migrations recorded' as item,
          case when (select count(*) from ngg_simulation.schema_migrations
                     where version in ('20261126120000', '20261126120100', '20261126120200',
                                       '20261126120300', '20261126120400', '20261127120000',
                                       '20261128120000', '20261129120000', '20261130120000',
-                                      '20261201120000')) = 10 then 'ok' else 'CHECK' end as result,
+                                      '20261201120000', '20261202120000')) = 11 then 'ok' else 'CHECK' end as result,
          (select string_agg(version, ', ' order by version) from ngg_simulation.schema_migrations) as detail
   union all
   select 2, 'row level security on every NGG table',

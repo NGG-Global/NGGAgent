@@ -18,7 +18,7 @@ Workshop Mode needs migration 10 in the shared Supabase project (MANUAL_ACTIONS.
    - **Request budget.** Use the button "From the estimate"; it covers every conversation message, every feedback and the expected retries.
 3. **Read the capacity estimate** beside the form. It separates configured, observed, measured and estimated figures. If it says "exceeds capacity", read the binding limit and the warnings and change the plan (fewer at once, a smaller group, another day) rather than hoping it works. The estimate is conservative but not a guarantee.
 4. **Check the AI providers page** (administrators): all providers healthy, the kill switch off, today's remaining requests.
-5. **Create the participant link** on the workshop's dashboard and copy it at once: it is shown only once. Share it only with the workshop's participants. Creating a new link revokes the old one.
+5. **Create the participant link** on the workshop's dashboard and copy it at once: it is shown only once. Share it only with the workshop's participants. Creating a new link revokes the old one. Optionally add an access code (shown once with the link; show it in the room rather than sending it with the link) or require sign-in (members of the organisation only; participants without an account cannot enter).
 
 ## 2. Opening the workshop
 
@@ -69,7 +69,8 @@ None of the controls shortens a conversation that is already in progress.
 | Feedback says "could not be prepared"                           | That message, with "try again"                              | Wait a minute and use Prepare pending feedback with retry, or cancel the pending feedback and give feedback another way. Check the evaluation capacity decision (MANUAL_ACTIONS A12 step 6). |
 | The AI service was paused by an administrator                   | A waiting notice                                            | Ask the administrator; nothing is generated while it is paused.                                                                                                                              |
 | A participant lost the page or the connection                   | On return to the same link: the conversation or their place | Nothing; the session and the queue place are kept. On another device they join the end of the queue.                                                                                         |
-| The link was passed on outside the group                        | -                                                           | Create a new link (revokes the old one) and share it again. Conversations in progress continue.                                                                                              |
+| The link was passed on outside the group                        | -                                                           | Create a new link (revokes the old one) and share it again, with an access code if needed. Conversations in progress continue.                                                               |
+| Participants see "too many attempts with a wrong code"          | Their entry is refused for up to 15 minutes                 | Twenty wrong codes locked the code for everyone. Create a new link with a new code and share both again.                                                                                     |
 
 ## 6. Controlled live pilot (needs approval)
 

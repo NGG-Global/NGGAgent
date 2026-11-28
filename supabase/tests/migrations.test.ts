@@ -53,8 +53,8 @@ describe('migration safety on a shared project', () => {
   });
   afterAll(() => db.close());
 
-  it('applies all ten migrations as a non-superuser role, in order', async () => {
-    expect(migrationFiles()).toHaveLength(10);
+  it('applies all eleven migrations as a non-superuser role, in order', async () => {
+    expect(migrationFiles()).toHaveLength(11);
     const rows = await db.query<{ version: string }>(
       'select version from ngg_simulation.schema_migrations order by version',
     );
@@ -357,6 +357,7 @@ describe('single-transaction bundle', () => {
       '20261129120000_ngg_simulation_roleplay.sql',
       '20261130120000_ngg_simulation_evaluation.sql',
       '20261201120000_ngg_simulation_workshops.sql',
+      '20261202120000_ngg_simulation_access.sql',
     ]);
     for (const migration of upgradeMigrations()) {
       expect(readSql('bundle', upgradeFileName(migration))).toBe(buildUpgrade(migration));
@@ -415,7 +416,7 @@ describe('single-transaction bundle', () => {
       await db.exec(bundle);
       await db.exec('reset role');
       const rows = await db.query('select version from ngg_simulation.schema_migrations');
-      expect(rows).toHaveLength(10);
+      expect(rows).toHaveLength(11);
     } finally {
       await db.close();
     }

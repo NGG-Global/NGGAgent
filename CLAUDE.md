@@ -39,6 +39,7 @@ The Supabase project is shared with other applications. Read docs/SUPABASE_INTEG
 - Evaluator output is never trusted (Phase 8, `engines/evaluation.ts`): every quotation is verified word for word against the cited participant message, scores must be on the rubric's scale, and the overall result is computed in code (`overallResult`). A criterion without verified evidence is "not assessable"; never fill a gap with a score. Evaluations run as one coordinator job per session (`evaluation:<sessionId>`, shared by participant and creator paths); when no capacity is free the feedback is pending, never invented. Human reviews go through `review_session_evaluation` only (append-only history, base revision).
 - Published versions are read through their audience projection only (`participant_character_definition` for the character, `participant_evaluator_definition` for the evaluator). Participant responses never carry state variables, projections or prompts.
 - Participant turns are idempotent: keep the request key through retries and store the exchange with `record_turn`. While waiting for capacity, show a waiting notice, never invented character text.
+- Participants enter only through `enter_link` (Phase 10): access code, sign-in, link concurrency and workshop admission are checked there, under the session lock. Public link endpoints return learner-safe data only (no identifiers, configuration or counts); access codes and link tokens are shown once and stored as hashes.
 
 ## Design system (apps/web)
 
@@ -47,6 +48,7 @@ The Supabase project is shared with other applications. Read docs/SUPABASE_INTEG
 - Build screens from the existing components (`components/ui`, `conversation`, `charts`). One container style, the ruled white `Sheet`; never nest sheets or build card grids. No eyebrow labels above headings.
 - Creator and participant workspaces stay separate: participant screens use only learner-safe API data and never show creator controls, stance or provider details.
 - The NGG logo is used as supplied, only through `Wordmark` (on the plum rail, or on a plum tile on white). Never redraw, trace, recolour or stretch it, and never place it directly on a light surface.
+- Organisation branding appears on participant screens only, through the participant shell (logo, display name, accent tokens from `accentStyle`); creator screens stay NGG-branded. NGG stays named on branded participant pages.
 - Full-screen pages close with `BackLink`, not an X. Dialogs close with an explicit Cancel action.
 - Responsive hiding goes on a wrapper element, not on `Button`/`IconButton` (their own display class wins over a plain `hidden`).
 - Grid and flex children that hold tables or charts need `min-w-0`; tables go through `Table`, which scrolls inside its own region.
