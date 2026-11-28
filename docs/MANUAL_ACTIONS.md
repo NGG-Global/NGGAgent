@@ -170,7 +170,7 @@ Phase 8 adds migration 9 (`20261130120000_ngg_simulation_evaluation.sql`). Again
 7. **Real-model evaluation (optional, needs approval).** `NGG_BENCHMARK_APPROVED=yes npm run ai:benchmark -w @ngg/api -- evaluation` assesses the five fictional reference conversations with each configured free model (about 10 calls per model, plus at most one retry each) and writes a report for NGG reviewers. It was not run in this phase; it uses free quota and needs the keys and your approval for that run.
 8. **Content:** fictional or non-confidential only (decision B3). Scores are for learning and development, not personnel decisions; say so to workshop sponsors.
 
-### A13. Phase 9: Workshop Mode (open)
+### A13. Phase 9: Workshop Mode (migration 10 applied 2026-11-28; application push pending)
 
 **Push order now follows A14:** the Phase 9 and Phase 10 database commits are pushed together first (no deployment), then migrations 10 and 11 are applied, then both application commits are pushed together. Steps 4 to 8 below still apply.
 
@@ -185,13 +185,13 @@ Phase 9 adds migration 10 (`20261201120000_ngg_simulation_workshops.sql`). As be
 7. **Controlled live pilot (needs approval for the run).** The load tests use simulated providers. A small pilot on the preview (3 facilitators as participants, about 18 conversation requests and 3 evaluations) is the only way to confirm the estimates; procedure in WORKSHOP_RUNBOOK.md, section 6. It was not run in Phase 9.
 8. **Content:** fictional or non-confidential only (decision B3).
 
-### A14. Phase 10: publishing, secure participant access and branding (open)
+### A14. Phase 10: publishing, secure participant access and branding (migration 11 applied 2026-11-28; application push pending)
 
 Phase 10 adds migration 11 (`20261202120000_ngg_simulation_access.sql`), which requires migration 10. The local commits are ordered so that both database and documentation commits (Phase 9, then Phase 10) come before both application commits; pushing up to the Phase 10 database commit therefore deploys nothing.
 
-1. **Approve the push of the two database and documentation commits** (Phase 9 and Phase 10). They change only `supabase/` and documentation, so the deployment workflow does not run.
-2. **Apply migration 10, then migration 11**, each with the pre-check, both fingerprints and the verification (SUPABASE_TABLET_GUIDE.md, Part 9 steps 25-27, then Part 10 steps 28-30). Migration 11 adds one table (`organization_branding`) and ten functions, adds columns to NGG's own `participant_links` and `simulation_sessions`, changes no data and nothing outside schema `ngg_simulation`. The final verification should report "all eleven migrations recorded".
-3. **Approve the push of the two application commits** (Phase 9 and Phase 10). This deploys the preview. **Both migrations must be applied first:** from Phase 10 every participant link enters through `enter_link`, so without migration 11 no participant could start a conversation.
+1. **Approve the push of the two database and documentation commits** (Phase 9 and Phase 10): done 2026-11-28 (`016e102`); no deployment ran.
+2. **Apply migration 10, then migration 11**: done by the project owner on 2026-11-28. As planned: each with the pre-check, both fingerprints and the verification (SUPABASE_TABLET_GUIDE.md, Part 9 steps 25-27, then Part 10 steps 28-30). Migration 11 adds one table (`organization_branding`) and ten functions, adds columns to NGG's own `participant_links` and `simulation_sessions`, changes no data and nothing outside schema `ngg_simulation`. The final verification should report "all eleven migrations recorded".
+3. **Approve the push of the two application commits** (Phase 9 and Phase 10): approved 2026-11-28, but the push was refused because this session's GitHub access was rejected (HTTP 403). It goes out with the Phase 11 push once access is restored (A15, step 1). This deploys the preview. **Both migrations must be applied first:** from Phase 10 every participant link enters through `enter_link`, so without migration 11 no participant could start a conversation.
 4. **Decision: enable the daily retention job.** The Cron Trigger in `apps/api/wrangler.jsonc` is still commented out, so nothing is purged on a schedule: neither the platform's 180-day transcript retention nor an organisation's shorter one. The participant introduction now states the retention period, so the job should run before links are shared outside the team. Enabling it is a small configuration change that uses one of the account's five free Cron Triggers, costs nothing and deploys with a push; I have not made it without your approval. After deployment, the trigger should appear in the Cloudflare dashboard (the Worker's settings, under triggers).
 5. **First check after deployment** (fictional content only):
    - As an organisation administrator, open Settings, "Branding and privacy": set a display name, a light colour (the page shows the darker shade used for buttons) and a welcome message, upload a small PNG logo, and optionally a shorter retention.
@@ -203,6 +203,19 @@ Phase 10 adds migration 11 (`20261202120000_ngg_simulation_access.sql`), which r
 6. **Decision: who may use sign-in links.** A sign-in link accepts any member of the link's organisation, including viewers. Participants sign in on the same page as creators, and their role decides what else they can open. Learner-only accounts would be a new role (Phase 11).
 7. **Optional: a challenge against automated abuse.** Links are unguessable, limited per link and session, and access codes lock after 20 failures. A visual challenge such as Cloudflare Turnstile (free) would need a site key and an account setting, and is not added without your approval.
 8. **Content and client data.** Fictional or non-confidential simulation content only (decision B3). Organisation names, logos and messages identify NGG's clients; enter them only with the client's agreement.
+
+### A15. Phase 11: pilot readiness and production deployment (open)
+
+Phase 11 audited the implementation, fixed what the audit found, and prepared a production environment that is **not deployed**. There is no database migration. Full instructions: docs/DEPLOYMENT.md; findings: docs/SECURITY_REVIEW.md; what is verified: docs/RELEASE_REPORT.md.
+
+1. **Restore GitHub access (HUMAN ACTION).** Reconnect GitHub at https://claude.ai/customize/connectors?auth_start=github&auth_start_force=1&auth_start_org=c865c67a-8c44-43d0-ba45-f11a441ced7a (approve the NGG-Global organisation if asked), or check that the Claude GitHub App still has access to `NGGAgent`. Until then nothing can be pushed from this session.
+2. **Approve the push of the Phase 9, 10 and 11 application commits and the Phase 11 documentation commit.** The push changes `apps/` and **deploys the preview** (not production). It brings the security fixes: live rehearsals require a database-confirmed creator role, and participants' text never reaches Gemini.
+3. **Decision: Gemini for participants (recommendation: keep it out).** Gemini's unpaid terms allow Google to use content to improve its products, with human review, and ask that no personal information be sent; only paid services may be offered to users in the EEA, Switzerland or the UK. Phase 11 therefore routes participants' text to Groq and Workers AI only (creators' rehearsals may still use Gemini on the preview). This lowers participant capacity (docs/RELEASE_REPORT.md, section 6). Reversing it would be a reviewed code change and needs NGG's data-protection decision (B3).
+4. **Decision: the retention job (A14 step 4, still open).** Production enables the daily Cron Trigger; the preview still has none. Approve enabling it on the preview as well, or accept that preview test data is kept until production's job runs (it covers the shared database).
+5. **Decision: go ahead with a production pilot.** If yes, follow docs/DEPLOYMENT.md steps P1 to P11 in order. Human actions: account and billing checks (P2), migrations confirmed (P3), the GitHub environment `production` with required reviewers (P4), approving the run (P7), the Groq key on the production Worker (P8), the checks (P9) and administrator set-up (P10). Claude, after approval of each: pausing the preview's AI (P6), the `pilot-v1` tag (P7), the live Hebrew check (P9, V3).
+6. **Controlled live Hebrew check (needs approval for the run).** Prepared and tested in-process, not run: `NGG_LIVE_CHECK_APPROVED=yes NGG_PILOT_LINK=<link to a fictional simulation> npm run pilot:live-check -w @ngg/api`. About ten provider calls. Two NGG reviewers read the result.
+7. **Optional hardening (decisions):** a per-client rate limit needs a custom domain with a Cloudflare rate-limiting rule, or the Workers rate-limiting binding once its free-plan terms are verified (SECURITY_REVIEW.md, M1-M3); Cloudflare Turnstile on participant links (A14 step 7).
+8. **Deployment token expiry.** `CLOUDFLARE_API_TOKEN` was created on 2026-11-26 with a 30-day expiry; renew it before the pilot (DEPLOYMENT.md, P2 step 6).
 
 ## B. Decisions still open
 

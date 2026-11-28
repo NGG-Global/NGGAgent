@@ -4,7 +4,7 @@ A no-code platform for building, testing, publishing and running AI-powered conv
 
 The interface is Hebrew-first with native right-to-left layout, and is ready for further languages.
 
-> **Status: Phase 3 (shared Supabase integration) complete, not yet applied.** The database schema, access rules, storage policies and creator sign-in are implemented and tested locally; applying them to the shared Supabase project is a reviewed manual step ([docs/SUPABASE_INTEGRATION.md](docs/SUPABASE_INTEGRATION.md)). Demo mode works without any account. No real AI provider or deployment is connected yet. See [docs/PROGRESS.md](docs/PROGRESS.md).
+> **Status (2026-11-28): Phase 11 (pilot readiness audit) complete.** Verified for a limited, supervised pilot, not for enterprise production ([docs/RELEASE_REPORT.md](docs/RELEASE_REPORT.md)). The preview runs on Cloudflare Workers with the shared Supabase project and free-tier AI; a production environment is prepared but not deployed ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)). Demo mode works without any account. See [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Quick start
 
@@ -51,16 +51,23 @@ docs/         Setup, progress, manual actions and known limitations
 
 ## Documentation
 
-| Document                                               | Purpose                                                 |
-| ------------------------------------------------------ | ------------------------------------------------------- |
-| [SPEC.md](SPEC.md)                                     | Product specification and requirements                  |
-| [ARCHITECTURE.md](ARCHITECTURE.md)                     | System design, AI gateway, security model and decisions |
-| [ROADMAP.md](ROADMAP.md)                               | Delivery phases and exit criteria                       |
-| [CLAUDE.md](CLAUDE.md)                                 | Working rules for Claude Code in this repository        |
-| [docs/SETUP.md](docs/SETUP.md)                         | Local development setup                                 |
-| [docs/PROGRESS.md](docs/PROGRESS.md)                   | What is built, verified, mock-only or blocked           |
-| [docs/MANUAL_ACTIONS.md](docs/MANUAL_ACTIONS.md)       | Actions and decisions required from the developer       |
-| [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) | Free-tier constraints, technical limits and open risks  |
+| Document                                                     | Purpose                                                        |
+| ------------------------------------------------------------ | -------------------------------------------------------------- |
+| [SPEC.md](SPEC.md)                                           | Product specification and requirements                         |
+| [ARCHITECTURE.md](ARCHITECTURE.md)                           | System design, AI gateway, security model and decisions        |
+| [ROADMAP.md](ROADMAP.md)                                     | Delivery phases and exit criteria                              |
+| [CLAUDE.md](CLAUDE.md)                                       | Working rules for Claude Code in this repository               |
+| [docs/SETUP.md](docs/SETUP.md)                               | Local development setup                                        |
+| [docs/PROGRESS.md](docs/PROGRESS.md)                         | What is built, verified, mock-only or blocked                  |
+| [docs/MANUAL_ACTIONS.md](docs/MANUAL_ACTIONS.md)             | Actions and decisions required from the developer              |
+| [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md)       | Free-tier constraints, technical limits and open risks         |
+| [docs/RELEASE_REPORT.md](docs/RELEASE_REPORT.md)             | Pilot readiness: what is verified, capacity, open decisions    |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)                     | Production deployment, step by step, with human actions marked |
+| [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md)           | Security findings, fixes and accepted risks                    |
+| [docs/CAPACITY_PLANNING.md](docs/CAPACITY_PLANNING.md)       | Workshop capacity estimates and load tests                     |
+| [docs/WORKSHOP_RUNBOOK.md](docs/WORKSHOP_RUNBOOK.md)         | Running a workshop                                             |
+| [docs/AI_PROVIDERS.md](docs/AI_PROVIDERS.md)                 | AI providers: terms, limits and setup                          |
+| [docs/SUPABASE_INTEGRATION.md](docs/SUPABASE_INTEGRATION.md) | The shared Supabase project: design and procedures             |
 
 ## Principles
 

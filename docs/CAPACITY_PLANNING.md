@@ -1,10 +1,10 @@
 # Capacity planning for workshops
 
-Last updated: 2026-11-28, Phase 9.
+Last updated: 2026-11-28, Phase 11 (participants served by Groq and Workers AI only; load tests re-run, section 5.4).
 
 This document explains how NGG Simulation Studio estimates how many participants a workshop can serve on free-tier AI providers, which limits apply, what the load tests show, and what remains uncertain. It is written for the people who plan workshops and for the developers who maintain the estimator (`apps/api/src/workshops/capacity.ts`).
 
-**The short answer, with today's deployed configuration:** plan pilot workshops of up to **8 participants in conversation at the same time**. Feedback is the tightest resource: with today's evaluation ceiling, feedback for a six-message conversation cannot be prepared at all, and after the decision on that ceiling (MANUAL_ACTIONS A12 step 6) the conservative estimate is about **12–16 complete participations (conversation and feedback) a day** (about 28 nominal; the load tests reached 35 with simulated token counts). Larger groups are possible only in turns (the waiting room) and after the decisions in section 7. These figures are conservative estimates, not guarantees, and they have not been confirmed by a live pilot (section 6).
+**The short answer (Phase 11):** plan pilot workshops of up to **8 participants in conversation at the same time** and about **15 complete participations (conversation and feedback) a day** with the production configuration, which raises the feedback model's ceiling within Groq's published limits (docs/DEPLOYMENT.md, P2). The preview as deployed today cannot prepare feedback for a six-message conversation at all (section 3). Since Phase 11 participants' messages go only to Groq and Workers AI, so dialogue capacity is lower than Phase 9 estimated, and a day with more than about 30 participants also exceeds the free daily database queries (section 5.4). These figures are conservative estimates, not guarantees, and they have not been confirmed by a live pilot (section 6).
 
 ## 1. Four kinds of figures, never mixed
 
@@ -167,6 +167,26 @@ What the results show:
 6. **When daily allowances are used up, participants wait and nothing is invented.**
 7. **Database load grows with waiting.** Every waiting notice retry and every feedback check reloads the session: about 430 statements per participant at 10 participants, 900 at 30 and 2,200-3,600 at 50-100. Two workshops of 50 on one day would use Hyperdrive's 100,000 free daily queries (section 4).
 8. **Duplicate protection.** The load tests found that two copies of the same message, queued together for capacity, could both be sent to the model when two places freed at once; the participant saw one reply, but free quota was spent twice. The coordinator now never grants a request while a twin is queued or in flight (fixed and covered by a unit test; no duplicate generation in the final run).
+
+### 5.4 Re-run after the participant-text rule (Phase 11)
+
+Run on 2026-11-28 with the same scenarios, after participants' text was limited to providers that neither train on nor review it (Gemini serves creators' rehearsals only). All 16 scenarios passed every invariant (about 37 minutes).
+
+| Scenario (participants)        | Phase 9 complete | Phase 11 complete | Messages answered | Database queries (per participant) | Note                                                                                                                                                      |
+| ------------------------------ | ---------------- | ----------------- | ----------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Together, 10                   | 100%             | 100%              | 100%              | 4,351 (435)                        | Workers AI 56, Groq 120B 4, feedback 10                                                                                                                   |
+| Together, 20                   | 100%             | 100%              | 100%              | 13,559 (678)                       |                                                                                                                                                           |
+| Together, 30                   | 100%             | 100%              | 100%              | 27,910 (930)                       | 7 participants saw a waiting notice                                                                                                                       |
+| Together, 50                   | 70%              | 70%               | 100%              | 114,866 (2,297)                    | Feedback limit (35 a day); **above Hyperdrive's 100,000 queries a day**                                                                                   |
+| Together, 100                  | 16%              | 2%                | 78%               | 272,822 (2,728)                    | Workers AI's 300 calls used up; message p95 about 8 minutes                                                                                               |
+| Waiting room, 100 (20 at once) | 31%              | 0%                | 86%               | 371,457 (3,715)                    | Dialogue allowance used up (Workers AI 300, Groq 36); feedback "after most conversations end" never released while the queue kept 20 conversations active |
+
+What changed and what it means:
+
+1. **Up to 30 participants a day the result is unchanged**; Workers AI carries most messages and Groq the rest.
+2. **Beyond about 50 messages-heavy participants a day the dialogue allowance runs out** (Workers AI's 300 daily calls plus Groq's per-minute ceiling); Gemini no longer absorbs the overflow.
+3. **Database queries are a hard daily limit**: Hyperdrive's free plan allows 100,000 queries a day, which a 50-participant day already exceeds because every waiting notice and feedback check reloads the session. Keep pilot days well under 30 participants.
+4. **With a long waiting room, release feedback yourself**: the "after most conversations end" timing waits until active conversations drop to a quarter of the limit, which a full queue prevents; the facilitator's "release feedback" control (WORKSHOP_RUNBOOK.md) is needed.
 
 ### 5.3 What the load tests do not show
 

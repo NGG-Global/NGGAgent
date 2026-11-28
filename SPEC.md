@@ -224,3 +224,16 @@ Scope, as defined by the product owner on 2026-11-28: the path from a creator's 
 - **Privacy.** Pseudonymous participation (optional nickname), only necessary information collected, a clear statement of what facilitators see, retention per organisation (shorter than the platform's only) and deletion by the participant.
 
 Acceptance: the creator-to-participant lifecycle is tested end to end, including anonymous access, expired links, revocation, unauthorised data access, concurrent admission and version preservation; `npm run check` and the end-to-end tests pass. Design: ARCHITECTURE.md (section 5b, ADR-052 to ADR-057); operations: docs/MANUAL_ACTIONS.md (A14).
+
+## 21. Phase 11 scope and acceptance criteria (pilot readiness audit and deployment preparation)
+
+Scope, as defined by the product owner on 2026-11-28: an independent senior engineering, security and release review of the actual implementation, without relying on earlier completion reports.
+
+- **Functional audit** of the complete workflow: creator authentication, organisation management, agent creation, behaviour configuration, knowledge attachment, rubric creation, draft testing, publishing, participant access, conversation, evaluation, workshop admission controls and link revocation.
+- **Security audit**: exposed credentials and git history, authentication, authorisation, row level security and cross-tenant access, anonymous access, prompt injection and hidden instruction exposure (architectural separation rather than prompt secrecy), file uploads, document retrieval authorisation, XSS, CORS and CSRF, request abuse, distributed quota races, dependency vulnerabilities and confidential data in logs.
+- **Zero-budget audit** against current official pricing and free-tier pages for every enabled dependency, including model licensing, data handling terms, billing configuration and paid-fallback prevention; any feature that could require payment disabled.
+- **Deployment preparation** (Workers backend, Static Assets frontend, Supabase integration, environment configuration, secret bindings, migrations, Auth redirect URLs, CORS, health endpoints) and exact human instructions in docs/DEPLOYMENT.md. No public deployment or live change without explicit approval.
+- **Verification**: unit, integration and end-to-end tests, lint, type checking, production builds, screenshot-based visual QA, and a prepared, approval-gated live-provider Hebrew test.
+- **Release report** with verified and mock-only features, security findings, remaining bugs, infrastructure limits, measured capacity, unverified assumptions, the recommended pilot size and the manual deployment steps; the system is described as verified for a limited pilot only.
+
+Acceptance: docs/RELEASE_REPORT.md, docs/SECURITY_REVIEW.md and docs/DEPLOYMENT.md; `npm run check`, the end-to-end tests and `npm run test:load` pass.

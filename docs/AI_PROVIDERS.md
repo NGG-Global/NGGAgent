@@ -1,12 +1,13 @@
 # AI providers: terms, capacity and setup
 
-Last checked against official sources: **2026-11-27**. Free tiers, model lists and terms change often and without notice. Re-check every source in section 9 before enabling a provider, and again before each workshop season. Figures marked "estimate" are NGG's own working assumptions, not provider statements.
+Last checked against official sources: **2026-11-27**; free tiers, data terms and licences re-read on **2026-11-28** for the Phase 11 audit (docs/KNOWN_LIMITATIONS.md, section 3). Free tiers, model lists and terms change often and without notice. Re-check every source in section 9 before enabling a provider, and again before each workshop season. Figures marked "estimate" are NGG's own working assumptions, not provider statements.
 
 ## 1. Current state
 
 - The gateway, the shared capacity coordinator, the five provider adapters and the administrator page are built and tested. Keys for Groq, Gemini and OpenRouter are stored as Worker secrets (2026-11-27). The configuration in the repository sets `APP_MODE=live` with `AI_PROVIDER_ORDER=groq,workers-ai,gemini` (product owner's choice, 2026-11-27); it takes effect on the preview with the approved push that deploys it. OpenRouter is configured but not listed, so it is never called.
 - With live AI on, the gateway serves **participant sessions** from links (Phase 7, live dialogue priority, a daily budget per workshop or organisation), **creator rehearsals** in the builder and the **connection test** on the administrator page. Replies stream from providers that support it (Groq, Gemini); Workers AI replies arrive whole. Each turn is one call that returns the reply and the character's state line (ARCHITECTURE.md, section 4).
 - Only content classified `fictional` may reach any external provider. This is enforced in code (`apps/api/src/ai/catalog.ts`) and can only change through a reviewed code change after NGG's data-protection decision (MANUAL_ACTIONS B3).
+- **Participants' text goes only to Groq and Workers AI** (Phase 11, ARCHITECTURE.md ADR-058). Participants may type real details whatever the scenario says, and Gemini's unpaid terms allow product improvement and human review. Requests that carry participants' messages (turns and evaluations of participant sessions) are routed only to providers that neither train on nor review content; Gemini serves creators' rehearsals only, and production does not configure it.
 
 ## 2. Providers at a glance
 
@@ -45,7 +46,7 @@ Application-wide ceilings (zero-cost mode): 12 calls in flight across all provid
 - Free models (pages show input and output "Free of charge"): among them `gemini-3.8-flash`, `gemini-3.6-flash` and `gemini-3.5-flash-lite` (stable, 1,048,576-token context). `gemini-2.5-*` models are restricted and are rerouted from 1 December 2026; preview models are not approved.
 - **Limits are not published.** Google: "Rate limits are applied per project, not per API key", they "can be viewed in Google AI Studio", and "Specified rate limits are not guaranteed". Daily quotas reset at midnight Pacific time. Some free projects must complete phone verification first (`403 FREE_TIER_VERIFICATION_REQUIRED`).
 - **Data terms for unpaid use:** Google uses submitted content and responses "to provide, improve, and develop Google products"; "human reviewers may read, annotate, and process your API input and output"; "Do not submit sensitive, confidential, or personal information to the Unpaid Services." Abuse-monitoring copies are kept for 55 days. The terms also require users to be 18 or older, restrict use to business purposes, and allow **only paid services for applications offered to users in the EEA, Switzerland or the UK**. Israel is a supported region.
-- For these reasons Gemini is a separate privacy class. A conversation that started on Groq or Workers AI never moves to Gemini, and NGG's legal owner should confirm that the free tier is acceptable at all (MANUAL_ACTIONS B3).
+- For these reasons Gemini is a separate privacy class. A conversation that started on Groq or Workers AI never moves to Gemini, and since Phase 11 participants' text never reaches Gemini at all (creators' rehearsals only). The terms (effective 23 March 2026, re-read 2026-11-28) also allow only paid services for users in the EEA, Switzerland or the UK. NGG's legal owner should still confirm that the free tier is acceptable for rehearsals (MANUAL_ACTIONS B3).
 
 ### OpenRouter
 

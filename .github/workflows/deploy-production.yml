@@ -1,0 +1,82 @@
+# Deploys the pilot production Worker (env.production in apps/api/wrangler.jsonc): one Cloudflare
+# Worker serving the web app and /api on the same origin. docs/DEPLOYMENT.md explains every step.
+#
+# It NEVER runs on an ordinary push. It runs only:
+#   - when a tag named pilot-v* is pushed (each tag is a deliberate, approved release), or
+#   - manually (Actions > Deploy production > Run workflow) once this file is on the default branch.
+# The job uses the GitHub environment "production": add required reviewers to it (repository
+# Settings > Environments > production) so that every run waits for a person's approval.
+# Needs the repository secret CLOUDFLARE_API_TOKEN (the same token as the preview).
+name: Deploy production
+
+on:
+  push:
+    tags: ['pilot-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Check and deploy (production)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: production
+    steps:
+      - name: Require the Cloudflare token secret
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Add the repository secret CLOUDFLARE_API_TOKEN first (docs/DEPLOYMENT.md, step P2)."
+            exit 1
+          fi
+
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Checks (types, lint, format, migration safety, tests, builds)
+        run: npm run check
+
+      - name: Deploy to Cloudflare Workers (production)
+        id: deploy
+        working-directory: apps/api
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -o pipefail
+          npx wrangler deploy --env production 2>&1 | tee "$RUNNER_TEMP/deploy.log"
+          url=$(grep -Eo 'https://[a-z0-9.-]+\.workers\.dev' "$RUNNER_TEMP/deploy.log" | head -n 1)
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Check the live production Worker
+        env:
+          PRODUCTION_URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          test -n "$PRODUCTION_URL"
+          curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "$PRODUCTION_URL/api/health" > health.json
+          cat health.json
+          grep -q '"environment":"production"' health.json
+          curl -fsS --retry 3 "$PRODUCTION_URL/api/health/database" > database.json
+          cat database.json
+          curl -fsS --retry 3 -o /dev/null "$PRODUCTION_URL/"
+          # Demo routes are off in production.
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$PRODUCTION_URL/api/demo/simulations")" = "404"
+          echo "### Production deployed: $PRODUCTION_URL" >> "$GITHUB_STEP_SUMMARY"

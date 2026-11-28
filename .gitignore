@@ -16,6 +16,8 @@ dist/
 
 # Test output
 apps/api/benchmark/results/
+apps/api/pilot/results/
+apps/api/dist-production/
 apps/api/load/reports/
 coverage/
 playwright-report/

@@ -1,6 +1,6 @@
 # Supabase integration (shared project)
 
-Status: **designed, implemented and verified locally; nothing has been applied to the shared Supabase project.** Applying it is a manual, reviewed procedure (section 9) that needs the project owner's approval.
+Status (2026-11-28): **all eleven migrations are applied to the shared Supabase project** (1-5 on 2026-11-26/27, 6 on 2026-11-27, 7 to 11 on 2026-11-28), each manually, after review, between two catalogue fingerprints. Any further migration follows the same reviewed procedure (section 9); nothing here is ever applied automatically.
 
 NGG Simulation Studio uses an existing Supabase project that already serves other applications. The integration is built so that those applications are unaffected: everything NGG owns lives in its own schema, roles, buckets and named policies; authentication settings are not changed; and no project-wide privileged key is used.
 
