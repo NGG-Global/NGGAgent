@@ -34,7 +34,9 @@ export function ReportPage() {
     canRestart,
   } = useParticipantSession();
   usePageTitle(`${t('participant.report.title')} · ${simulation.title}`);
-  const seconds = useSecondsUntil(feedback.status === 'pending' ? feedback.nextCheckAt : null);
+  const seconds = useSecondsUntil(
+    feedback.status === 'pending' || feedback.status === 'deferred' ? feedback.nextCheckAt : null,
+  );
 
   // Back on this page after the conversation ended (a reload, a later visit): ask for the
   // feedback. The provider runs at most one request loop.
@@ -56,6 +58,37 @@ export function ReportPage() {
   );
 
   if (!evaluation) {
+    if (feedback.status === 'deferred') {
+      const reason = feedback.reason ?? 'facilitator';
+      return (
+        <section
+          aria-labelledby="feedback-deferred"
+          className="mx-auto max-w-xl space-y-3 py-12 text-center"
+          data-testid="feedback-deferred"
+        >
+          <h1 id="feedback-deferred" className="text-2xl font-semibold leading-9">
+            {t(`participant.report.deferred.${reason}.title`)}
+          </h1>
+          <p className="text-[15px] leading-7 text-ink-muted">
+            {t(`participant.report.deferred.${reason}.body`)}
+          </p>
+          {feedback.nextCheckAt !== null && (
+            <div className="flex justify-center pt-2">
+              <InlineSpinner
+                label={
+                  seconds !== null && seconds > 0
+                    ? t('participant.report.pendingNext', { seconds })
+                    : t('common.loading')
+                }
+              />
+            </div>
+          )}
+          {reason === 'cancelled' && practiceAgain && (
+            <div className="flex justify-center pt-2">{practiceAgain}</div>
+          )}
+        </section>
+      );
+    }
     if (feedback.status === 'pending' || (ended && feedback.status === 'none')) {
       return (
         <section

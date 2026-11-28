@@ -105,6 +105,10 @@ export const LinkPreviewSchema = z.strictObject({
   timeLimitMinutes: z.number().int().nullable(),
   /** This browser already has a session from this link that can be resumed or reviewed. */
   existingSession: z.strictObject({ status: z.enum(['active', 'ended', 'expired']) }).nullable(),
+  /** A workshop link: participants are admitted in order, within the workshop's limits. */
+  workshop: z
+    .strictObject({ state: z.enum(['not_started', 'open', 'paused', 'closed']) })
+    .nullable(),
 });
 export type LinkPreview = z.infer<typeof LinkPreviewSchema>;
 
@@ -186,7 +190,9 @@ export const TurnStreamEventSchema = z.discriminatedUnion('type', [
 export type TurnStreamEvent = z.infer<typeof TurnStreamEventSchema>;
 
 export const EvaluationJobStatusSchema = z.strictObject({
-  status: z.enum(['queued', 'running']),
+  /** `deferred`: a workshop prepares feedback later (`reason` says when). */
+  status: z.enum(['queued', 'running', 'deferred']),
   retryAfterMs: z.number().int().min(0),
+  reason: z.enum(['after_dialogue', 'facilitator', 'paused', 'cancelled']).optional(),
 });
 export type EvaluationJobStatus = z.infer<typeof EvaluationJobStatusSchema>;

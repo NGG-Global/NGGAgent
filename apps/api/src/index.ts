@@ -37,8 +37,17 @@ async function runRetention(env: Bindings): Promise<void> {
       const [redacted] = await connection.query<{ result: Record<string, number> }>(
         'select ngg_simulation.redact_report_evidence() as result',
       );
+      // Workshop waiting-room tickets, seven days after the workshop ends (migration 10).
+      const [tickets] = await connection.query<{ removed: number }>(
+        'select ngg_simulation.purge_workshop_tickets() as removed',
+      );
       console.warn(
-        JSON.stringify({ event: 'retention_completed', ...row?.result, ...redacted?.result }),
+        JSON.stringify({
+          event: 'retention_completed',
+          ...row?.result,
+          ...redacted?.result,
+          workshopTickets: Number(tickets?.removed ?? 0),
+        }),
       );
     } finally {
       await connection.close();

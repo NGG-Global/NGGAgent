@@ -1,5 +1,13 @@
 import { z } from 'zod';
 import {
+  AdmissionStatusSchema,
+  CapacityEstimateSchema,
+  CreatedWorkshopLinkSchema,
+  EvaluationProcessResultSchema,
+  WorkshopDashboardSchema,
+  WorkshopListSchema,
+  WorkshopSchema,
+  WorkshopVersionListSchema,
   AiAdminStatusSchema,
   ApiErrorCodeSchema,
   ApiErrorSchema,
@@ -36,6 +44,10 @@ import {
   TurnResponseSchema,
 } from '@ngg/shared';
 import type {
+  CapacityRequest,
+  CreateWorkshopRequest,
+  WorkshopConfig,
+  WorkshopControl,
   ApiErrorCode,
   CreateLinkRequest,
   CreateSimulationRequest,
@@ -386,15 +398,57 @@ async function errorFrom(response: Response): Promise<ApiRequestError> {
   );
 }
 
+const ws = (path = '') => `/api/studio/workshops${path}`;
+const wid = (id: string) => encodeURIComponent(id);
+
+/** Workshop Mode for facilitators (signed-in creators and organisation administrators). */
+export const workshopApi = {
+  versions: (signal?: AbortSignal) =>
+    request(ws('/versions'), WorkshopVersionListSchema, signalOnly(signal)),
+  list: (signal?: AbortSignal) => request(ws(), WorkshopListSchema, signalOnly(signal)),
+  get: (id: string, signal?: AbortSignal) =>
+    request(ws(`/${wid(id)}`), WorkshopSchema, signalOnly(signal)),
+  create: (body: CreateWorkshopRequest) => request(ws(), WorkshopSchema, post(body)),
+  update: (id: string, config: WorkshopConfig) =>
+    request(ws(`/${wid(id)}`), WorkshopSchema, put(config)),
+  /** An estimate for a configuration that is not saved yet. */
+  estimate: (body: CapacityRequest, signal?: AbortSignal) =>
+    request(ws('/estimate'), CapacityEstimateSchema, post(body, signal)),
+  estimateFor: (id: string, signal?: AbortSignal) =>
+    request(ws(`/${wid(id)}/estimate`), CapacityEstimateSchema, signalOnly(signal)),
+  /** A new participant link (replaces the previous one); its address is shown once. */
+  createLink: (id: string) =>
+    request(ws(`/${wid(id)}/link`), CreatedWorkshopLinkSchema, { method: 'POST' }),
+  control: (id: string, body: WorkshopControl) =>
+    request(ws(`/${wid(id)}/controls`), WorkshopSchema, post(body)),
+  dashboard: (id: string, signal?: AbortSignal) =>
+    request(ws(`/${wid(id)}/dashboard`), WorkshopDashboardSchema, signalOnly(signal)),
+  /** One step of facilitator-driven feedback processing. */
+  processEvaluations: (id: string, options: { retry?: boolean; signal?: AbortSignal } = {}) =>
+    request(
+      ws(`/${wid(id)}/evaluations/process${options.retry ? '?retry=1' : ''}`),
+      EvaluationProcessResultSchema,
+      { method: 'POST', ...(options.signal ? { signal: options.signal } : {}) },
+    ),
+};
+
 export const participantApi = {
   preview: (token: string, signal?: AbortSignal) =>
     request(`/api/links/${encodeURIComponent(token)}`, LinkPreviewSchema, signalOnly(signal)),
+  /**
+   * Starts (or resumes) the session. A workshop link may answer with the waiting room's status
+   * instead (202): the participant's place is kept by an HttpOnly cookie, and the caller asks
+   * again after `retryAfterMs`.
+   */
   start: (token: string) =>
     request(
       `/api/links/${encodeURIComponent(token)}/sessions`,
-      ParticipantSessionViewSchema,
+      z.union([ParticipantSessionViewSchema, AdmissionStatusSchema]),
       post({}),
     ),
+  /** Leaves a workshop's waiting room. */
+  leaveQueue: (token: string) =>
+    request(`/api/links/${encodeURIComponent(token)}/queue`, z.null(), { method: 'DELETE' }),
   session: (signal?: AbortSignal) =>
     request('/api/session', ParticipantSessionViewSchema, signalOnly(signal)),
   end: () => request('/api/session/end', ParticipantSessionViewSchema, { method: 'POST' }),

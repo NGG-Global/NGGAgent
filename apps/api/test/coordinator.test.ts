@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CoordinatorCore, MemoryCoordinatorStorage } from '../src/ai/coordinator/core';
+import { CoordinatorCore, MemoryCoordinatorStorage, percentile } from '../src/ai/coordinator/core';
 import type {
   Candidate,
   CoordinatorConfig,
@@ -356,6 +356,45 @@ describe('coordinator: idempotency, budgets and the kill switch', () => {
     ).toBe(1);
   });
 
+  it('never grants two queued twins of one request when capacity frees up', async () => {
+    const { core } = setup({
+      models: { 'groq:a': { provider: 'groq', limits: { rpm: 100, concurrency: 2 } } },
+    });
+    const busy = [
+      granted(await core.reserve(request({ sessionKey: 'other-1' }))),
+      granted(await core.reserve(request({ sessionKey: 'other-2' }))),
+    ];
+    // A double submission: both twins arrive while no capacity is free.
+    const twins = [
+      core.reserve(request({ requestKey: 'turn:s1:k1', waitMs: 2000 })),
+      core.reserve(request({ requestKey: 'turn:s1:k1', waitMs: 2000 })),
+    ];
+    await new Promise((resolve) => setTimeout(resolve, 20)); // both are in the queue now
+    // Two places free up at once.
+    for (const r of busy) {
+      await core.commit({ reservationId: r.reservationId, outcome: 'success', latencyMs: 1 });
+    }
+    const results = await Promise.all(twins);
+    expect(results.filter((r) => r.kind === 'granted')).toHaveLength(1);
+    const found = results.find((r) => r.kind === 'granted');
+    if (!found) throw new Error('one twin should be granted');
+    const winner = granted(found);
+    // While the first is in flight, a twin is never granted, even with capacity free.
+    expect((await core.reserve(request({ requestKey: 'turn:s1:k1', waitMs: 0 }))).kind).not.toBe(
+      'granted',
+    );
+    await core.commit({
+      reservationId: winner.reservationId,
+      outcome: 'success',
+      latencyMs: 1,
+      result: { text: 'answer' },
+    });
+    expect(await core.reserve(request({ requestKey: 'turn:s1:k1', waitMs: 0 }))).toMatchObject({
+      kind: 'cached',
+      result: { text: 'answer' },
+    });
+  });
+
   it('lets a duplicate proceed when the first attempt failed', async () => {
     const { core } = setup();
     const first = granted(await core.reserve(request({ requestKey: 'k' })));
@@ -389,6 +428,48 @@ describe('coordinator: idempotency, budgets and the kill switch', () => {
     const r = granted(await tiny.reserve(request()));
     await tiny.commit({ reservationId: r.reservationId, outcome: 'success', latencyMs: 1 });
     expect(await tiny.reserve(request())).toMatchObject({ reason: 'budget_exhausted' });
+  });
+
+  it('charges the total request budget of a workshop across days, and keeps it after a restart', async () => {
+    const { core, clock, storage } = setup();
+    const total = [{ key: 'workshop-total:w1', limit: 3 }];
+    for (let i = 0; i < 2; i += 1) {
+      const r = granted(await core.reserve(request({ totalBudgets: total, sessionKey: `s${i}` })));
+      await core.commit({ reservationId: r.reservationId, outcome: 'success', latencyMs: 1 });
+    }
+    // The total is cumulative: a new day does not reset it, unlike daily budgets.
+    clock.now += 26 * 60 * MINUTE;
+    const restarted = new CoordinatorCore(config(), storage, () => clock.now);
+    const third = granted(await restarted.reserve(request({ totalBudgets: total })));
+    await restarted.commit({
+      reservationId: third.reservationId,
+      outcome: 'success',
+      latencyMs: 1,
+    });
+    expect(await restarted.reserve(request({ totalBudgets: total }))).toMatchObject({
+      kind: 'denied',
+      reason: 'budget_exhausted',
+    });
+    // Other workshops and requests without a total budget are unaffected.
+    expect(
+      (await restarted.reserve(request({ totalBudgets: [{ key: 'workshop-total:w2', limit: 3 }] })))
+        .kind,
+    ).toBe('granted');
+    expect((await restarted.status()).totals).toContainEqual({
+      key: 'workshop-total:w1',
+      count: 3,
+    });
+  });
+
+  it('reports the median and 95th percentile latency of recent successful calls', async () => {
+    const { core } = setup();
+    for (const latencyMs of [100, 200, 300, 400, 5000]) {
+      const r = granted(await core.reserve(request({ sessionKey: `s${latencyMs}` })));
+      await core.commit({ reservationId: r.reservationId, outcome: 'success', latencyMs });
+    }
+    const model = (await core.status()).models.find((m) => m.modelKey === 'groq:a');
+    expect(model).toMatchObject({ latencyP50Ms: 300, latencyP95Ms: 5000 });
+    expect(percentile([], 50)).toBeNull();
   });
 
   it('fails closed with the kill switch, from the environment or at runtime', async () => {

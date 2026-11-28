@@ -43,7 +43,19 @@ export interface SessionContext {
   restartCount: number;
   maxRestarts: number;
   report: EvaluationResponse | null;
+  /** The workshop's cumulative request budget, charged by every AI request of the session. */
+  workshopBudget: { key: string; limit: number } | null;
 }
+
+/** The outcome of asking to join a workshop through its link. */
+export type AdmissionResult =
+  | { status: 'not_workshop' }
+  | { status: 'admitted'; sessionId: string; expiresAt: Date }
+  | { status: 'waiting' | 'paused' | 'not_started'; position: number }
+  | { status: 'closed' | 'full' };
+
+/** The key under which the coordinator counts a workshop's cumulative request budget. */
+export const workshopBudgetKey = (workshopId: string) => `workshop-total:${workshopId}`;
 
 export interface StoredExchange {
   learner: SessionMessage;
@@ -98,6 +110,22 @@ export class ParticipantRepository {
       return found;
     });
     const status = row?.status ?? 'not_found';
+    const workshop = await this.db.anonymous(async (sql) => {
+      const [found] = await sql.query<{ state: string | null }>(
+        `select ngg_simulation.workshop_link_state(decode($1, 'hex')) as state`,
+        [hash],
+      );
+      return found?.state ?? null;
+    });
+    const workshopState: LinkPreview['workshop'] =
+      workshop === null
+        ? null
+        : {
+            state:
+              workshop === 'open' || workshop === 'paused' || workshop === 'not_started'
+                ? workshop
+                : 'closed',
+          };
     let existingSession: LinkPreview['existingSession'] = null;
     if (credential && row?.link_id) {
       existingSession = await this.as(credential, async (sql, request) => {
@@ -109,17 +137,109 @@ export class ParticipantRepository {
       }).catch(() => null);
     }
     if (status !== 'ok')
-      return { status, simulation: null, timeLimitMinutes: null, existingSession };
+      return {
+        status,
+        simulation: null,
+        timeLimitMinutes: null,
+        existingSession,
+        workshop: workshopState,
+      };
     const simulation = PublicSimulationSchema.safeParse(row?.learner_brief);
     if (!simulation.success) {
-      return { status: 'unavailable', simulation: null, timeLimitMinutes: null, existingSession };
+      return {
+        status: 'unavailable',
+        simulation: null,
+        timeLimitMinutes: null,
+        existingSession,
+        workshop: workshopState,
+      };
     }
     return {
       status,
       simulation: simulation.data,
       timeLimitMinutes: row?.time_limit_minutes ?? null,
       existingSession,
+      workshop: workshopState,
     };
+  }
+
+  /**
+   * Asks to join through a link. For a workshop link the database admits in order of arrival
+   * within the workshop's limits, or keeps the participant's place (the ticket is an HttpOnly
+   * cookie; only its hash is stored). Other links answer `not_workshop`.
+   */
+  async admit(
+    linkToken: string,
+    ticketHash: string,
+    sessionHash: string,
+    alias: string | undefined,
+  ): Promise<AdmissionResult> {
+    const linkHash = await sha256Hex(linkToken);
+    const row = await this.db.anonymous(async (sql) => {
+      const [found] = await sql.query<{
+        status: string;
+        queue_position: number | null;
+        session_id: string | null;
+        expires_at: string | null;
+      }>(
+        `select * from ngg_simulation.workshop_admission(decode($1, 'hex'), decode($2, 'hex'), decode($3, 'hex'), $4)`,
+        [linkHash, ticketHash, sessionHash, alias ?? null],
+      );
+      return found;
+    });
+    switch (row?.status) {
+      case 'not_workshop':
+        return { status: 'not_workshop' };
+      case 'admitted':
+        if (!row.session_id || !row.expires_at) throw startError('unavailable');
+        return {
+          status: 'admitted',
+          sessionId: row.session_id,
+          expiresAt: new Date(row.expires_at),
+        };
+      case 'waiting':
+      case 'paused':
+      case 'not_started':
+        return { status: row.status, position: Number(row.queue_position ?? 1) };
+      case 'closed':
+      case 'full':
+        return { status: row.status };
+      default:
+        throw startError(row?.status ?? 'not_found');
+    }
+  }
+
+  /** A waiting participant leaves the workshop queue. */
+  async leaveQueue(ticketHash: string): Promise<void> {
+    await this.db.anonymous((sql) =>
+      sql.query(`select ngg_simulation.workshop_ticket_leave(decode($1, 'hex'))`, [ticketHash]),
+    );
+  }
+
+  /**
+   * Whether this participant's feedback may be prepared now (the workshop's evaluation timing
+   * and the facilitator's switches). Records when feedback was first requested.
+   */
+  async evaluationGate(credential: SessionCredential): Promise<{
+    allowed: boolean;
+    reason: 'immediate' | 'after_dialogue' | 'facilitator' | 'paused' | 'cancelled';
+  }> {
+    return this.as(credential, async (sql) => {
+      const [row] = await sql.query<{ allowed: boolean; reason: string }>(
+        'select * from ngg_simulation.participant_evaluation_gate()',
+      );
+      const reason = row?.reason;
+      return {
+        allowed: row?.allowed === true,
+        reason:
+          reason === 'after_dialogue' ||
+          reason === 'facilitator' ||
+          reason === 'paused' ||
+          reason === 'cancelled'
+            ? reason
+            : 'immediate',
+      };
+    });
   }
 
   async start(
@@ -168,12 +288,14 @@ export class ParticipantRepository {
       started_at: string;
       expires_at: string;
       workshop_id: string | null;
+      max_turns: number | null;
       engine_state: unknown;
       completion_reason: CompletionReason | null;
       outcome: SessionOutcome | null;
       restart_count: number;
     }>(
-      `select started_at, expires_at, workshop_id, engine_state, completion_reason, outcome, restart_count
+      `select started_at, expires_at, workshop_id, max_turns, engine_state, completion_reason, outcome,
+              restart_count
          from ngg_simulation.simulation_sessions where id = $1`,
       [request.sessionId],
     );
@@ -205,10 +327,23 @@ export class ParticipantRepository {
       transcript,
     });
     const completion = completionOf(request.status, session);
+    const [workshop] = await sql.query<{
+      workshop_id: string;
+      request_budget: number | null;
+      max_turns: number | null;
+    }>('select * from ngg_simulation.participant_workshop_budget()');
+    // A workshop session keeps the turn limit it was admitted with (never shortened later).
+    const sessionTurns = session.max_turns ?? workshop?.max_turns ?? null;
+    const versionTurns = definition.definition.advanced.maxTurns;
+    const maxTurns =
+      sessionTurns === null ? versionTurns : Math.min(sessionTurns, versionTurns ?? sessionTurns);
     return {
       request,
-      definition: definition.definition,
-      simulation: simulation.data,
+      definition: {
+        ...definition.definition,
+        advanced: { ...definition.definition.advanced, maxTurns },
+      },
+      simulation: { ...simulation.data, maxTurns: maxTurns ?? simulation.data.maxTurns },
       linkId: data.link_id ?? '',
       workshopId: session.workshop_id,
       transcript,
@@ -219,6 +354,10 @@ export class ParticipantRepository {
       restartCount: Number(session.restart_count),
       maxRestarts: Number(limits?.max_restarts_per_session ?? 0),
       report,
+      workshopBudget:
+        workshop && workshop.request_budget !== null
+          ? { key: workshopBudgetKey(workshop.workshop_id), limit: Number(workshop.request_budget) }
+          : null,
     };
   }
 
@@ -380,6 +519,7 @@ export class ParticipantRepository {
     transcript: SessionMessage[];
     completion: SessionCompletion | null;
     report: EvaluationResponse | null;
+    workshopBudget: { key: string; limit: number } | null;
   }> {
     return this.as(credential, async (sql, request) => {
       const [projection] = await sql.query<{ d: { evaluator?: unknown } | null }>(
@@ -414,10 +554,20 @@ export class ParticipantRepository {
         `select status, completion_reason, outcome from ngg_simulation.simulation_sessions where id = $1`,
         [request.sessionId],
       );
+      const [workshop] = await sql.query<{ workshop_id: string; request_budget: number | null }>(
+        'select workshop_id, request_budget from ngg_simulation.participant_workshop_budget()',
+      );
       return {
         request,
         definition: definition.definition,
         transcript,
+        workshopBudget:
+          workshop && workshop.request_budget !== null
+            ? {
+                key: workshopBudgetKey(workshop.workshop_id),
+                limit: Number(workshop.request_budget),
+              }
+            : null,
         completion: completionOf(request.status, session),
         report: readEvaluationReport(result?.report, {
           criteria: definition.definition.evaluation.criteria,

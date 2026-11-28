@@ -41,6 +41,8 @@ import { studioRoutes } from './routes/studio';
 import type { StudioServices } from './routes/studio';
 import { ParticipantRepository } from './participant/repository';
 import { participantRoutes } from './participant/routes';
+import { WorkshopRepository } from './workshops/repository';
+import { workshopRoutes } from './workshops/routes';
 import { rehearsalGateway } from './demo/rehearsal';
 import { PublishingRepository } from './studio/publishing';
 import { ResultsRepository } from './studio/results';
@@ -128,6 +130,7 @@ export function createApp(deps: AppDependencies = createDefaultDependencies()) {
     knowledge: KnowledgeRepository;
     storage: KnowledgeStorage;
     participants: ParticipantRepository;
+    workshops: WorkshopRepository;
   };
   const servicesByConfig = new WeakMap<AppConfig, Services>();
   const resolveServices = (c: Context<AppEnv>): Services | null => {
@@ -153,6 +156,7 @@ export function createApp(deps: AppDependencies = createDefaultDependencies()) {
         publishing: new PublishingRepository(database),
         results: new ResultsRepository(database),
         participants: new ParticipantRepository(database),
+        workshops: new WorkshopRepository(database),
         database,
         knowledge: new KnowledgeRepository(database),
         storage:
@@ -266,26 +270,37 @@ export function createApp(deps: AppDependencies = createDefaultDependencies()) {
     return c.json(result);
   });
   app.route('/api/auth', authRoutes(resolveSessions));
+  const resolveLive = async (c: Context<AppEnv>) => {
+    const ai = resolveAi(c);
+    const userId = c.get('userId');
+    if (!ai.gateway || !ai.coordinator || !userId) return null;
+    return { gateway: ai.gateway, coordinator: ai.coordinator, userKey: userId };
+  };
+  const resolveCreatorKnowledge = async (c: Context<AppEnv>) => {
+    // Knowledge as the signed-in creator (row level security applies).
+    const services = resolveServices(c);
+    const userId = c.get('userId');
+    return services && userId ? new PostgresKnowledgeRetriever(services.database, userId) : null;
+  };
   app.route(
-    '/api/studio',
-    studioRoutes(
-      resolveServices,
-      async (c) => {
-        const ai = resolveAi(c);
-        const userId = c.get('userId');
-        if (!ai.gateway || !ai.coordinator || !userId) return null;
-        return { gateway: ai.gateway, coordinator: ai.coordinator, userKey: userId };
-      },
-      async (c) => {
-        // Knowledge for rehearsals, as the signed-in creator (row level security applies).
+    '/api/studio/workshops',
+    workshopRoutes({
+      resolve: (c) => {
         const services = resolveServices(c);
-        const userId = c.get('userId');
-        return services && userId
-          ? new PostgresKnowledgeRetriever(services.database, userId)
+        return services?.results
+          ? {
+              sessions: services.sessions,
+              workshops: services.workshops,
+              results: services.results,
+            }
           : null;
       },
-    ),
+      resolveAi,
+      resolveLive,
+      resolveKnowledge: resolveCreatorKnowledge,
+    }),
   );
+  app.route('/api/studio', studioRoutes(resolveServices, resolveLive, resolveCreatorKnowledge));
   app.route(
     '/api',
     participantRoutes(

@@ -56,6 +56,8 @@ export interface GenerateOptions {
   /** Idempotency: duplicates of the same request reuse the first result. */
   requestKey?: string;
   budgetKeys?: readonly string[];
+  /** Cumulative budgets (a workshop's total request budget), see ReserveInput.totalBudgets. */
+  totalBudgets?: readonly { key: string; limit: number }[];
   preference?: ModelPreference;
   /** Client disconnect or caller cancellation. */
   signal?: AbortSignal;
@@ -197,6 +199,7 @@ export class AIGateway {
         sessionKey: options.sessionKey ?? 'anonymous',
         affinityKey: request.affinityKey,
         budgetKeys: options.budgetKeys ?? [],
+        totalBudgets: options.totalBudgets,
         candidates: candidates.map(({ modelKey, group, rank, inputTokens, outputTokens }) => ({
           modelKey,
           group,

@@ -191,6 +191,7 @@ export function LiveParticipantLayout() {
       token={token}
       simulation={simulation}
       initial={query.data.session}
+      workshop={query.data.preview.workshop ?? null}
     >
       <ParticipantShell badge={<SimulatedBadge />}>
         <PageSuspense>

@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
 import type {
+  AdmissionStatus,
   ConversationMessage,
   EvaluationResponse,
   PublicSimulation,
@@ -24,9 +25,14 @@ export interface ParticipantSession {
   evaluation: EvaluationResponse | null;
   /**
    * The feedback while it is not ready: being prepared (queued until AI capacity is free; the
-   * next check is at `nextCheckAt`), or could not be prepared. Never an invented report.
+   * next check is at `nextCheckAt`), held back by the workshop (`deferred`, with the reason),
+   * or could not be prepared. Never an invented report.
    */
-  feedback: { status: 'none' | 'pending' | 'failed' | 'ready'; nextCheckAt: number | null };
+  feedback: {
+    status: 'none' | 'pending' | 'deferred' | 'failed' | 'ready';
+    nextCheckAt: number | null;
+    reason?: FeedbackDeferral;
+  };
   busy: 'idle' | 'sending' | 'evaluating';
   error: ApiRequestError | null;
   /** Output from the deterministic demo provider, labelled as such. */
@@ -40,8 +46,20 @@ export interface ParticipantSession {
   /** When the conversation ends automatically (time limit), if it has one. */
   endsAt: string | null;
   canRestart: boolean;
-  /** Prepares the attempt (a live session is created on the server); false on failure. */
+  /**
+   * A workshop's waiting room, while the participant waits to be admitted (null otherwise).
+   * The provider asks again on its own; the conversation opens once a place is free.
+   */
+  admission: AdmissionStatus | null;
+  /** The workshop's admission state when the link was opened (null outside a workshop). */
+  workshop: { state: 'not_started' | 'open' | 'paused' | 'closed' } | null;
+  /**
+   * Prepares the attempt (a live session is created on the server). False on failure or while
+   * the participant waits in a workshop's waiting room (see `admission`).
+   */
   begin: () => Promise<boolean>;
+  /** Leaves a workshop's waiting room. */
+  leaveQueue: () => Promise<void>;
   send: (message: string) => Promise<boolean>;
   /** Ends the conversation if needed and starts preparing the feedback report. */
   end: () => Promise<boolean>;
@@ -49,6 +67,9 @@ export interface ParticipantSession {
   requestFeedback: (retry?: boolean) => void;
   restart: () => Promise<boolean>;
 }
+
+/** Why a workshop holds feedback back. */
+export type FeedbackDeferral = 'after_dialogue' | 'facilitator' | 'paused' | 'cancelled';
 
 export const ParticipantSessionContext = createContext<ParticipantSession | null>(null);
 

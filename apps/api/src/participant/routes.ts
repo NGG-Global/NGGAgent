@@ -8,6 +8,7 @@ import {
   StartSessionRequestSchema,
 } from '@ngg/shared';
 import type {
+  AdmissionStatus,
   AppMode,
   EvaluationJobStatus,
   ParticipantSessionView,
@@ -29,8 +30,13 @@ import type { AppEnv } from '../http/types';
 import { readJson } from '../http/validate';
 import { characterQuery, evaluatorQuery } from '../knowledge/retrieval';
 import type { RetrievedExcerpt } from '../knowledge/retrieval';
-import { newToken } from '../studio/publishing';
-import type { ParticipantRepository, SessionContext, SessionCredential } from './repository';
+import { newToken, sha256Hex } from '../studio/publishing';
+import type {
+  AdmissionResult,
+  ParticipantRepository,
+  SessionContext,
+  SessionCredential,
+} from './repository';
 
 export interface ParticipantServices {
   repository: ParticipantRepository;
@@ -49,7 +55,11 @@ export type ParticipantAiResolver = (
 ) => ParticipantAi;
 
 export const SESSION_COOKIE = 'ngg_participant';
+/** A workshop waiting-room ticket: only its hash is stored, so the cookie alone holds it. */
+export const TICKET_COOKIE = 'ngg_ticket';
+const TICKET_HOURS = 24;
 const KEY = /^[A-Za-z0-9-]{8,64}$/;
+const TICKET = /^[A-Za-z0-9_-]{43}$/;
 
 function readCredential(c: Context<AppEnv>): SessionCredential | null {
   const value = getCookie(c, SESSION_COOKIE);
@@ -72,6 +82,45 @@ function writeCredential(c: Context<AppEnv>, credential: SessionCredential, expi
     path: '/api',
     expires: expiresAt,
   });
+}
+
+function readTicket(c: Context<AppEnv>): string | null {
+  const value = getCookie(c, TICKET_COOKIE);
+  return value && TICKET.test(value) ? value : null;
+}
+
+function writeTicket(c: Context<AppEnv>, ticket: string): void {
+  setCookie(c, TICKET_COOKIE, ticket, {
+    httpOnly: true,
+    secure: new URL(c.req.url).protocol === 'https:',
+    sameSite: 'Strict',
+    path: '/api',
+    expires: new Date(Date.now() + TICKET_HOURS * 3_600_000),
+  });
+}
+
+/**
+ * How soon the waiting page asks again. Well inside the 90 seconds after which an absent
+ * participant stops counting as ahead in the queue; slower when nothing can move soon.
+ */
+function admissionStatus(
+  result: Exclude<AdmissionResult, { status: 'not_workshop' } | { status: 'admitted' }>,
+): AdmissionStatus {
+  switch (result.status) {
+    case 'waiting':
+      return {
+        status: 'waiting',
+        position: result.position,
+        retryAfterMs: Math.min(20_000, 4_000 + result.position * 250),
+      };
+    case 'paused':
+    case 'not_started':
+      return { status: result.status, position: result.position, retryAfterMs: 20_000 };
+    case 'full':
+      return { status: 'full', position: null, retryAfterMs: 30_000 };
+    case 'closed':
+      return { status: 'closed', position: null, retryAfterMs: 0 };
+  }
 }
 
 const excerptsOf = (excerpts: readonly RetrievedExcerpt[]): PromptExcerpt[] =>
@@ -144,6 +193,19 @@ export function participantRoutes(resolve: ParticipantResolver, resolveAi: Parti
     const repo = repository(c);
     const context = await repo.evaluatorContext(credential);
     if (context.report) return c.json(context.report);
+    // A workshop can hold feedback back (its evaluation timing or the facilitator's switches).
+    // Nothing is queued with the coordinator until the gate opens.
+    const gate = await repo.evaluationGate(credential);
+    if (!gate.allowed && gate.reason !== 'immediate') {
+      return c.json<EvaluationJobStatus>(
+        {
+          status: 'deferred',
+          reason: gate.reason,
+          retryAfterMs: gate.reason === 'cancelled' ? 0 : 30_000,
+        },
+        202,
+      );
+    }
     const jobId = evaluationJobId(context.request.sessionId);
     const evaluate = async () => {
       const learnerTexts = context.transcript
@@ -169,6 +231,7 @@ export function participantRoutes(resolve: ParticipantResolver, resolveAi: Parti
             priority: 'evaluation',
             sessionKey: `session:${context.request.sessionId}`,
             requestKey: `job:${jobId}`,
+            totalBudgets: context.workshopBudget ? [context.workshopBudget] : [],
             waitMs: 3000,
           },
         },
@@ -211,13 +274,43 @@ export function participantRoutes(resolve: ParticipantResolver, resolveAi: Parti
       const body = await readJson(c, StartSessionRequestSchema);
       const repo = repository(c);
       const secret = await newToken();
-      const started = await repo.start(token.data, body.alias || undefined, secret.hash);
+      const alias = body.alias || undefined;
+
+      // Workshop links admit through the waiting room, first come first served. The ticket
+      // cookie keeps the participant's place across reloads and reconnections.
+      let ticket = readTicket(c);
+      let ticketHash: string;
+      if (ticket) {
+        ticketHash = await sha256Hex(ticket);
+      } else {
+        const fresh = await newToken();
+        ticket = fresh.token;
+        ticketHash = fresh.hash;
+      }
+      const admission = await repo.admit(token.data, ticketHash, secret.hash, alias);
+      let started: { sessionId: string; expiresAt: Date };
+      if (admission.status === 'not_workshop') {
+        started = await repo.start(token.data, alias, secret.hash);
+      } else if (admission.status === 'admitted') {
+        writeTicket(c, ticket);
+        started = admission;
+      } else {
+        if (admission.status !== 'closed') writeTicket(c, ticket);
+        return c.json<AdmissionStatus>(admissionStatus(admission), 202);
+      }
       const credential = { sessionId: started.sessionId, token: secret.token };
       writeCredential(c, credential, started.expiresAt);
       return c.json(
         view(await repo.load(credential), 'none', c.get('config').mode !== 'live'),
         201,
       );
+    })
+    .delete('/links/:token/queue', async (c) => {
+      requireSameSite(c);
+      const ticket = readTicket(c);
+      if (ticket) await repository(c).leaveQueue(await sha256Hex(ticket));
+      deleteCookie(c, TICKET_COOKIE, { path: '/api' });
+      return c.body(null, 204);
     })
     .get('/session', async (c) => {
       const credential = requireCredential(c);
@@ -319,6 +412,7 @@ export function participantRoutes(resolve: ParticipantResolver, resolveAi: Parti
               priority: 'dialogue',
               sessionKey: `session:${context.request.sessionId}`,
               budgetKeys: [budget],
+              totalBudgets: context.workshopBudget ? [context.workshopBudget] : [],
               requestKey: `turn:${context.request.sessionId}:${requestKey}`,
               // Deliberately no client signal: a turn whose connection drops still completes
               // and is stored, so the retry with the same key returns it (resume after an
@@ -426,6 +520,7 @@ export function participantRoutes(resolve: ParticipantResolver, resolveAi: Parti
       // Lets a shared device drop the session cookie; the session itself stays as a record.
       requireSameSite(c);
       deleteCookie(c, SESSION_COOKIE, { path: '/api' });
+      deleteCookie(c, TICKET_COOKIE, { path: '/api' });
       return c.body(null, 204);
     });
 }

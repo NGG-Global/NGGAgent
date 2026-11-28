@@ -1,20 +1,97 @@
-import { Clock, RotateCcw } from 'lucide-react';
-import { useState } from 'react';
+import { Clock, LogOut, RotateCcw, Users } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import type { AdmissionStatus } from '@ngg/shared';
 import { Link, useNavigate } from 'react-router';
 import { Avatar } from '../../components/ui/Avatar';
 import { Button } from '../../components/ui/Button';
 import { Notice } from '../../components/ui/Notice';
+import { InlineSpinner } from '../../components/ui/States';
 import { useI18n } from '../../i18n/context';
 import { usePageTitle } from '../../lib/use-page-title';
 import { useParticipantSession } from './session-context';
 
+/**
+ * A workshop's waiting room: the participant's place and what happens next, in plain words.
+ * The provider asks the server again on its own; the conversation opens when a place is free.
+ */
+function WaitingRoom({ admission, onLeave }: { admission: AdmissionStatus; onLeave: () => void }) {
+  const { t } = useI18n();
+  const moving = admission.retryAfterMs > 0;
+  return (
+    <section
+      aria-labelledby="waiting-room"
+      className="mt-8 max-w-[65ch] rounded-sheet border border-rule p-5"
+      data-testid="waiting-room"
+    >
+      <div className="flex items-start gap-3">
+        <Users aria-hidden="true" className="mt-1 size-5 shrink-0 text-plum-500" />
+        <div className="min-w-0 space-y-2">
+          <h2 id="waiting-room" className="text-base font-semibold">
+            {t(`participant.live.queue.title.${admission.status}`)}
+          </h2>
+          <p role="status" className="text-[15px] leading-7">
+            {admission.position !== null && moving && (
+              <strong className="me-1 font-semibold">
+                {admission.position === 1
+                  ? t('participant.live.queue.next')
+                  : t('participant.live.queue.position', { position: admission.position })}
+                .
+              </strong>
+            )}
+            {t(`participant.live.queue.body.${admission.status}`)}
+          </p>
+          {moving && (
+            <p className="text-sm leading-6 text-ink-muted">
+              {t('participant.live.queue.keepOpen')}
+            </p>
+          )}
+          {moving && (
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <InlineSpinner label={t('participant.live.queue.checking')} />
+              <Button size="sm" variant="ghost" onClick={onLeave}>
+                <LogOut aria-hidden="true" className="size-4" />
+                {t('participant.live.queue.leave')}
+              </Button>
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function IntroPage() {
   const { t } = useI18n();
   const navigate = useNavigate();
-  const { simulation, started, evaluation, restart, begin, canRestart, error } =
-    useParticipantSession();
+  const {
+    simulation,
+    started,
+    evaluation,
+    restart,
+    begin,
+    canRestart,
+    error,
+    admission,
+    workshop,
+    leaveQueue,
+  } = useParticipantSession();
   const [starting, setStarting] = useState(false);
+  const [left, setLeft] = useState(false);
   usePageTitle(simulation.title);
+
+  // Admitted from the waiting room: the conversation opens without another click.
+  const waited = useRef(false);
+  useEffect(() => {
+    if (admission) waited.current = true;
+    else if (waited.current && started) {
+      waited.current = false;
+      navigate('conversation');
+    }
+  }, [admission, started, navigate]);
+  const workshopNote =
+    !started && !admission && workshop && workshop.state !== 'open'
+      ? t(`participant.live.workshopState.${workshop.state}`)
+      : null;
 
   return (
     <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]">
@@ -68,6 +145,25 @@ export function IntroPage() {
         <Notice tone="info" className="mt-8 max-w-[65ch]">
           {t('participant.intro.privacy')}
         </Notice>
+        {workshopNote && (
+          <Notice tone="info" className="mt-4 max-w-[65ch]">
+            {workshopNote}
+          </Notice>
+        )}
+        {left && !admission && (
+          <Notice tone="info" className="mt-4 max-w-[65ch]">
+            {t('participant.live.queue.left')}
+          </Notice>
+        )}
+        {admission && (
+          <WaitingRoom
+            admission={admission}
+            onLeave={() => {
+              setLeft(true);
+              void leaveQueue();
+            }}
+          />
+        )}
         {error && (
           <Notice tone="error" className="mt-4 max-w-[65ch]">
             {t(`errors.${error.code}`)}
@@ -79,12 +175,13 @@ export function IntroPage() {
             <Button asChild variant="primary">
               <Link to="report">{t('participant.report.title')}</Link>
             </Button>
-          ) : (
+          ) : admission ? null : (
             <Button
               variant="primary"
               loading={starting}
               onClick={async () => {
                 setStarting(true);
+                setLeft(false);
                 const ready = await begin();
                 setStarting(false);
                 if (ready) navigate('conversation');

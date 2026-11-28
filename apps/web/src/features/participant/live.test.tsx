@@ -21,6 +21,7 @@ const preview = (overrides: Partial<LinkPreview> = {}): LinkPreview => ({
   simulation,
   timeLimitMinutes: null,
   existingSession: null,
+  workshop: null,
   ...overrides,
 });
 
@@ -284,6 +285,100 @@ describe('live participant session (link)', () => {
     expect(screen.queryByRole('button', { name: BADGE })).not.toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'התחלת השיחה' }));
     expect(await screen.findByRole('button', { name: BADGE })).toBeInTheDocument();
+  });
+
+  it('keeps the participant in a workshop waiting room with their place, then opens the conversation', async () => {
+    let calls = 0;
+    stubFetch({
+      ...health,
+      [`GET /api/links/${TOKEN}`]: { body: preview() },
+      [`POST /api/links/${TOKEN}/sessions`]: () => {
+        calls += 1;
+        return calls === 1
+          ? json({ status: 'waiting', position: 2, retryAfterMs: 50 }, 202)
+          : calls === 2
+            ? json({ status: 'waiting', position: 1, retryAfterMs: 50 }, 202)
+            : json(view(), 201);
+      },
+    });
+    const { router } = renderApp(`/join/${TOKEN}`);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'התחלת השיחה' }));
+    const room = await screen.findByTestId('waiting-room');
+    expect(room).toHaveTextContent('ממתינים לפינוי מקום');
+    expect(room).toHaveTextContent(/מקום בתור: 2|הבאים בתור/);
+    expect(screen.queryByRole('button', { name: 'התחלת השיחה' })).not.toBeInTheDocument();
+    // No character text while waiting: only the opening line from the brief.
+    await waitFor(
+      () => expect(router.state.location.pathname).toBe(`/join/${TOKEN}/conversation`),
+      {
+        timeout: 3000,
+      },
+    );
+    expect(calls).toBe(3);
+  });
+
+  it('tells the participant plainly when workshop entry has closed, and stops asking', async () => {
+    let calls = 0;
+    stubFetch({
+      ...health,
+      [`GET /api/links/${TOKEN}`]: { body: preview({ workshop: { state: 'open' } }) },
+      [`POST /api/links/${TOKEN}/sessions`]: () => {
+        calls += 1;
+        return json({ status: 'closed', position: null, retryAfterMs: 0 }, 202);
+      },
+    });
+    renderApp(`/join/${TOKEN}`);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'התחלת השיחה' }));
+    expect(await screen.findByText('הכניסה לסדנה נסגרה')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'יציאה מהתור' })).not.toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(calls).toBe(1);
+  });
+
+  it('lets a waiting participant leave the queue', async () => {
+    const fetchMock = stubFetch({
+      ...health,
+      [`GET /api/links/${TOKEN}`]: { body: preview({ workshop: { state: 'paused' } }) },
+      [`POST /api/links/${TOKEN}/sessions`]: () =>
+        json({ status: 'paused', position: 3, retryAfterMs: 20_000 }, 202),
+      [`DELETE /api/links/${TOKEN}/queue`]: () => new Response(null, { status: 204 }),
+    });
+    renderApp(`/join/${TOKEN}`);
+    const user = userEvent.setup();
+    expect(await screen.findByText(/הכניסה לסדנה מושהית כרגע/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'התחלת השיחה' }));
+    expect(await screen.findByText('הכניסה מושהית זמנית')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'יציאה מהתור' }));
+    expect(await screen.findByText(/יצאת מהתור/)).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(
+        ([url, init]) => String(url).endsWith('/queue') && init?.method === 'DELETE',
+      ),
+    ).toBe(true);
+    expect(screen.getByRole('button', { name: 'התחלת השיחה' })).toBeInTheDocument();
+  });
+
+  it('explains feedback a workshop holds back, and says when it will not come', async () => {
+    let calls = 0;
+    stubFetch({
+      ...health,
+      [`GET /api/links/${TOKEN}`]: { body: preview({ existingSession: { status: 'ended' } }) },
+      'GET /api/session': { body: ended },
+      'POST /api/session/evaluation': () => {
+        calls += 1;
+        return calls === 1
+          ? json({ status: 'deferred', reason: 'facilitator', retryAfterMs: 30_000 }, 202)
+          : json({ status: 'deferred', reason: 'cancelled', retryAfterMs: 0 }, 202);
+      },
+    });
+    renderApp(`/join/${TOKEN}/report`);
+    expect(
+      await screen.findByRole('heading', { name: 'המשוב יוכן בהמשך הסדנה' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('overall-score')).not.toBeInTheDocument();
+    expect(calls).toBe(1);
   });
 
   it('offers to continue an existing session after a reload', async () => {
