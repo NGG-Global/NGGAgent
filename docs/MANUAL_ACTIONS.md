@@ -135,23 +135,23 @@ Still open:
 3. **Reviewer scores**: two NGG reviewers score the benchmark reports (table at the end of each report).
 4. **Benchmark access, when no longer needed**: delete the Groq and Gemini keys saved for the benchmark in the cloud environment's settings, and remove the two Workers AI rows from the Cloudflare token if it should stay minimal. The deployed Worker needs neither.
 
-### A10. Phase 6: knowledge bases (before approving the Phase 6 push)
+### A10. Phase 6: knowledge bases (database done 2026-11-28; application push pending)
 
 The Phase 6 code reads new tables, so the database comes first. Phase 6 is in two commits: the database and documentation commit (does not deploy: it changes nothing under `apps/` or `packages/`) and the application commit (deploys).
 
-1. **Approve the push of the database commit.** It puts the migration file on GitHub, where the tablet guide links to it. The preview does not change.
-2. **Migration 7:** fingerprint, apply `supabase/bundle/upgrade_20261128120000_knowledge.sql`, verify, fingerprint again (SUPABASE_TABLET_GUIDE.md, steps 16-18). Nothing outside schema `ngg_simulation` changes. The storage bucket needs no change: Phase 6 accepts the types it already allows (PDF, Word, text, Markdown). PowerPoint was left out by the product owner on 2026-11-27.
+1. **Approve the push of the database commit:** done 2026-11-28 (`8ebe61c`, no deployment).
+2. **Migration 7:** applied by the project owner on 2026-11-28 (pre-check, fingerprint, upgrade, verification, second fingerprint; SUPABASE_TABLET_GUIDE.md, steps 16-18). The storage bucket needs no change: Phase 6 accepts the types it already allows (PDF, Word, text, Markdown). PowerPoint was left out by the product owner on 2026-11-27.
 3. **Then approve the push of the application commit.** It deploys the preview: signed-in creators get the knowledge base pages, uploads to private storage, test search, and retrieval in builder rehearsals.
 4. **Content:** upload only fictional or non-confidential documents until NGG's privacy review approves more (decision B3). The upload dialogs require this confirmation.
 
 The Gemini Flash-Lite limits (`ef62894`) were pushed on their own on 2026-11-27; they change only the model ceilings.
 
-### A11. Phase 7: role-play engine, publishing and participant links (after A10)
+### A11. Phase 7: role-play engine, publishing and participant links (database done 2026-11-28; application push pending)
 
 Phase 7 builds on Phase 6 and adds migration 8. Like Phase 6, it is in two commits: database and documentation (does not deploy), then the application (deploys). The order for both phases:
 
-1. **Approve the push of the Phase 6 and Phase 7 database commits** (they do not deploy). The migration files are then on GitHub for the tablet guide.
-2. **Apply migration 7, then migration 8**, each with its fingerprint, verification and second fingerprint (SUPABASE_TABLET_GUIDE.md, steps 16-21). Nothing outside schema `ngg_simulation` changes.
+1. **Approve the push of the Phase 6 and Phase 7 database commits:** done 2026-11-28 (`8ebe61c`, `5ed929d`; no deployment).
+2. **Apply migration 7, then migration 8:** done by the project owner on 2026-11-28, with the pre-check, both fingerprints and the verification (SUPABASE_TABLET_GUIDE.md, steps 16-21).
 3. **Approve the push of the application commits.** It deploys the preview with the knowledge base pages, the new role-play engine (rehearsals and participant sessions), publishing and participant links.
 4. **First live check.** Publish a fictional simulation, create a link, open it in a private browser window, and run a short conversation. Expect the opening message at once, then streamed replies. Revoke the link afterwards.
 5. **Capacity.** Each live turn sends about 4,000-5,000 tokens with the current prompt. At the NGG ceiling for Groq's gpt-oss-120b (5,500 tokens per minute) that is about one turn per minute; Gemini Flash-Lite (125,000 per minute) and Workers AI carry workshop load. Review the provider order before a workshop (AI providers page).

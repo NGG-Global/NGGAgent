@@ -36,7 +36,7 @@ Applied to the shared project by its owner on 2026-11-26/27 (docs/PROGRESS.md).
 
 One generic, versioned simulation definition (general, character, scenario, behaviour, knowledge, evaluation, advanced) edited in a full-screen builder with progressive disclosure and Hebrew guidance; semantic behaviour rules and gradual disclosure compiled into the character's instructions; evaluator settings (observable behaviours, weights, scoring anchors, critical mistakes, qualitative-only mode) compiled into a separate evaluator prompt; create, edit, duplicate, archive and restore; autosave with revisions, conflict detection and unsaved-change protection; validation with a readiness list; participant preview and rehearsal of unsaved drafts with the mock provider; versioned JSON import and export; three fictional Hebrew templates; persistence in `ngg_simulation.simulation_drafts` (migration 6) for signed-in creators and in the browser in demo mode.
 
-**Not applied yet:** migration 6 must be applied to the shared project before this phase is deployed to the preview (docs/MANUAL_ACTIONS.md, A6).
+Migration 6 was applied to the shared project on 2026-11-27 (docs/MANUAL_ACTIONS.md, A6).
 
 ## Phase 5 - Live AI gateway (complete)
 
@@ -48,7 +48,7 @@ Redefined by the product owner on 2026-11-27 as a secure, zero-budget, multi-pro
 
 Redefined by the product owner on 2026-11-27 (SPEC.md section 16). Reusable, organisation-scoped knowledge bases: create, rename, archive; PDF, Word, text and Markdown files read in the browser (PowerPoint left out by the product owner) (pdf.js, fflate) and validated, normalised and chunked by the API; manual text; extraction status, errors and warnings; scanned PDFs identified as needing OCR (no paid OCR); text preview and correction as new versions; file metadata and version history; originals in the private bucket, uploaded as the creator; quotas, retention and permanent deletion. Retrieval: PostgreSQL full-text search with Hebrew normalisation (niqqud, final letters, prefixes, plural endings), meaningful chunks, strict context budgets per audience, source and version metadata, behind a retriever interface ready for vector search. Character and evaluator knowledge stay separate, and documents reach the models only as labelled reference data. Builder rehearsals use it.
 
-**Not applied yet:** migration 7 must be applied to the shared project before this phase is deployed (docs/MANUAL_ACTIONS.md, A10).
+Migration 7 was applied to the shared project on 2026-11-28 (docs/MANUAL_ACTIONS.md, A10).
 
 **Moved:** image uploads for covers and avatars (previously listed with the knowledge base) are not part of the Phase 6 definition; they move to Phase 8.
 
@@ -56,7 +56,7 @@ Redefined by the product owner on 2026-11-27 (SPEC.md section 16). Reusable, org
 
 Redefined by the product owner on 2026-11-28 (SPEC.md section 17); publishing and participant links included the same day. Server-side prompt compiler with non-overridable platform rules; dialogue and state in one model call with server validation; five configurable state variables and automatic completion (definition schema version 2, with an upgrade for version 1 drafts and exports); bounded history with session notes; streaming with held-back state line, canary and copied rules; publishing a draft as an immutable version with audience-separated projections; participant links (create, copy once, revoke); persisted, resumable participant sessions with idempotent turns, restart and a feedback report; knowledge retrieval for participant sessions scoped to the version and the audience; creators see the state in rehearsals. Deterministic behaviour tests and a real-model behaviour benchmark run only with approval.
 
-**Not applied yet:** migrations 7 and 8 must be applied to the shared project before this phase is deployed (docs/MANUAL_ACTIONS.md, A10 and A11).
+Migrations 7 and 8 were applied to the shared project on 2026-11-28 (docs/MANUAL_ACTIONS.md, A10 and A11).
 
 Moved to later phases: the access management screen for administrators and per-workshop budgets beyond the default (Phase 9), results for creators (Phase 10), CI on GitHub Actions (once the allowance is confirmed).
 

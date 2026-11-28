@@ -26,7 +26,7 @@ Verification (2026-11-28):
 
 Found and fixed during verification: Google's OpenAI-compatible endpoint (benchmark only) did not keep the first of several system messages, which led to the system-message decision for Workers AI and OpenRouter (ADR-039); the note instruction was widened after both models forgot an early proposal; interrupted turns now complete and are stored; the demo label now appears as soon as a live session in demo mode starts.
 
-Not done in this phase: Workers AI role-play was not measured on the live model; results for creators (Phase 10) and the access management screen (Phase 9). Migrations 7 and 8 are not applied to the shared project (MANUAL_ACTIONS A10 and A11).
+Not done in this phase: Workers AI role-play was not measured on the live model; results for creators (Phase 10) and the access management screen (Phase 9). Migrations 7 and 8 were applied to the shared project by the project owner on 2026-11-28 (MANUAL_ACTIONS A10 and A11).
 
 ---
 
