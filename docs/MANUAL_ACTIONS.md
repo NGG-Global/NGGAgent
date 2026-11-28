@@ -1,6 +1,6 @@
 # Manual actions for the developer
 
-Last updated: 2026-11-27, end of Phase 6.
+Last updated: 2026-11-28, end of Phase 9.
 
 Rules for every item below:
 
@@ -157,18 +157,31 @@ Phase 7 builds on Phase 6 and adds migration 8. Like Phase 6, it is in two commi
 5. **Capacity.** Each live turn sends about 4,000-5,000 tokens with the current prompt. At the NGG ceiling for Groq's gpt-oss-120b (5,500 tokens per minute) that is about one turn per minute; Gemini Flash-Lite (125,000 per minute) and Workers AI carry workshop load. Review the provider order before a workshop (AI providers page).
 6. **Content:** fictional or non-confidential only (decision B3), for simulations and participant messages alike.
 
-### A12. Phase 8: independent evaluation, results and human review (open)
+### A12. Phase 8: independent evaluation, results and human review (done 2026-11-28, except steps 6 and 7)
 
 Phase 8 adds migration 9 (`20261130120000_ngg_simulation_evaluation.sql`). Again two commits: database and documentation (does not deploy), then the application (deploys the preview). The order matters: **apply migration 9 before pushing the application**, because the creator results and review pages and the retention job use what it adds. Participant sessions and feedback keep working without it.
 
-1. **Approve the push of the database and documentation commit.** It does not deploy.
-2. **Apply migration 9** with the pre-check, both fingerprints and the verification, as before (SUPABASE_TABLET_GUIDE.md, Part 8, steps 22-24). It creates one table (`evaluation_reviews`) and five functions, adds columns and a unique constraint to NGG's own `evaluation_results`, and changes no data and nothing outside schema `ngg_simulation`. The verification query should report "all nine migrations recorded".
-3. **Approve the push of the application commit.** It deploys the preview with the new evaluator, the feedback report, the results and review pages and the rubric settings.
+1. **Approve the push of the database and documentation commit:** done 2026-11-28 (`062341f`, no deployment).
+2. **Apply migration 9:** applied by the project owner on 2026-11-28. As planned: apply migration 9 with the pre-check, both fingerprints and the verification, as before (SUPABASE_TABLET_GUIDE.md, Part 8, steps 22-24). It creates one table (`evaluation_reviews`) and five functions, adds columns and a unique constraint to NGG's own `evaluation_results`, and changes no data and nothing outside schema `ngg_simulation`. The verification query should report "all nine migrations recorded".
+3. **Approve the push of the application commit:** done 2026-11-28 (`ddaacf0`); the preview was deployed and checked (health live, database ok, results routes answer).
 4. **First check after deployment.** Finish a short fictional conversation through a participant link and open the feedback: expect quotations from the conversation, scores on the rubric's scale, next steps and the disclaimer; with no free capacity the page says the feedback is being prepared. Then open the simulation's results (editor menu, "Participant results"), open the session and try a review with a reason; the participant's report shows "reviewed".
 5. **Drafts to complete.** Publishing now requires at least one observable behaviour per criterion, and either all three anchors or none. Existing drafts are upgraded automatically (scores keep their 0-100 scale); a draft that lacks observable behaviours shows what to fill in before it can be published again. Published versions are not affected.
-6. **Decision: evaluation capacity for longer conversations.** The only approved evaluation model, Groq gpt-oss-20b, has NGG's ceiling of 5,500 tokens a minute, and evaluations may use 80% of it. A typical evaluation (about six participant messages or fewer) fits; a longer conversation does not, and its participant is told the feedback could not be prepared (AI_PROVIDERS.md, section 5). Options: (a) check the account's real gpt-oss-20b limit in the Groq console and, if it is Groq's published 8,000 tokens a minute, raise NGG's ceiling to about 7,000 (a one-line change in `apps/api/wrangler.jsonc`, deployed with a push); (b) approve a second evaluation model after an approved benchmark run (step 7). Both stay within the free tiers.
+6. **Decision: evaluation capacity (still open; see also A13).** The only approved evaluation model, Groq gpt-oss-20b, has NGG's ceiling of 5,500 tokens a minute, and evaluations may use 80% of it. Short conversations fit; Phase 9's estimator puts a six-message conversation with representative message lengths at about 5,000 tokens with the reply budget, above the 4,400-token share, and such a request is declined, so its participant is told the feedback could not be prepared (AI_PROVIDERS.md, section 5; CAPACITY_PLANNING.md, section 3). Options: (a) check the account's real gpt-oss-20b limit in the Groq console and, if it is Groq's published 8,000 tokens a minute, raise NGG's ceiling to about 7,000 (a one-line change in `apps/api/wrangler.jsonc`, deployed with a push); (b) approve a second evaluation model after an approved benchmark run (step 7). Both stay within the free tiers.
 7. **Real-model evaluation (optional, needs approval).** `NGG_BENCHMARK_APPROVED=yes npm run ai:benchmark -w @ngg/api -- evaluation` assesses the five fictional reference conversations with each configured free model (about 10 calls per model, plus at most one retry each) and writes a report for NGG reviewers. It was not run in this phase; it uses free quota and needs the keys and your approval for that run.
 8. **Content:** fictional or non-confidential only (decision B3). Scores are for learning and development, not personnel decisions; say so to workshop sponsors.
+
+### A13. Phase 9: Workshop Mode (open)
+
+Phase 9 adds migration 10 (`20261201120000_ngg_simulation_workshops.sql`). As before, two commits: database and documentation (does not deploy), then the application (deploys the preview). **Apply migration 10 before pushing the application**: the workshop pages, the waiting room and the participant routes for workshop links use what it adds. Links that are not workshop links keep working without it.
+
+1. **Approve the push of the database and documentation commit.** It does not deploy.
+2. **Apply migration 10** with the pre-check, both fingerprints and the verification (SUPABASE_TABLET_GUIDE.md, Part 9, steps 25-27). It creates one table (`workshop_admissions`) and ten functions, adds columns to NGG's own `workshops` and `simulation_sessions`, changes no data and nothing outside schema `ngg_simulation`. The verification should report "all ten migrations recorded".
+3. **Approve the push of the application commit.** It deploys the preview with Workshop Mode for signed-in creators (configuration, capacity estimate, dashboard and controls), the participant waiting room and feedback timing.
+4. **First check after deployment.** Create a workshop for a fictional simulation, read the capacity estimate, create the link, open the workshop and join from a private browser window; with "most participants at once" set to 1, a second private window should show its place in the queue and enter when the first conversation ends.
+5. **Decision: evaluation capacity (A12 step 6, now also daily).** With the deployed ceilings, an evaluation of a six-message conversation (about 5,000 tokens with its reply budget) does not fit gpt-oss-20b's per-minute share of 4,400 tokens, and its daily token ceiling (140,000) allows about 28 such evaluations a day. Check the account's real gpt-oss-20b limits in the Groq console and set NGG's ceilings just below them (`apps/api/wrangler.jsonc`, deployed with a push); a second evaluation model needs an approved benchmark run (A12 step 7). Details: CAPACITY_PLANNING.md, section 3.
+6. **Decision: database concurrency.** `ngg_simulation.app_limits` allows 8 active conversations for the service and per organisation, so larger workshops run in turns through the waiting room. To allow more, the project owner can run a reviewed update in the shared project, for example `update ngg_simulation.app_limits set max_concurrent_sessions = 30, max_concurrent_sessions_per_org = 30;` (NGG's own table, effective at once, reversible the same way). Check the shared project's capacity with its owner first. No change is made without your decision.
+7. **Controlled live pilot (needs approval for the run).** The load tests use simulated providers. A small pilot on the preview (3 facilitators as participants, about 18 conversation requests and 3 evaluations) is the only way to confirm the estimates; procedure in WORKSHOP_RUNBOOK.md, section 6. It was not run in Phase 9.
+8. **Content:** fictional or non-confidential only (decision B3).
 
 ## B. Decisions still open
 
@@ -198,7 +211,7 @@ Until NGG approves otherwise, every external provider is limited in code to **fi
 
 ### B4. Workshop capacity expectations
 
-Free-tier limits allow small, staggered pilot groups but not 20-50 simultaneous participants (estimate in AI_PROVIDERS.md, section 5). The gateway queues requests and fails closed, so the effect is waiting rather than cost. Please confirm the expected pilot cohort size and concurrency, and whether NGG would consider either option for later phases:
+Free-tier limits allow small, staggered pilot groups but not 20-50 simultaneous participants (CAPACITY_PLANNING.md, sections 3 and 5; AI_PROVIDERS.md, section 5). Phase 9 added the waiting room and capacity estimate, so larger groups wait in order rather than fail, but the estimate with today's configuration is 8 at once and about 12-16 complete participations a day. The gateway queues requests and fails closed, so the effect is waiting rather than cost. Please confirm the expected pilot cohort size and concurrency, and whether NGG would consider either option for later phases:
 
 - Self-hosted Ollama on hardware NGG already owns (no new spend, but it needs a machine and an operator).
 - A modest paid AI budget once the pilot proves value.

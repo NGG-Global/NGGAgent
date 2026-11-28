@@ -31,6 +31,7 @@ const NGG_TABLES = [
   'conversation_messages',
   'evaluation_results',
   'evaluation_reviews',
+  'workshop_admissions',
   'ai_provider_configs',
   'quota_counters',
   'usage_events',
