@@ -6,7 +6,15 @@ import {
   RehearsalEvaluationResultSchema,
   EvaluationResponseSchema,
   HealthResponseSchema,
+  KnowledgeBaseDetailSchema,
+  KnowledgeBaseListResponseSchema,
   KnowledgeBaseListSchema,
+  KnowledgeBaseSummarySchema,
+  KnowledgeDocumentDetailSchema,
+  KnowledgeDocumentSummarySchema,
+  KnowledgeSearchResponseSchema,
+  KnowledgeUploadTicketSchema,
+  KnowledgeVersionTextSchema,
   PublicSimulationSchema,
   SaveDraftResponseSchema,
   SessionResponseSchema,
@@ -21,6 +29,10 @@ import type {
   ApiErrorCode,
   CreateSimulationRequest,
   EvaluationRequest,
+  KnowledgeBaseCreate,
+  KnowledgeExtraction,
+  KnowledgeFile,
+  KnowledgeMimeType,
   RehearsalEvaluationRequest,
   RehearsalTurnRequest,
   SaveDraftRequest,
@@ -193,6 +205,99 @@ function wait(ms: number, signal?: AbortSignal): Promise<void> {
     );
   });
 }
+
+const kb = (path: string) => `/api/knowledge${path}`;
+const enc = encodeURIComponent;
+const json = (method: string, body?: unknown): RequestInit => ({
+  method,
+  ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+});
+
+/**
+ * Knowledge bases (signed-in creators). Text is extracted in the browser; the file and the
+ * text are sent separately and the API validates both.
+ */
+export const knowledgeApi = {
+  list: (signal?: AbortSignal) =>
+    request(kb('/bases'), KnowledgeBaseListResponseSchema, signalOnly(signal)),
+  create: (body: KnowledgeBaseCreate) =>
+    request(kb('/bases'), KnowledgeBaseSummarySchema, json('POST', body)),
+  update: (id: string, body: { name?: string; description?: string }) =>
+    request(kb(`/bases/${enc(id)}`), KnowledgeBaseSummarySchema, json('PATCH', body)),
+  setArchived: (id: string, archived: boolean) =>
+    request(
+      kb(`/bases/${enc(id)}/${archived ? 'archive' : 'restore'}`),
+      KnowledgeBaseSummarySchema,
+      json('POST'),
+    ),
+  deleteBase: (id: string) => request(kb(`/bases/${enc(id)}`), z.null(), json('DELETE')),
+  detail: (id: string, signal?: AbortSignal) =>
+    request(kb(`/bases/${enc(id)}`), KnowledgeBaseDetailSchema, signalOnly(signal)),
+  addText: (baseId: string, body: { title: string; text: string }) =>
+    request(
+      kb(`/bases/${enc(baseId)}/documents/text`),
+      KnowledgeDocumentSummarySchema,
+      json('POST', { ...body, dataClassification: 'fictional' }),
+    ),
+  registerFile: (baseId: string, title: string, file: KnowledgeFile) =>
+    request(
+      kb(`/bases/${enc(baseId)}/documents/file`),
+      KnowledgeUploadTicketSchema,
+      json('POST', { title, file, dataClassification: 'fictional' }),
+    ),
+  registerFileVersion: (documentId: string, file: KnowledgeFile) =>
+    request(
+      kb(`/documents/${enc(documentId)}/versions/file`),
+      KnowledgeUploadTicketSchema,
+      json('POST', file),
+    ),
+  uploadFile: (versionId: string, file: Blob, mimeType: KnowledgeMimeType) =>
+    request(
+      kb(`/versions/${enc(versionId)}/file`),
+      z.null(),
+      { method: 'PUT', body: file },
+      { 'Content-Type': mimeType },
+    ),
+  submitExtraction: (versionId: string, extraction: KnowledgeExtraction) =>
+    request(
+      kb(`/versions/${enc(versionId)}/extraction`),
+      KnowledgeDocumentSummarySchema,
+      json('PUT', extraction),
+    ),
+  document: (id: string, signal?: AbortSignal) =>
+    request(kb(`/documents/${enc(id)}`), KnowledgeDocumentDetailSchema, signalOnly(signal)),
+  rename: (id: string, title: string) =>
+    request(kb(`/documents/${enc(id)}`), KnowledgeDocumentSummarySchema, json('PATCH', { title })),
+  setRemoved: (id: string, removed: boolean) =>
+    request(
+      kb(`/documents/${enc(id)}/${removed ? 'remove' : 'restore'}`),
+      KnowledgeDocumentSummarySchema,
+      json('POST'),
+    ),
+  deleteDocument: (id: string) => request(kb(`/documents/${enc(id)}`), z.null(), json('DELETE')),
+  correct: (id: string, basedOnVersionId: string, text: string) =>
+    request(
+      kb(`/documents/${enc(id)}/versions/text`),
+      KnowledgeDocumentSummarySchema,
+      json('POST', { basedOnVersionId, text }),
+    ),
+  versionText: (versionId: string, signal?: AbortSignal) =>
+    request(kb(`/versions/${enc(versionId)}/text`), KnowledgeVersionTextSchema, signalOnly(signal)),
+  /** A plain link: the browser downloads the original file (same origin, cookie session). */
+  fileUrl: (versionId: string) => `${API_BASE}${kb(`/versions/${enc(versionId)}/file`)}`,
+  search: (baseId: string, query: string) =>
+    request(
+      kb(`/bases/${enc(baseId)}/search`),
+      KnowledgeSearchResponseSchema,
+      json('POST', { query }),
+    ),
+  purgeExpired: (baseId: string) =>
+    request(
+      kb(`/bases/${enc(baseId)}/purge`),
+      z.strictObject({ deleted: z.number().int() }),
+      json('POST'),
+    ),
+};
 
 /** AI gateway administration (platform administrators). */
 export const adminAiApi = {

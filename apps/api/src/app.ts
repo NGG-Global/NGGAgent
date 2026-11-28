@@ -4,7 +4,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { requestId } from 'hono/request-id';
 import { secureHeaders } from 'hono/secure-headers';
-import { LIMITS } from '@ngg/shared';
+import { KNOWLEDGE_LIMITS, LIMITS } from '@ngg/shared';
 import type { ApiError, ApiErrorCode, DatabaseHealth, Simulation } from '@ngg/shared';
 import { AIGateway, GatewayUnavailableError } from './ai/gateway';
 import type { CoordinatorClient } from './ai/gateway';
@@ -27,9 +27,15 @@ import { DEMO_SIMULATIONS, findDemoSimulation } from './demo/simulations';
 import { AppError } from './http/errors';
 import type { ValidationIssue } from './http/errors';
 import type { AppEnv } from './http/types';
+import { KnowledgeRepository } from './knowledge/repository';
+import { PostgresKnowledgeRetriever } from './knowledge/retrieval';
+import { SupabaseKnowledgeStorage } from './knowledge/storage';
+import type { KnowledgeStorage } from './knowledge/storage';
 import { authRoutes } from './routes/auth';
 import { demoRoutes } from './routes/demo';
 import { healthRoutes } from './routes/health';
+import { knowledgeRoutes } from './routes/knowledge';
+import type { KnowledgeServices } from './routes/knowledge';
 import { adminAiRoutes } from './routes/admin-ai';
 import { studioRoutes } from './routes/studio';
 import type { StudioServices } from './routes/studio';
@@ -46,6 +52,8 @@ export interface AppDependencies {
   aiFetch?: FetchLike;
   /** Replaces the coordinator Durable Object in tests. */
   aiCoordinator?: CoordinatorClient;
+  /** Replaces Supabase Storage for knowledge files in tests. */
+  knowledgeStorage?: KnowledgeStorage;
 }
 
 /**
@@ -110,8 +118,13 @@ export function createApp(deps: AppDependencies = createDefaultDependencies()) {
   const app = new Hono<AppEnv>();
 
   // One set of auth and storage services per configuration (the JWKS cache lives here).
-  const servicesByConfig = new WeakMap<AppConfig, StudioServices>();
-  const resolveServices = (c: Context<AppEnv>): StudioServices | null => {
+  type Services = StudioServices & {
+    database: Database;
+    knowledge: KnowledgeRepository;
+    storage: KnowledgeStorage;
+  };
+  const servicesByConfig = new WeakMap<AppConfig, Services>();
+  const resolveServices = (c: Context<AppEnv>): Services | null => {
     const config = c.get('config');
     if (config.auth.mode !== 'supabase') return null;
     let services = servicesByConfig.get(config);
@@ -131,6 +144,15 @@ export function createApp(deps: AppDependencies = createDefaultDependencies()) {
           database,
         ),
         repository: new StudioRepository(database),
+        database,
+        knowledge: new KnowledgeRepository(database),
+        storage:
+          deps.knowledgeStorage ??
+          new SupabaseKnowledgeStorage(
+            config.auth.supabaseUrl,
+            config.auth.publishableKey,
+            deps.fetch,
+          ),
       };
       servicesByConfig.set(config, services);
     }
@@ -138,6 +160,16 @@ export function createApp(deps: AppDependencies = createDefaultDependencies()) {
   };
   const resolveSessions = (c: Context<AppEnv>): CreatorSessions | null =>
     resolveServices(c)?.sessions ?? null;
+  const resolveKnowledge = (c: Context<AppEnv>): KnowledgeServices | null => {
+    const services = resolveServices(c);
+    if (!services) return null;
+    return {
+      sessions: services.sessions,
+      knowledge: services.knowledge,
+      storage: services.storage,
+      retrieverFor: (userId) => new PostgresKnowledgeRetriever(services.database, userId),
+    };
+  };
 
   // Live AI: settings and adapters are cached per configuration; the coordinator stub and the
   // gateway that uses it are created per request (a Durable Object stub is bound to its request).
@@ -169,7 +201,7 @@ export function createApp(deps: AppDependencies = createDefaultDependencies()) {
     '/api/*',
     cors({
       origin: (origin, c) => (c.get('config').corsAllowedOrigins.includes(origin) ? origin : null),
-      allowMethods: ['GET', 'POST', 'PUT', 'OPTIONS'],
+      allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
       allowHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key', 'X-NGG-Conversation'],
       exposeHeaders: ['X-Request-Id'],
       maxAge: 600,
@@ -182,11 +214,24 @@ export function createApp(deps: AppDependencies = createDefaultDependencies()) {
     maxSize: LIMITS.studioRequestBodyMaxBytes,
     onError: tooLarge,
   });
-  app.use('/api/*', (c, next) =>
-    /^\/api\/(?:demo\/)?studio\//.test(c.req.path)
+  const knowledgeBodyLimit = bodyLimit({
+    maxSize: LIMITS.knowledgeRequestBodyMaxBytes,
+    onError: tooLarge,
+  });
+  // File uploads: the database's per-file limit is checked against the registered size too.
+  const knowledgeUploadLimit = bodyLimit({
+    maxSize: KNOWLEDGE_LIMITS.maxFileBytes,
+    onError: tooLarge,
+  });
+  app.use('/api/*', (c, next) => {
+    if (/^\/api\/knowledge\/versions\/[^/]+\/file$/.test(c.req.path)) {
+      return knowledgeUploadLimit(c, next);
+    }
+    if (c.req.path.startsWith('/api/knowledge/')) return knowledgeBodyLimit(c, next);
+    return /^\/api\/(?:demo\/)?studio\//.test(c.req.path)
       ? studioBodyLimit(c, next)
-      : defaultBodyLimit(c, next),
-  );
+      : defaultBodyLimit(c, next);
+  });
   app.use('/api/*', async (c, next) => {
     await next();
     c.header('Cache-Control', 'no-store');
@@ -214,14 +259,26 @@ export function createApp(deps: AppDependencies = createDefaultDependencies()) {
   app.route('/api/auth', authRoutes(resolveSessions));
   app.route(
     '/api/studio',
-    studioRoutes(resolveServices, async (c) => {
-      const ai = resolveAi(c);
-      const userId = c.get('userId');
-      if (!ai.gateway || !ai.coordinator || !userId) return null;
-      return { gateway: ai.gateway, coordinator: ai.coordinator, userKey: userId };
-    }),
+    studioRoutes(
+      resolveServices,
+      async (c) => {
+        const ai = resolveAi(c);
+        const userId = c.get('userId');
+        if (!ai.gateway || !ai.coordinator || !userId) return null;
+        return { gateway: ai.gateway, coordinator: ai.coordinator, userKey: userId };
+      },
+      async (c) => {
+        // Knowledge for rehearsals, as the signed-in creator (row level security applies).
+        const services = resolveServices(c);
+        const userId = c.get('userId');
+        return services && userId
+          ? new PostgresKnowledgeRetriever(services.database, userId)
+          : null;
+      },
+    ),
   );
   app.route('/api/admin/ai', adminAiRoutes({ resolveAi, resolveSessions }));
+  app.route('/api/knowledge', knowledgeRoutes(resolveKnowledge));
   app.route(
     '/api/demo',
     demoRoutes({ gateway: deps.demoGateway, simulations: deps.demoSimulations }),

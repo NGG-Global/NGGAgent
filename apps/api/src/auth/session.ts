@@ -82,31 +82,41 @@ export class CreatorSessions {
    * which every database request does through begin_user_request.
    */
   async authenticate(c: Context<AppEnv>): Promise<VerifiedUser> {
+    return (await this.authenticateWithToken(c)).user;
+  }
+
+  /**
+   * As authenticate, also returning the access token for calls the Worker makes to Supabase
+   * on the user's behalf (Storage, under its policies). The token never leaves the Worker.
+   */
+  async authenticateWithToken(
+    c: Context<AppEnv>,
+  ): Promise<{ user: VerifiedUser; accessToken: string }> {
     const access = getCookie(c, this.names.access);
     const refresh = getCookie(c, this.names.refresh);
-    let user: VerifiedUser | null = null;
 
     if (access) {
-      user = await this.verifier.verify(access).catch((error: unknown) => {
+      const user = await this.verifier.verify(access).catch((error: unknown) => {
         if (error instanceof InvalidTokenError) return null;
         throw error;
       });
+      if (user) return { user, accessToken: access };
     }
-    if (!user && refresh) {
+    if (refresh) {
       const tokens = await this.client.refresh(refresh).catch((error: unknown) => {
         if (error instanceof AppError && error.code === 'unauthenticated') return null;
         throw error;
       });
       if (tokens) {
-        user = await this.verifier.verify(tokens.access_token).catch(() => null);
-        if (user) this.writeCookies(c, tokens);
+        const user = await this.verifier.verify(tokens.access_token).catch(() => null);
+        if (user) {
+          this.writeCookies(c, tokens);
+          return { user, accessToken: tokens.access_token };
+        }
       }
     }
-    if (!user) {
-      this.clearCookies(c);
-      throw new AppError('unauthenticated', 'Sign-in required');
-    }
-    return user;
+    this.clearCookies(c);
+    throw new AppError('unauthenticated', 'Sign-in required');
   }
 
   async signOut(c: Context<AppEnv>): Promise<void> {

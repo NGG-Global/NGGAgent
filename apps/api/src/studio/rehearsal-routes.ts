@@ -11,10 +11,13 @@ import type { AIGateway, CoordinatorClient } from '../ai/gateway';
 import { STUDIO_BUDGET_KEYS } from '../ai/settings';
 import { rehearsalGateway } from '../demo/rehearsal';
 import { runEvaluation } from '../engines/evaluation';
+import type { PromptExcerpt } from '../engines/knowledge-prompt';
 import { runTurn } from '../engines/roleplay';
 import { AppError } from '../http/errors';
 import type { AppEnv } from '../http/types';
 import { readJson } from '../http/validate';
+import { characterQuery, evaluatorQuery } from '../knowledge/retrieval';
+import type { KnowledgeAudience, KnowledgeRetriever } from '../knowledge/retrieval';
 
 /** Rehearsals run on the draft as sent, so creators can test unsaved changes. */
 function ready(definition: SimulationDefinition): SimulationDefinition {
@@ -39,6 +42,47 @@ export interface LiveRehearsal {
 
 export type LiveResolver = (c: Context<AppEnv>) => Promise<LiveRehearsal | null>;
 
+/** Knowledge retrieval for a signed-in creator (null in demo mode). */
+export type KnowledgeResolver = (c: Context<AppEnv>) => Promise<KnowledgeRetriever | null>;
+
+/**
+ * Excerpts for one audience, from the knowledge bases assigned to that audience only: the
+ * character never receives evaluator-only knowledge. A retrieval failure is logged and the
+ * rehearsal continues without excerpts, so the creator can still test the conversation.
+ */
+async function excerptsFor(
+  retriever: KnowledgeRetriever | null | undefined,
+  definition: SimulationDefinition,
+  audience: KnowledgeAudience,
+  query: string,
+): Promise<PromptExcerpt[]> {
+  const ids =
+    audience === 'character' ? definition.knowledge.character : definition.knowledge.evaluator;
+  if (!retriever || ids.length === 0) return [];
+  try {
+    const excerpts = await retriever.retrieve({
+      knowledgeBaseIds: ids,
+      query,
+      audience,
+      dataClasses: [definition.general.dataClassification],
+    });
+    return excerpts.map((excerpt) => ({
+      source: `${excerpt.documentTitle} (v${excerpt.versionNo})`,
+      heading: excerpt.heading,
+      text: excerpt.text,
+    }));
+  } catch (error) {
+    console.warn(
+      JSON.stringify({
+        event: 'knowledge_unavailable',
+        audience,
+        code: error instanceof AppError ? error.code : 'error',
+      }),
+    );
+    return [];
+  }
+}
+
 const KEY = /^[A-Za-z0-9-]{8,64}$/;
 const headerKey = (c: Context<AppEnv>, name: string): string | undefined => {
   const value = c.req.header(name)?.trim();
@@ -54,7 +98,19 @@ const JOB_LEASE_MS = 60_000;
  * response is 202 with a retry time and the client resumes the job, so nothing is lost and
  * nothing runs unattended in the background.
  */
-export function rehearsalRoutes(resolveLive?: LiveResolver) {
+function evaluationQuery(
+  definition: SimulationDefinition,
+  transcript: readonly { role: string; content: string }[],
+): string {
+  return evaluatorQuery(
+    transcript.filter((m) => m.role === 'learner').map((m) => m.content),
+    definition.evaluation.criteria.map(
+      (criterion) => `${criterion.label} ${criterion.description}`,
+    ),
+  );
+}
+
+export function rehearsalRoutes(resolveLive?: LiveResolver, resolveKnowledge?: KnowledgeResolver) {
   async function runJob(c: Context<AppEnv>, live: LiveRehearsal, jobId: string) {
     const { claimed, job } = await live.coordinator.jobClaim(jobId, JOB_LEASE_MS);
     if (!job) throw new AppError('not_found', 'Evaluation job not found');
@@ -69,6 +125,12 @@ export function rehearsalRoutes(resolveLive?: LiveResolver) {
       return c.json<RehearsalJob>({ jobId, status: 'running', retryAfterMs: 3000 }, 202);
     }
     const payload = RehearsalEvaluationRequestSchema.parse(job.payload);
+    const knowledge = await excerptsFor(
+      await resolveKnowledge?.(c),
+      payload.definition,
+      'evaluator',
+      evaluationQuery(payload.definition, payload.transcript),
+    );
     try {
       const result = await runEvaluation(
         live.gateway,
@@ -76,6 +138,7 @@ export function rehearsalRoutes(resolveLive?: LiveResolver) {
         payload.transcript,
         {
           mode: 'live',
+          knowledge,
           routing: {
             priority: 'evaluation',
             sessionKey: live.userKey,
@@ -110,6 +173,13 @@ export function rehearsalRoutes(resolveLive?: LiveResolver) {
     .post('/turns', async (c) => {
       const body = await readJson(c, RehearsalTurnRequestSchema);
       const definition = ready(body.definition);
+      const lastCharacterLine = body.history.findLast((m) => m.role === 'character')?.content;
+      const knowledge = await excerptsFor(
+        await resolveKnowledge?.(c),
+        definition,
+        'character',
+        characterQuery(body.message, lastCharacterLine),
+      );
       const live = await resolveLive?.(c);
       if (!live) {
         return c.json(
@@ -117,7 +187,7 @@ export function rehearsalRoutes(resolveLive?: LiveResolver) {
             rehearsalGateway(definition),
             { id: 'rehearsal', definition },
             { history: body.history, message: body.message },
-            { mode: 'demo' },
+            { mode: 'demo', knowledge },
           ),
         );
       }
@@ -130,6 +200,7 @@ export function rehearsalRoutes(resolveLive?: LiveResolver) {
           { history: body.history, message: body.message },
           {
             mode: 'live',
+            knowledge,
             sessionKey: `rehearsal:${live.userKey}:${conversation}`,
             routing: {
               priority: 'admin',
@@ -147,14 +218,18 @@ export function rehearsalRoutes(resolveLive?: LiveResolver) {
       const definition = ready(body.definition);
       const live = await resolveLive?.(c);
       if (!live) {
+        const knowledge = await excerptsFor(
+          await resolveKnowledge?.(c),
+          definition,
+          'evaluator',
+          evaluationQuery(definition, body.transcript),
+        );
         return c.json(
           await runEvaluation(
             rehearsalGateway(definition),
             { id: 'rehearsal', definition },
             body.transcript,
-            {
-              mode: 'demo',
-            },
+            { mode: 'demo', knowledge },
           ),
         );
       }

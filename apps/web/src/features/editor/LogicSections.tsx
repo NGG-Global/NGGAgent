@@ -318,11 +318,16 @@ export function KnowledgeSection({ options }: { options: QueryResult<KnowledgeBa
               description={[
                 kb.description,
                 t('editor.knowledge.documents', { count: kb.documentCount }),
+                kb.archived ? t('editor.knowledge.archived') : '',
               ]
                 .filter(Boolean)
                 .join(' · ')}
               checked={selected.has(kb.id)}
-              disabled={readOnly || (!selected.has(kb.id) && selected.size >= L.knowledgeBases)}
+              disabled={
+                readOnly ||
+                (!selected.has(kb.id) &&
+                  (kb.archived === true || selected.size >= L.knowledgeBases))
+              }
               onCheckedChange={(checked) =>
                 update((d) => {
                   const list = d.knowledge[side].filter((id) => id !== kb.id);

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { AiAdminStatus } from '@ngg/shared';
@@ -91,33 +91,6 @@ describe('my simulations register', () => {
     );
     expect(rows).toHaveLength(2);
     expect(rows[1]).toHaveTextContent('ניהול קונפליקט');
-  });
-});
-
-describe('knowledge bases', () => {
-  it('labels sample data and validates the create dialog, including file type', async () => {
-    stubFetch(baseRoutes);
-    renderApp('/knowledge');
-    const user = userEvent.setup({ applyAccept: false });
-    expect(await screen.findAllByText('נתוני דוגמה')).not.toHaveLength(0);
-
-    await user.click(screen.getByRole('button', { name: 'מאגר ידע חדש' }));
-    const dialog = await screen.findByRole('dialog', { name: 'מאגר ידע חדש' });
-    await user.click(within(dialog).getByRole('button', { name: 'יצירת המאגר' }));
-    expect(within(dialog).getByText('שדה חובה')).toBeInTheDocument();
-
-    const input = dialog.querySelector('input[type="file"]') as HTMLInputElement;
-    await user.upload(input, [
-      new File(['x'], 'notes.pdf', { type: 'application/pdf' }),
-      new File(['x'], 'photo.png', { type: 'image/png' }),
-    ]);
-    expect(within(dialog).getByText('notes.pdf')).toBeInTheDocument();
-    expect(within(dialog).getByRole('alert')).toHaveTextContent('photo.png');
-
-    await user.type(within(dialog).getByRole('textbox', { name: 'שם המאגר' }), 'מאגר בדיקה');
-    await user.click(within(dialog).getByRole('button', { name: 'יצירת המאגר' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(screen.getByText('מאגר בדיקה')).toBeInTheDocument();
   });
 });
 

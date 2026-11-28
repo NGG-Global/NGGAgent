@@ -3,6 +3,8 @@ export * from './ai-admin';
 export * from './api';
 export * from './auth';
 export * from './builder';
+export * from './knowledge';
+export * from './knowledge-text';
 export * from './limits';
 export * from './locale';
 export * from './session';

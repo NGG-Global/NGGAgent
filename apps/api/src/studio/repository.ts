@@ -352,13 +352,15 @@ export class StudioRepository {
         name: string;
         description: string;
         document_count: number;
+        archived: boolean;
       }>(
-        `select kb.id, kb.name, kb.description,
-                (select count(*) from ngg_simulation.knowledge_documents d
-                  where d.knowledge_base_id = kb.id and d.status = 'ready')::int as document_count
+        `select kb.id, kb.name, kb.description, kb.status = 'archived' as archived,
+                (select count(*) from ngg_simulation.knowledge_sources s
+                  where s.knowledge_base_id = kb.id and s.status = 'active'
+                    and s.current_version_id is not null)::int as document_count
            from ngg_simulation.knowledge_bases kb
           where kb.organization_id = $1
-          order by kb.name
+          order by kb.status, kb.name
           limit 200`,
         [organizationId],
       );
@@ -367,6 +369,7 @@ export class StudioRepository {
         name: row.name,
         description: row.description,
         documentCount: row.document_count,
+        archived: row.archived,
       }));
     });
   }

@@ -10,6 +10,8 @@ export interface SelectedFile {
   id: string;
   name: string;
   size: number;
+  /** The file itself, for callers that read it (e.g. text extraction in the browser). */
+  file?: File;
 }
 
 export interface FileRule {
@@ -56,6 +58,7 @@ export function FileDropzone({
           id: `${file.name}-${file.size}-${file.lastModified}`,
           name: file.name,
           size: file.size,
+          file,
         });
     }
     setRejections(rejected);

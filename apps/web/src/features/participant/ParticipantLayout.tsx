@@ -21,7 +21,7 @@ function stepFor(pathname: string): (typeof STEPS)[number] {
 }
 
 /**
- * The participant workspace runs only the scripted demo until participant links arrive (Phase 6),
+ * The participant workspace runs only the scripted demo until participant links arrive (Phase 7),
  * so it is labelled in every application mode, including when creators rehearse on live models.
  */
 function DemoPill() {

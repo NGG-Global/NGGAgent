@@ -105,7 +105,10 @@ export const KnowledgeBaseOptionSchema = z.strictObject({
   id: KnowledgeRefSchema,
   name: z.string(),
   description: z.string(),
+  /** Documents with a ready version (used for retrieval). */
   documentCount: z.number().int().min(0),
+  /** Archived knowledge bases stay assigned but are not searched. */
+  archived: z.boolean().optional(),
 });
 export type KnowledgeBaseOption = z.infer<typeof KnowledgeBaseOptionSchema>;
 

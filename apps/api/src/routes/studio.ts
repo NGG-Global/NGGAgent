@@ -15,7 +15,7 @@ import type { AppEnv } from '../http/types';
 import { readJson } from '../http/validate';
 import type { StudioRepository } from '../studio/repository';
 import { rehearsalRoutes } from '../studio/rehearsal-routes';
-import type { LiveResolver } from '../studio/rehearsal-routes';
+import type { KnowledgeResolver, LiveResolver } from '../studio/rehearsal-routes';
 import { TEMPLATES, findTemplate } from '../templates';
 
 export interface StudioServices {
@@ -54,7 +54,11 @@ const strip = (detail: StudioSimulationDetail & { droppedKnowledge?: unknown }) 
  * writes go through StudioRepository, which runs as the creator under row level security.
  * Every write must come from this site.
  */
-export function studioRoutes(resolve: StudioResolver, resolveLive?: LiveResolver) {
+export function studioRoutes(
+  resolve: StudioResolver,
+  resolveLive?: LiveResolver,
+  resolveKnowledge?: KnowledgeResolver,
+) {
   const write = async (c: Context<AppEnv>) => {
     requireSameSite(c);
     return userId(c, resolve);
@@ -141,5 +145,5 @@ export function studioRoutes(resolve: StudioResolver, resolveLive?: LiveResolver
       c.set('userId', await write(c));
       await next();
     })
-    .route('/rehearsal', rehearsalRoutes(resolveLive));
+    .route('/rehearsal', rehearsalRoutes(resolveLive, resolveKnowledge));
 }

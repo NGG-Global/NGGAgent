@@ -9,4 +9,6 @@ export const LIMITS = {
   requestBodyMaxBytes: 64 * 1024,
   /** Studio requests carry a whole simulation definition (and, for rehearsals, a transcript). */
   studioRequestBodyMaxBytes: 384 * 1024,
+  /** Knowledge requests carry extracted text (up to 150,000 characters) as JSON. */
+  knowledgeRequestBodyMaxBytes: 1024 * 1024,
 } as const;

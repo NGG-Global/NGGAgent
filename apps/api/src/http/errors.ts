@@ -19,6 +19,8 @@ const STATUS_BY_CODE: Record<ApiErrorCode, ContentfulStatusCode> = {
   conflict: 409,
   capacity_exceeded: 503,
   ai_paused: 503,
+  unsupported_media_type: 415,
+  storage_unavailable: 503,
 };
 
 export interface ValidationIssue {

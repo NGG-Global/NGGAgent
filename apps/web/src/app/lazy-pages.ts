@@ -15,6 +15,16 @@ export const KnowledgeBasesPage = lazy(() =>
     default: m.KnowledgeBasesPage,
   })),
 );
+export const KnowledgeBasePage = lazy(() =>
+  import('../features/knowledge/KnowledgeBasePage').then((m) => ({
+    default: m.KnowledgeBasePage,
+  })),
+);
+export const KnowledgeDocumentPage = lazy(() =>
+  import('../features/knowledge/KnowledgeDocumentPage').then((m) => ({
+    default: m.KnowledgeDocumentPage,
+  })),
+);
 export const WorkshopsPage = lazy(() =>
   import('../features/workshops/WorkshopsPage').then((m) => ({ default: m.WorkshopsPage })),
 );
