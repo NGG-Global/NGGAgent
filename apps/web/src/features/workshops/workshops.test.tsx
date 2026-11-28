@@ -311,6 +311,38 @@ describe('workshop mode (signed-in facilitators)', () => {
     expect(calls.filter((c) => c.key.includes('/evaluations/process'))).toHaveLength(2);
   });
 
+  it('creates a workshop link with an access code shown once', async () => {
+    const calls = stubApi({
+      [`POST /api/studio/workshops/${WS}/link`]: () =>
+        json(
+          {
+            workshop: workshop({
+              link: {
+                id: '00000000-0000-4000-8000-0000000000e1',
+                status: 'active',
+                sessionsStarted: 0,
+                requiresCode: true,
+                requireSignIn: false,
+              },
+            }),
+            url: `http://localhost/join/${'D'.repeat(43)}`,
+            accessCode: 'WXYZ6789',
+          },
+          201,
+        ),
+    });
+    renderApp(`/workshops/${WS}`);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('checkbox', { name: 'קוד גישה' }));
+    await user.click(screen.getByRole('button', { name: 'יצירת קישור' }));
+    expect(await screen.findByTestId('workshop-access-code')).toHaveTextContent('WXYZ6789');
+    expect(screen.getByTestId('workshop-link')).toHaveTextContent('D'.repeat(43));
+    expect(calls.find((c) => c.key.endsWith('/link'))?.body).toEqual({
+      accessCode: true,
+      requireSignIn: false,
+    });
+  });
+
   it('keeps labelled sample workshops in demo mode', async () => {
     stubApi({ 'GET /api/health': () => json(healthDemo) });
     renderApp('/workshops');

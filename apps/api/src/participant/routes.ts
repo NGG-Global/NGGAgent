@@ -49,6 +49,12 @@ export interface ParticipantAi {
   coordinator: CoordinatorClient | null;
   mode: AppMode;
 }
+/**
+ * The signed-in user, when the browser has a creator session (links that require sign-in).
+ * Null when nobody is signed in; never throws for an anonymous participant.
+ */
+export type ParticipantIdentity = (c: Context<AppEnv>) => Promise<string | null>;
+
 export type ParticipantAiResolver = (
   c: Context<AppEnv>,
   definition: SimulationDefinition,
@@ -104,7 +110,7 @@ function writeTicket(c: Context<AppEnv>, ticket: string): void {
  * participant stops counting as ahead in the queue; slower when nothing can move soon.
  */
 function admissionStatus(
-  result: Exclude<AdmissionResult, { status: 'not_workshop' } | { status: 'admitted' }>,
+  result: Exclude<AdmissionResult, { status: 'admitted' }>,
 ): AdmissionStatus {
   switch (result.status) {
     case 'waiting':
@@ -121,6 +127,16 @@ function admissionStatus(
     case 'closed':
       return { status: 'closed', position: null, retryAfterMs: 0 };
   }
+}
+
+/** An organisation logo: an image type from the database's allowlist, never sniffed. */
+function logoResponse(c: Context<AppEnv>, logo: { bytes: Uint8Array; mime: string } | null) {
+  if (!logo) throw new AppError('not_found', 'No logo');
+  return c.body(new Uint8Array(logo.bytes), 200, {
+    'Content-Type': logo.mime,
+    'Content-Disposition': 'inline',
+    'X-Content-Type-Options': 'nosniff',
+  });
 }
 
 const excerptsOf = (excerpts: readonly RetrievedExcerpt[]): PromptExcerpt[] =>
@@ -153,8 +169,10 @@ function view(
     characterState: characterStateOf(state),
     completion: context.completion,
     evaluation: { status: context.report ? 'ready' : evaluation, report: context.report },
-    canRestart: context.restartCount < context.maxRestarts,
+    canRestart: context.restartsLeft > 0 && !context.removed,
     simulated,
+    branding: context.branding,
+    removed: context.removed,
   };
 }
 
@@ -163,7 +181,11 @@ function view(
  * turns (streamed when the browser asks for it), explicit completion, restart and the
  * feedback report. Requires the database; demo mode keeps the scripted demo under /api/demo.
  */
-export function participantRoutes(resolve: ParticipantResolver, resolveAi: ParticipantAiResolver) {
+export function participantRoutes(
+  resolve: ParticipantResolver,
+  resolveAi: ParticipantAiResolver,
+  identify: ParticipantIdentity = () => Promise.resolve(null),
+) {
   const repository = (c: Context<AppEnv>): ParticipantRepository => {
     const services = resolve(c);
     if (!services) throw new AppError('not_found', 'Participant sessions need the database');
@@ -265,7 +287,13 @@ export function participantRoutes(resolve: ParticipantResolver, resolveAi: Parti
     .get('/links/:token', async (c) => {
       const token = LinkTokenSchema.safeParse(c.req.param('token'));
       if (!token.success) throw new AppError('not_found', 'This link is not valid');
-      return c.json(await repository(c).preview(token.data, readCredential(c)));
+      const signedIn = (await identify(c).catch(() => null)) !== null;
+      return c.json(await repository(c).preview(token.data, readCredential(c), signedIn));
+    })
+    .get('/links/:token/logo', async (c) => {
+      const token = LinkTokenSchema.safeParse(c.req.param('token'));
+      if (!token.success) throw new AppError('not_found', 'This link is not valid');
+      return logoResponse(c, await repository(c).logo(token.data));
     })
     .post('/links/:token/sessions', async (c) => {
       requireSameSite(c);
@@ -287,12 +315,20 @@ export function participantRoutes(resolve: ParticipantResolver, resolveAi: Parti
         ticket = fresh.token;
         ticketHash = fresh.hash;
       }
-      const admission = await repo.admit(token.data, ticketHash, secret.hash, alias);
+      // The verified user, for links that require sign-in (the database checks membership and
+      // records the user only on such links; other participants stay anonymous).
+      const userId = await identify(c).catch(() => null);
+      const admission = await repo.enter({
+        linkToken: token.data,
+        ticketHash,
+        sessionHash: secret.hash,
+        alias,
+        accessCode: body.accessCode || undefined,
+        userId,
+      });
       let started: { sessionId: string; expiresAt: Date };
-      if (admission.status === 'not_workshop') {
-        started = await repo.start(token.data, alias, secret.hash);
-      } else if (admission.status === 'admitted') {
-        writeTicket(c, ticket);
+      if (admission.status === 'admitted') {
+        if (admission.workshop) writeTicket(c, ticket);
         started = admission;
       } else {
         if (admission.status !== 'closed') writeTicket(c, ticket);
@@ -515,6 +551,20 @@ export function participantRoutes(resolve: ParticipantResolver, resolveAi: Parti
       }
       const ai = resolveAi(c, context.definition);
       return runJob(c, credential, ai, c.req.query('retry') === '1');
+    })
+    .get('/session/logo', async (c) => {
+      const credential = requireCredential(c);
+      return logoResponse(c, await repository(c).sessionLogo(credential));
+    })
+    .delete('/session', async (c) => {
+      // The participant deletes their conversation and its feedback. The cookies go too.
+      requireSameSite(c);
+      const credential = requireCredential(c);
+      await repository(c).deleteSession(credential);
+      deleteCookie(c, SESSION_COOKIE, { path: '/api' });
+      deleteCookie(c, TICKET_COOKIE, { path: '/api' });
+      console.warn(JSON.stringify({ event: 'session_deleted_by_participant' }));
+      return c.body(null, 204);
     })
     .post('/session/forget', (c) => {
       // Lets a shared device drop the session cookie; the session itself stays as a record.

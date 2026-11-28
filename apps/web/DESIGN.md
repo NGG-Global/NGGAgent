@@ -257,6 +257,10 @@ Five brand primitives supplied by the product owner on 2026-11-26 (magenta #EC00
 
 **The Canvas Meta Rule.** #71717A is for meta text on white. Any secondary text that sits directly on #F5F5F7 uses ink-on-canvas.
 
+### Organisation Branding (Phase 10)
+
+Participant screens can carry a client's identity; creator screens never do. The participant shell (`ParticipantLayout`) replaces the NGG wordmark with the organisation's logo and display name, names NGG in a small footer line ("Runs on NGG Simulation Studio"), and overrides only `accent`, `accent-hover`, `accent-pressed`, `focus`, `highlight` and `highlight-rule` on its own root (`features/participant/branding.ts`). The accent it receives is the organisation's colour already darkened by the API to at least 4.5:1 on white; hover, pressed and highlight shades are mixed from it with `color-mix`. Components keep using the semantic tokens; a client colour never appears as a raw value in a component. Logos sit on white at about 32px high, contained, never stretched. Welcome and completion messages are plain text (line breaks kept), set like body copy, without decoration.
+
 ## Typography
 
 **Body Font:** Heebo Variable (SIL Open Font License 1.1, self-hosted via @fontsource-variable/heebo), with Noto Sans Hebrew, Arial Hebrew, Segoe UI, Arial, sans-serif.

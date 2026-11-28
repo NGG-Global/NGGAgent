@@ -10,8 +10,10 @@ import { TabPanel, Tabs } from '../../components/ui/Tabs';
 import { useToast } from '../../components/ui/toast-context';
 import { useI18n } from '../../i18n/context';
 import { useHealth } from '../../lib/health-context';
+import { useCreatorSession } from '../../lib/session-context';
 import { readStorage, writeStorage } from '../../lib/storage';
 import { usePageTitle } from '../../lib/use-page-title';
+import { BrandingPanel } from './BrandingPanel';
 
 const SETTINGS_KEY = 'ngg.studio.settings.v1';
 const SettingsSchema = z.object({
@@ -42,7 +44,9 @@ export function SettingsPage() {
   usePageTitle(t('settings.title'));
   const toast = useToast();
   const health = useHealth();
-  const [tab, setTab] = useState<'general' | 'about'>('general');
+  const { session } = useCreatorSession();
+  const memberships = session?.memberships ?? [];
+  const [tab, setTab] = useState<'general' | 'branding' | 'about'>('general');
   const [saved, setSaved] = useState<Settings>(loadSettings);
   const [form, setForm] = useState<Settings>(saved);
   const dirty = JSON.stringify(form) !== JSON.stringify(saved);
@@ -62,6 +66,10 @@ export function SettingsPage() {
         label={t('settings.tabsLabel')}
         items={[
           { value: 'general', label: t('settings.tabs.general') },
+          // Branding is stored per organisation on the server (not in demo mode).
+          ...(memberships.length > 0
+            ? [{ value: 'branding' as const, label: t('settings.tabs.branding') }]
+            : []),
           { value: 'about', label: t('settings.tabs.about') },
         ]}
       >
@@ -147,6 +155,11 @@ export function SettingsPage() {
             </div>
           </Sheet>
         </TabPanel>
+        {memberships.length > 0 && (
+          <TabPanel value="branding" className="max-w-2xl">
+            <BrandingPanel memberships={memberships} />
+          </TabPanel>
+        )}
         <TabPanel value="about" className="max-w-2xl space-y-4">
           <Sheet bodyClassName="px-4">
             {health.status === 'success' ? (

@@ -14,6 +14,7 @@ import {
   CreatedLinkSchema,
   EvaluationJobStatusSchema,
   LinkPreviewSchema,
+  OrganizationBrandingSchema,
   ParticipantSessionViewSchema,
   ParticipantTurnResultSchema,
   PublishingStateSchema,
@@ -51,6 +52,8 @@ import type {
   ApiErrorCode,
   CreateLinkRequest,
   CreateSimulationRequest,
+  CreateWorkshopLinkRequest,
+  UpdateBrandingRequest,
   ParticipantTurnResult,
   EvaluationRequest,
   KnowledgeBaseCreate,
@@ -81,6 +84,9 @@ export class ApiRequestError extends Error {
 }
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
+
+/** An API path as the browser loads it (for images the API serves, such as a logo). */
+export const apiUrl = (path: string) => `${API_BASE}${path}`;
 
 /** Every response is validated, so contract drift between web and API fails loudly instead of rendering garbage. */
 async function request<T>(
@@ -185,6 +191,9 @@ export function studioApi(base: '/api/studio' | '/api/demo/studio') {
         PublishingStateSchema,
         { method: 'POST' },
       ),
+    /** Retires every published version: links stop admitting, started sessions continue. */
+    unpublish: (id: string) =>
+      request(`${sim(base, id)}/unpublish`, PublishingStateSchema, { method: 'POST' }),
     /** Participant results and human review (database only). */
     results: (id: string, signal?: AbortSignal) =>
       request(`${sim(base, id)}/results`, SimulationResultsSchema, signalOnly(signal)),
@@ -417,8 +426,8 @@ export const workshopApi = {
   estimateFor: (id: string, signal?: AbortSignal) =>
     request(ws(`/${wid(id)}/estimate`), CapacityEstimateSchema, signalOnly(signal)),
   /** A new participant link (replaces the previous one); its address is shown once. */
-  createLink: (id: string) =>
-    request(ws(`/${wid(id)}/link`), CreatedWorkshopLinkSchema, { method: 'POST' }),
+  createLink: (id: string, body: CreateWorkshopLinkRequest = {}) =>
+    request(ws(`/${wid(id)}/link`), CreatedWorkshopLinkSchema, post(body)),
   control: (id: string, body: WorkshopControl) =>
     request(ws(`/${wid(id)}/controls`), WorkshopSchema, post(body)),
   dashboard: (id: string, signal?: AbortSignal) =>
@@ -432,6 +441,29 @@ export const workshopApi = {
     ),
 };
 
+const org = (id: string, path = '') =>
+  `/api/studio/organizations/${encodeURIComponent(id)}/branding${path}`;
+
+/** Organisation branding: members read it, organisation administrators edit it. */
+export const brandingApi = {
+  get: (organizationId: string, signal?: AbortSignal) =>
+    request(org(organizationId), OrganizationBrandingSchema, signalOnly(signal)),
+  update: (organizationId: string, body: UpdateBrandingRequest) =>
+    request(org(organizationId), OrganizationBrandingSchema, put(body)),
+  /** The file is sent as it is; the server checks its size and its actual image type. */
+  uploadLogo: (organizationId: string, file: Blob) =>
+    request(
+      org(organizationId, '/logo'),
+      OrganizationBrandingSchema,
+      { method: 'PUT', body: file },
+      { 'Content-Type': file.type || 'application/octet-stream' },
+    ),
+  deleteLogo: (organizationId: string) =>
+    request(org(organizationId, '/logo'), OrganizationBrandingSchema, { method: 'DELETE' }),
+  logoUrl: (organizationId: string, updatedAt: string | null) =>
+    `${API_BASE}${org(organizationId, '/logo')}${updatedAt ? `?v=${encodeURIComponent(updatedAt)}` : ''}`,
+};
+
 export const participantApi = {
   preview: (token: string, signal?: AbortSignal) =>
     request(`/api/links/${encodeURIComponent(token)}`, LinkPreviewSchema, signalOnly(signal)),
@@ -440,11 +472,14 @@ export const participantApi = {
    * instead (202): the participant's place is kept by an HttpOnly cookie, and the caller asks
    * again after `retryAfterMs`.
    */
-  start: (token: string) =>
+  start: (token: string, options: { alias?: string; accessCode?: string } = {}) =>
     request(
       `/api/links/${encodeURIComponent(token)}/sessions`,
       z.union([ParticipantSessionViewSchema, AdmissionStatusSchema]),
-      post({}),
+      post({
+        ...(options.alias ? { alias: options.alias } : {}),
+        ...(options.accessCode ? { accessCode: options.accessCode } : {}),
+      }),
     ),
   /** Leaves a workshop's waiting room. */
   leaveQueue: (token: string) =>
@@ -453,6 +488,8 @@ export const participantApi = {
     request('/api/session', ParticipantSessionViewSchema, signalOnly(signal)),
   end: () => request('/api/session/end', ParticipantSessionViewSchema, { method: 'POST' }),
   restart: () => request('/api/session/restart', ParticipantSessionViewSchema, { method: 'POST' }),
+  /** Deletes the participant's conversation and feedback, and forgets the session in this browser. */
+  deleteSession: () => request('/api/session', z.null(), { method: 'DELETE' }),
 
   /**
    * One message, streamed: `onDelta` receives the reply as it is written and `onReset` means the

@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import type { Context } from 'hono';
 import {
   CapacityRequestSchema,
+  CreateWorkshopLinkRequestSchema,
   CreateWorkshopRequestSchema,
   WorkshopConfigSchema,
   WorkshopControlSchema,
@@ -192,7 +193,8 @@ export function workshopRoutes(deps: WorkshopDependencies) {
     })
     .post('/:id/link', async (c) => {
       const userId = await write(c);
-      const created = await repo(c).createLink(userId, c.req.param('id'), appOrigin(c));
+      const options = await readJson(c, CreateWorkshopLinkRequestSchema);
+      const created = await repo(c).createLink(userId, c.req.param('id'), appOrigin(c), options);
       console.warn(
         JSON.stringify({ event: 'workshop_link_created', requestId: c.get('requestId') }),
       );

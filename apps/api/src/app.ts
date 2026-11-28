@@ -41,6 +41,7 @@ import { studioRoutes } from './routes/studio';
 import type { StudioServices } from './routes/studio';
 import { ParticipantRepository } from './participant/repository';
 import { participantRoutes } from './participant/routes';
+import { BrandingRepository } from './studio/branding';
 import { WorkshopRepository } from './workshops/repository';
 import { workshopRoutes } from './workshops/routes';
 import { rehearsalGateway } from './demo/rehearsal';
@@ -155,6 +156,7 @@ export function createApp(deps: AppDependencies = createDefaultDependencies()) {
         repository: new StudioRepository(database),
         publishing: new PublishingRepository(database),
         results: new ResultsRepository(database),
+        branding: new BrandingRepository(database),
         participants: new ParticipantRepository(database),
         workshops: new WorkshopRepository(database),
         database,
@@ -319,6 +321,11 @@ export function createApp(deps: AppDependencies = createDefaultDependencies()) {
         }
         // Demo mode with a database: the deterministic mock, always labelled simulated.
         return { gateway: rehearsalGateway(definition), coordinator: null, mode: 'demo' };
+      },
+      // Links that require sign-in: the verified user, if this browser has a creator session.
+      async (c) => {
+        const user = await resolveSessions(c)?.optionalUser(c);
+        return user?.id ?? null;
       },
     ),
   );

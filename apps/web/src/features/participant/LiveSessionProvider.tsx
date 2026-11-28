@@ -4,12 +4,13 @@ import type {
   AdmissionStatus,
   ConversationMessage,
   EvaluationResponse,
+  LinkPreview,
   ParticipantSessionView,
   PublicSimulation,
 } from '@ngg/shared';
 import { ApiRequestError, newRequestKey, participantApi, toApiRequestError } from '../../lib/api';
 import { ParticipantSessionContext } from './session-context';
-import type { ParticipantSession } from './session-context';
+import type { BeginOptions, ParticipantSession } from './session-context';
 
 /** Automatic attempts while AI capacity is busy, before the participant is asked to retry. */
 const MAX_WAITS = 6;
@@ -52,16 +53,19 @@ export function LiveSessionProvider({
   token,
   simulation,
   initial,
-  workshop = null,
+  preview,
   children,
 }: {
   token: string;
   simulation: PublicSimulation;
   initial: ParticipantSessionView | null;
-  workshop?: ParticipantSession['workshop'];
+  /** The link as it was opened: workshop state, access requirements, branding and privacy. */
+  preview: Pick<LinkPreview, 'workshop' | 'access' | 'branding' | 'privacy'>;
   children: ReactNode;
 }) {
   const [view, setView] = useState<ParticipantSessionView | null>(initial);
+  /** What the participant entered with; the waiting room asks again with the same details. */
+  const entry = useRef<BeginOptions>({});
   const [evaluation, setEvaluation] = useState<EvaluationResponse | null>(
     initial?.evaluation.report ?? null,
   );
@@ -157,7 +161,7 @@ export function LiveSessionProvider({
             await sleep(Math.min(MAX_ADMISSION_WAIT_MS, status.retryAfterMs), own.signal);
             let result: Awaited<ReturnType<typeof participantApi.start>>;
             try {
-              result = await participantApi.start(token);
+              result = await participantApi.start(token, entry.current);
               failures = 0;
               setError(null);
             } catch (caught) {
@@ -190,25 +194,29 @@ export function LiveSessionProvider({
     [adopt, token],
   );
 
-  const begin = useCallback(async () => {
-    if (view) return true;
-    if (admissionController.current) return false;
-    setError(null);
-    try {
-      const result = await participantApi.start(token);
-      if ('transcript' in result) {
-        setAdmission(null);
-        adopt(result);
-        return true;
+  const begin = useCallback(
+    async (options: BeginOptions = {}) => {
+      if (view) return true;
+      if (admissionController.current) return false;
+      setError(null);
+      entry.current = options;
+      try {
+        const result = await participantApi.start(token, options);
+        if ('transcript' in result) {
+          setAdmission(null);
+          adopt(result);
+          return true;
+        }
+        setAdmission(result);
+        waitForAdmission(result);
+        return false;
+      } catch (caught) {
+        setError(toApiRequestError(caught));
+        return false;
       }
-      setAdmission(result);
-      waitForAdmission(result);
-      return false;
-    } catch (caught) {
-      setError(toApiRequestError(caught));
-      return false;
-    }
-  }, [adopt, token, view, waitForAdmission]);
+    },
+    [adopt, token, view, waitForAdmission],
+  );
 
   const leaveQueue = useCallback(async () => {
     admissionController.current?.abort();
@@ -332,6 +340,36 @@ export function LiveSessionProvider({
     }
   }, [adopt]);
 
+  /** Deletes the conversation and feedback on the server; the page then shows that it is gone. */
+  const deleteSession = useCallback(async () => {
+    setError(null);
+    try {
+      controller.current?.abort();
+      feedbackController.current?.abort();
+      feedbackController.current = null;
+      await participantApi.deleteSession();
+      setEvaluation(null);
+      setFeedback({ status: 'none', nextCheckAt: null });
+      setView((current) =>
+        current
+          ? {
+              ...current,
+              status: 'ended',
+              transcript: [],
+              learnerTurns: 0,
+              canRestart: false,
+              removed: true,
+              evaluation: { ...current.evaluation, report: null },
+            }
+          : current,
+      );
+      return true;
+    } catch (caught) {
+      setError(toApiRequestError(caught));
+      return false;
+    }
+  }, []);
+
   const transcript = useMemo<ConversationMessage[]>(() => {
     const stored: ConversationMessage[] = view
       ? view.transcript.map((m) => ({ role: m.role, content: m.content }))
@@ -361,7 +399,12 @@ export function LiveSessionProvider({
     endsAt: view && view.timeLimitMinutes !== null ? view.endsAt : null,
     canRestart: view?.canRestart ?? false,
     admission,
-    workshop,
+    workshop: preview.workshop ?? null,
+    branding: view?.branding ?? preview.branding,
+    access: preview.access,
+    privacy: preview.privacy,
+    removed: view?.removed ?? false,
+    deleteSession: view ? deleteSession : null,
     begin,
     leaveQueue,
     send,

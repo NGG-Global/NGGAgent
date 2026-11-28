@@ -13,3 +13,4 @@ export * from './session';
 export * from './simulation';
 export * from './studio';
 export * from './workshops';
+export * from './branding';

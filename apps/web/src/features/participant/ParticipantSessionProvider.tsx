@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { z } from 'zod';
-import { ConversationMessageSchema, EvaluationResponseSchema } from '@ngg/shared';
+import { ConversationMessageSchema, DEFAULT_BRANDING, EvaluationResponseSchema } from '@ngg/shared';
 import type { ConversationMessage, EvaluationResponse, PublicSimulation } from '@ngg/shared';
 import { api, toApiRequestError } from '../../lib/api';
 import type { ApiRequestError } from '../../lib/api';
@@ -136,6 +136,11 @@ export function ParticipantSessionProvider({
     canRestart: true,
     admission: null,
     workshop: null,
+    branding: DEFAULT_BRANDING,
+    access: null,
+    privacy: null,
+    removed: false,
+    deleteSession: null,
     begin,
     leaveQueue: async () => undefined,
     send,

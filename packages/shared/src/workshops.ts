@@ -108,8 +108,11 @@ export const WorkshopSchema = z.strictObject({
   link: z
     .strictObject({
       id: z.uuid(),
-      status: z.enum(['active', 'revoked', 'expired', 'exhausted']),
+      /** `unavailable`: the simulation was unpublished. */
+      status: z.enum(['active', 'revoked', 'expired', 'exhausted', 'unavailable']),
       sessionsStarted: z.number().int().min(0),
+      requiresCode: z.boolean(),
+      requireSignIn: z.boolean(),
     })
     .nullable(),
   createdAt: z.iso.datetime(),
@@ -173,9 +176,18 @@ export const WorkshopControlSchema = z.discriminatedUnion('action', [
 ]);
 export type WorkshopControl = z.infer<typeof WorkshopControlSchema>;
 
+/** Options for a workshop's participant link (an empty body keeps the defaults). */
+export const CreateWorkshopLinkRequestSchema = z.strictObject({
+  accessCode: z.boolean().default(false),
+  requireSignIn: z.boolean().default(false),
+});
+export type CreateWorkshopLinkRequest = z.input<typeof CreateWorkshopLinkRequestSchema>;
+
 export const CreatedWorkshopLinkSchema = z.strictObject({
   url: z.string(),
   workshop: WorkshopSchema,
+  /** The access code, when the link has one: shown once, only a salted hash is stored. */
+  accessCode: z.string().nullable(),
 });
 export type CreatedWorkshopLink = z.infer<typeof CreatedWorkshopLinkSchema>;
 

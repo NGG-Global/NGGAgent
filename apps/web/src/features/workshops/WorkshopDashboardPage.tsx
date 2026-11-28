@@ -13,6 +13,7 @@ import { SummaryStrip } from '../../components/charts/SummaryStrip';
 import { Badge } from '../../components/ui/Badge';
 import type { Tone } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
+import { Checkbox } from '../../components/ui/Choice';
 import { Field, TextInput } from '../../components/ui/Field';
 import { BackLink, FactList, PageHeader, Sheet } from '../../components/ui/Layout';
 import { Notice } from '../../components/ui/Notice';
@@ -99,7 +100,7 @@ export function WorkshopDashboardPage() {
   const [confirm, setConfirm] = useState<'close' | 'cancel_waiting' | 'cancel_evaluations' | null>(
     null,
   );
-  const [createdLink, setCreatedLink] = useState<string | null>(null);
+  const [createdLink, setCreatedLink] = useState<CreatedWorkshopLinkView | null>(null);
 
   const run = useCallback(
     async (control: WorkshopControl, done?: string) => {
@@ -261,11 +262,11 @@ export function WorkshopDashboardPage() {
             workshop={workshop}
             created={createdLink}
             closed={closed}
-            onCreate={async () => {
+            onCreate={async (options) => {
               setBusy('link');
               try {
-                const result = await workshopApi.createLink(workshop.id);
-                setCreatedLink(result.url);
+                const result = await workshopApi.createLink(workshop.id, options);
+                setCreatedLink({ url: result.url, accessCode: result.accessCode });
                 setData((current) =>
                   current ? { ...current, workshop: result.workshop } : current,
                 );
@@ -508,6 +509,39 @@ function AdmissionSheet({
   );
 }
 
+interface CreatedWorkshopLinkView {
+  url: string;
+  accessCode: string | null;
+}
+
+function CopyValue({ value, testId, copied }: { value: string; testId: string; copied: string }) {
+  const { t } = useI18n();
+  const toast = useToast();
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <bdi
+        dir="ltr"
+        className="min-w-0 break-all rounded-control bg-sheet px-2 py-1 font-mono text-meta"
+        data-testid={testId}
+      >
+        {value}
+      </bdi>
+      <Button
+        size="sm"
+        onClick={() =>
+          void navigator.clipboard
+            ?.writeText(value)
+            .then(() => toast({ title: copied }))
+            .catch(() => undefined)
+        }
+      >
+        <Copy aria-hidden="true" className="size-4" />
+        {t('workshops.dashboard.link.copy')}
+      </Button>
+    </div>
+  );
+}
+
 function LinkSheet({
   workshop,
   created,
@@ -516,14 +550,15 @@ function LinkSheet({
   onCreate,
 }: {
   workshop: Workshop;
-  created: string | null;
+  created: CreatedWorkshopLinkView | null;
   closed: boolean;
   busy: boolean;
-  onCreate: () => Promise<void>;
+  onCreate: (options: { accessCode: boolean; requireSignIn: boolean }) => Promise<void>;
 }) {
   const { t } = useI18n();
-  const toast = useToast();
   const link = workshop.link;
+  const [accessCode, setAccessCode] = useState(false);
+  const [requireSignIn, setRequireSignIn] = useState(false);
   return (
     <Sheet title={t('workshops.dashboard.link.title')} className="min-w-0">
       <div className="space-y-4 p-4">
@@ -535,39 +570,59 @@ function LinkSheet({
             <span className="text-ink-muted">
               {t('workshops.dashboard.link.sessions', { count: link.sessionsStarted })}
             </span>
+            {(link.requiresCode || link.requireSignIn) && (
+              <span className="text-ink-muted">
+                {[
+                  ...(link.requiresCode ? [t('publishing.access.code')] : []),
+                  ...(link.requireSignIn ? [t('publishing.access.signIn')] : []),
+                ].join(' · ')}
+              </span>
+            )}
           </p>
         ) : (
           <p className="text-sm text-ink-muted">{t('workshops.dashboard.link.none')}</p>
         )}
         {created && (
           <Notice tone="success" title={t('workshops.dashboard.link.createdTitle')}>
-            <p className="mb-2">{t('workshops.dashboard.link.createdHint')}</p>
-            <div className="flex flex-wrap items-center gap-2">
-              <bdi
-                dir="ltr"
-                className="min-w-0 break-all rounded-control bg-sheet px-2 py-1 font-mono text-meta"
-                data-testid="workshop-link"
-              >
-                {created}
-              </bdi>
-              <Button
-                size="sm"
-                onClick={() =>
-                  void navigator.clipboard
-                    ?.writeText(created)
-                    .then(() => toast({ title: t('workshops.dashboard.link.copied') }))
-                    .catch(() => undefined)
-                }
-              >
-                <Copy aria-hidden="true" className="size-4" />
-                {t('workshops.dashboard.link.copy')}
-              </Button>
+            <p className="mb-2">
+              {created.accessCode
+                ? t('workshops.dashboard.link.createdHintCode')
+                : t('workshops.dashboard.link.createdHint')}
+            </p>
+            <div className="space-y-2">
+              <CopyValue
+                value={created.url}
+                testId="workshop-link"
+                copied={t('workshops.dashboard.link.copied')}
+              />
+              {created.accessCode && (
+                <div>
+                  <p className="mb-1 text-meta font-medium">{t('publishing.createdCode')}</p>
+                  <CopyValue
+                    value={created.accessCode}
+                    testId="workshop-access-code"
+                    copied={t('publishing.codeCopied')}
+                  />
+                </div>
+              )}
             </div>
           </Notice>
         )}
         {!closed && (
-          <div className="space-y-2">
-            <Button loading={busy} onClick={() => void onCreate()}>
+          <div className="space-y-3">
+            <Checkbox
+              label={t('publishing.accessCode')}
+              description={t('publishing.accessCodeHint')}
+              checked={accessCode}
+              onCheckedChange={setAccessCode}
+            />
+            <Checkbox
+              label={t('publishing.requireSignIn')}
+              description={t('publishing.requireSignInHint')}
+              checked={requireSignIn}
+              onCheckedChange={setRequireSignIn}
+            />
+            <Button loading={busy} onClick={() => void onCreate({ accessCode, requireSignIn })}>
               <Link2 aria-hidden="true" className="size-4" />
               {link ? t('workshops.dashboard.link.replace') : t('workshops.dashboard.link.create')}
             </Button>

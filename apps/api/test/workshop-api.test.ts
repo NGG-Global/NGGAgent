@@ -337,7 +337,11 @@ describe('Workshop Mode through the API', () => {
 
   it('holds participants in a waiting room until the workshop opens', async () => {
     const link = await json(
-      await request(`/api/studio/workshops/${workshopId}/link`, { method: 'POST', user: creator }),
+      await request(`/api/studio/workshops/${workshopId}/link`, {
+        method: 'POST',
+        user: creator,
+        body: {},
+      }),
       CreatedWorkshopLinkSchema,
     );
     linkToken = link.url.split('/join/')[1] ?? '';

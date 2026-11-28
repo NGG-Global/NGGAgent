@@ -74,6 +74,15 @@ export const en: Messages = {
     storage_unavailable:
       'File storage is not available right now. Please try again in a few minutes.',
     internal_error: 'An unexpected error occurred.',
+    access_code_required: 'This link needs an access code.',
+    access_code_invalid:
+      'The access code is not correct. Check it against the message you received and try again.',
+    access_code_locked:
+      'Too many attempts with a wrong code. Try again in a quarter of an hour, or contact the facilitators.',
+    sign_in_required: 'This simulation is for signed-in users. Sign in, then return to the link.',
+    not_member: "The account you signed in with does not belong to this simulation's organisation.",
+    link_full:
+      'The number of conversations in progress through this link has reached its limit. Try again in a few minutes.',
     reference: 'Support reference: {id}',
   },
   auth: {
@@ -1191,7 +1200,13 @@ export const en: Messages = {
       link: {
         title: 'Participant link',
         none: 'No link has been created yet.',
-        status: { active: 'Active', revoked: 'Revoked', expired: 'Expired', exhausted: 'Used up' },
+        status: {
+          active: 'Active',
+          revoked: 'Revoked',
+          expired: 'Expired',
+          exhausted: 'Used up',
+          unavailable: 'Not published',
+        },
         sessions: 'Conversations started: {count}',
         create: 'Create link',
         replace: 'Replace with a new link',
@@ -1200,6 +1215,8 @@ export const en: Messages = {
         createdTitle: 'Link created',
         createdHint:
           'The address is shown only once. Copy it now and share it only with the workshop’s participants.',
+        createdHintCode:
+          'The address and the code are shown only once. Copy them now. Show the code in the room rather than sending it with the link.',
         copy: 'Copy',
         copied: 'Link copied',
       },
@@ -1288,7 +1305,7 @@ export const en: Messages = {
     title: 'Results and analytics',
     description: 'Participant performance by simulation and period.',
     sampleNotice:
-      'Analytics connect to real conversations in Phase 11. All figures here are fictional and show the structure only.',
+      'Analytics connect to real conversations in Phase 12. All figures here are fictional and show the structure only.',
     filtersLabel: 'Filter the data',
     simulation: 'Simulation',
     allSimulations: 'All simulations',
@@ -1333,7 +1350,7 @@ export const en: Messages = {
     localNotice:
       'Settings are saved in this browser only until the organisation is connected in Phase 7.',
     tabsLabel: 'Settings categories',
-    tabs: { general: 'General', about: 'About the system' },
+    tabs: { general: 'General', branding: 'Branding and privacy', about: 'About the system' },
     orgName: 'Team name',
     orgNameHint: 'Shown to creators only.',
     defaultLocale: 'Default language for new simulations',
@@ -1351,6 +1368,45 @@ export const en: Messages = {
     designSystem: 'Design system',
     designSystemDescription: 'Colours, typography and components, with contrast ratios.',
     open: 'Open',
+    branding: {
+      organization: 'Organisation',
+      title: 'What participants see: {name}',
+      description:
+        "The name, logo, colour and messages are shown to participants who enter through the organisation's links. Without branding, participants see NGG's identity.",
+      readOnly: 'Only organisation administrators can edit the branding and the retention policy.',
+      displayName: 'Display name',
+      displayNameHint: "Shown at the top of the participant's screen.",
+      logo: 'Logo',
+      logoHint: 'PNG, JPEG or WebP, up to {size}. Shown on white, about 32 pixels high.',
+      logoPreview: 'Current logo',
+      noLogo: 'No logo',
+      uploadLogo: 'Upload logo',
+      replaceLogo: 'Replace logo',
+      removeLogo: 'Remove logo',
+      logoSaved: 'Logo saved',
+      logoTooLarge: 'The file is too large.',
+      logoType: 'Only PNG, JPEG or WebP files can be uploaded.',
+      color: 'Primary colour',
+      colorHint: 'For buttons, links and the focus outline participants see.',
+      colorPicker: 'Pick a colour',
+      colorPlaceholder: '#RRGGBB',
+      colorReset: "Back to NGG's colour",
+      colorInvalid: 'Enter a colour as #RRGGBB.',
+      sampleButton: 'Sample button',
+      accessible: 'The colour has a contrast ratio of at least 4.5:1 against white.',
+      adjusted:
+        'The colour is too light for text on white, so buttons and links use a darker shade ({color}).',
+      defaultColor: "Without a custom colour, participants see NGG's colour.",
+      welcome: 'Welcome message',
+      welcomeHint: 'Shown on the introduction page, before the simulation description.',
+      completion: 'Completion message',
+      completionHint: 'Shown after the conversation ends, above the feedback.',
+      retention: 'Keep conversations (days)',
+      retentionHint:
+        "Empty: the platform's policy, {days} days. It can only be shortened. After that, conversations and feedback are deleted.",
+      retentionInvalid: 'Enter a number of days between {min} and {max}.',
+      saved: 'Branding saved',
+    },
   },
   providers: {
     title: 'AI providers',
@@ -1565,11 +1621,47 @@ export const en: Messages = {
       label: 'Name',
       version: 'Version',
       status: 'Status',
+      access: 'Access',
       sessions: 'Starts',
       expires: 'Valid until',
       actions: 'Actions',
     },
-    status: { active: 'Active', revoked: 'Revoked', expired: 'Expired', exhausted: 'Used up' },
+    status: {
+      active: 'Active',
+      revoked: 'Revoked',
+      expired: 'Expired',
+      exhausted: 'Used up',
+      unavailable: 'Not published',
+    },
+    notPublished:
+      'The simulation is not published: existing links do not accept new participants. Publishing again creates a new version, which needs new links.',
+    unpublish: 'Unpublish',
+    unpublishTitle: 'Unpublish this simulation?',
+    unpublishBody:
+      'Existing links stop accepting new participants. Conversations already started can finish, and their results are kept. You can publish again at any time.',
+    unpublished: 'Unpublished',
+    accessTopic: 'access settings',
+    accessCode: 'Access code',
+    accessCodeHint:
+      'Participants enter a code as well as opening the link. The code is shown once, when the link is created.',
+    requireSignIn: 'Sign-in with an organisation account',
+    requireSignInHint:
+      'Only members of the organisation who sign in can enter. Without this option no account is needed.',
+    maxConcurrent: 'Concurrent conversations',
+    maxConcurrentHint: 'Empty: no link limit (the platform limits always apply).',
+    maxRestarts: 'Restarts per participant',
+    maxRestartsHint: "Empty: the platform's default.",
+    createdHintCode:
+      'Copy the link and the code now: for security they are not shown again. Send the code through a different channel from the link.',
+    createdCode: 'Access code',
+    copyCode: 'Copy code',
+    codeCopied: 'Code copied',
+    access: {
+      open: 'Link only',
+      code: 'Access code',
+      signIn: 'Organisation members',
+      concurrent: 'Up to {count} at once',
+    },
   },
   results: {
     title: 'Participant results',
@@ -1669,6 +1761,42 @@ export const en: Messages = {
     originalHint: 'As produced before the first review.',
   },
   participant: {
+    brand: {
+      logo: "The organisation's logo",
+      poweredBy: 'Runs on NGG Simulation Studio',
+    },
+    privacy: {
+      title: 'Privacy',
+      seen: {
+        both: "The organisation's facilitators can see the conversation and the feedback.",
+        conversation:
+          "The organisation's facilitators can see the conversation, but not the feedback.",
+        feedback: "The organisation's facilitators can see the feedback, but not the conversation.",
+        none: 'Facilitators do not see the conversation or the feedback.',
+      },
+      noAccount:
+        'No account and no name are needed. You can enter a nickname that facilitators will see, or leave it empty.',
+      account: 'You enter with your organisation account, so the conversation is linked to it.',
+      retention: 'The conversation and feedback are kept for up to {days} days, then deleted.',
+      deletable: 'You can delete the conversation and feedback at any time.',
+      delete: 'Delete conversation and feedback',
+      deleteTitle: 'Delete the conversation and feedback?',
+      deleteBody:
+        'The conversation, feedback and nickname are deleted permanently, and facilitators can no longer see them. Only a record that a conversation took place remains, without its content. This cannot be undone.',
+      deleteConfirm: 'Delete',
+      removedTitle: 'Conversation deleted',
+      removed: 'The conversation and feedback were deleted. You can close this page.',
+    },
+    access: {
+      alias: 'Nickname',
+      aliasHint: 'Facilitators will see it. You can leave it empty.',
+      code: 'Access code',
+      codeHint: 'You received the code with the link or separately.',
+      codeMissing: 'Enter the access code.',
+      signInTitle: 'This link is for members of the organisation',
+      signInBody: 'Sign in with your organisation account to enter the simulation.',
+      signIn: 'Sign in',
+    },
     steps: {
       label: 'Simulation steps',
       briefing: 'Briefing',

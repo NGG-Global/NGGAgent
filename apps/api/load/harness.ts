@@ -299,7 +299,7 @@ async function run(
     },
   })) as { id: string };
   await asCreator(`/api/studio/workshops/${workshop.id}/controls`, 'POST', { action: 'open' });
-  const link = (await asCreator(`/api/studio/workshops/${workshop.id}/link`, 'POST')) as {
+  const link = (await asCreator(`/api/studio/workshops/${workshop.id}/link`, 'POST', {})) as {
     url: string;
   };
   const token = link.url.split('/join/')[1] ?? '';

@@ -86,6 +86,23 @@ export class CreatorSessions {
   }
 
   /**
+   * The signed-in user, or null when this browser has no session (a participant link that
+   * requires sign-in asks for it). Never throws for an anonymous visitor.
+   */
+  async optionalUser(c: Context<AppEnv>): Promise<VerifiedUser | null> {
+    if (
+      getCookie(c, this.names.access) === undefined &&
+      getCookie(c, this.names.refresh) === undefined
+    ) {
+      return null;
+    }
+    return this.authenticate(c).catch((error: unknown) => {
+      if (error instanceof AppError && error.code === 'unauthenticated') return null;
+      throw error;
+    });
+  }
+
+  /**
    * As authenticate, also returning the access token for calls the Worker makes to Supabase
    * on the user's behalf (Storage, under its policies). The token never leaves the Worker.
    */

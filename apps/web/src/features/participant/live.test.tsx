@@ -1,6 +1,7 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_BRANDING } from '@ngg/shared';
 import type {
   LinkPreview,
   ParticipantSessionView,
@@ -22,6 +23,9 @@ const preview = (overrides: Partial<LinkPreview> = {}): LinkPreview => ({
   timeLimitMinutes: null,
   existingSession: null,
   workshop: null,
+  access: { requiresCode: false, requiresSignIn: false, signedIn: false },
+  branding: DEFAULT_BRANDING,
+  privacy: { facilitatorsSeeConversation: true, facilitatorsSeeFeedback: true, retentionDays: 180 },
   ...overrides,
 });
 
@@ -39,6 +43,8 @@ const view = (overrides: Partial<ParticipantSessionView> = {}): ParticipantSessi
   evaluation: { status: 'none', report: null },
   canRestart: true,
   simulated: false,
+  branding: DEFAULT_BRANDING,
+  removed: false,
   ...overrides,
 });
 
@@ -399,5 +405,114 @@ describe('live participant session (link)', () => {
     renderApp(`/join/${TOKEN}`);
     expect(await screen.findByRole('button', { name: 'המשך השיחה' })).toBeInTheDocument();
     expect(screen.queryByText('הדגמה')).not.toBeInTheDocument();
+  });
+});
+
+describe('secure participant access, branding and privacy', () => {
+  const apiError = (status: number, code: string) =>
+    new Response(JSON.stringify({ error: { code, message: code } }), {
+      status,
+      headers: { 'Content-Type': 'application/json' },
+    });
+
+  it('shows the organisation, explains privacy, and asks for the access code', async () => {
+    let attempts = 0;
+    const fetchMock = stubFetch({
+      ...health,
+      [`GET /api/links/${TOKEN}`]: {
+        body: preview({
+          access: { requiresCode: true, requiresSignIn: false, signedIn: false },
+          branding: {
+            ...DEFAULT_BRANDING,
+            displayName: 'ארגון בדוי',
+            welcomeMessage: 'ברוכים הבאים לתרגול של הצוות.',
+            primaryColor: '#f5a3c7',
+            accentColor: '#a3245f',
+          },
+          privacy: {
+            facilitatorsSeeConversation: true,
+            facilitatorsSeeFeedback: true,
+            retentionDays: 30,
+          },
+        }),
+      },
+      [`POST /api/links/${TOKEN}/sessions`]: () => {
+        attempts += 1;
+        return attempts === 1
+          ? apiError(403, 'access_code_invalid')
+          : new Response(JSON.stringify(view()), {
+              status: 201,
+              headers: { 'Content-Type': 'application/json' },
+            });
+      },
+    });
+    const { router } = renderApp(`/join/${TOKEN}`);
+    const user = userEvent.setup();
+    expect(await screen.findByTestId('org-identity')).toHaveTextContent('ארגון בדוי');
+    expect(screen.getByTestId('welcome-message')).toHaveTextContent(
+      'ברוכים הבאים לתרגול של הצוות.',
+    );
+    expect(screen.getByText('פועל על NGG Simulation Studio')).toBeInTheDocument();
+    expect(
+      screen.getByText(/צוות ההדרכה של הארגון יכול לראות את השיחה ואת המשוב/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/נשמרים עד 30 ימים/)).toBeInTheDocument();
+
+    // Nothing is sent without a code.
+    await user.click(screen.getByRole('button', { name: 'התחלת השיחה' }));
+    expect(await screen.findByText('צריך להזין את קוד הגישה.')).toBeInTheDocument();
+    expect(attempts).toBe(0);
+
+    await user.type(screen.getByLabelText(/כינוי/), 'כינוי בדוי');
+    await user.type(screen.getByLabelText('קוד גישה'), 'abcd2345');
+    await user.click(screen.getByRole('button', { name: 'התחלת השיחה' }));
+    expect(await screen.findByText(/קוד הגישה אינו נכון/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'התחלת השיחה' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/join/${TOKEN}/conversation`));
+    const call = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/sessions'));
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({
+      alias: 'כינוי בדוי',
+      accessCode: 'abcd2345',
+    });
+  });
+
+  it('asks for sign-in on a members-only link instead of starting', async () => {
+    stubFetch({
+      ...health,
+      [`GET /api/links/${TOKEN}`]: {
+        body: preview({ access: { requiresCode: false, requiresSignIn: true, signedIn: false } }),
+      },
+    });
+    renderApp(`/join/${TOKEN}`);
+    expect(await screen.findByText('הקישור מיועד לחברי הארגון')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'התחברות' })).toHaveAttribute(
+      'href',
+      `/sign-in?next=${encodeURIComponent(`/join/${TOKEN}`)}`,
+    );
+    expect(screen.queryByRole('button', { name: 'התחלת השיחה' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/כינוי/)).not.toBeInTheDocument();
+  });
+
+  it('deletes the conversation and feedback after confirmation', async () => {
+    const fetchMock = stubFetch({
+      ...health,
+      [`GET /api/links/${TOKEN}`]: { body: preview({ existingSession: { status: 'active' } }) },
+      'GET /api/session': { body: view() },
+      'DELETE /api/session': () => new Response(null, { status: 204 }),
+    });
+    renderApp(`/join/${TOKEN}`);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'מחיקת השיחה והמשוב' }));
+    expect(await screen.findByText('למחוק את השיחה והמשוב?')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'מחיקה' }));
+    expect(await screen.findByText(/השיחה והמשוב נמחקו/)).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /המשך השיחה|התחלת השיחה/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(
+        ([url, init]) => String(url).endsWith('/api/session') && init?.method === 'DELETE',
+      ),
+    ).toBe(true);
   });
 });

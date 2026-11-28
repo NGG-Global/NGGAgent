@@ -8,6 +8,7 @@ import type {
 } from '@ngg/shared';
 import type { Database, SqlClient } from '../db/database';
 import { AppError } from '../http/errors';
+import { generateAccessCode, hashAccessCode, newSalt, toHex } from '../participant/access-code';
 import { newToken } from '../studio/publishing';
 import { requireAccess } from '../studio/repository';
 import type { DatabaseLimits } from './capacity';
@@ -50,6 +51,9 @@ interface WorkshopRow extends Record<string, unknown> {
   link_expires_at: string | Date | null;
   link_max_sessions: number | null;
   link_sessions_started: number | null;
+  link_has_code: boolean | null;
+  link_require_sign_in: boolean | null;
+  version_status: 'published' | 'retired';
 }
 
 const iso = (value: string | Date) => new Date(value).toISOString();
@@ -63,13 +67,16 @@ const WORKSHOP_SELECT = `
          w.evaluation_timing, w.evaluations_paused, w.evaluations_released_at, w.request_budget,
          w.opened_at, w.closed_at, w.created_at, ngg_simulation.workshop_state(w) as state,
          v.simulation_id, s.title as simulation_title, v.version, v.max_turns as version_max_turns,
+         v.status as version_status,
          l.id as link_id, l.revoked_at as link_revoked_at, l.expires_at as link_expires_at,
-         l.max_sessions as link_max_sessions, l.sessions_started as link_sessions_started
+         l.max_sessions as link_max_sessions, l.sessions_started as link_sessions_started,
+         l.access_code_salt is not null as link_has_code, l.require_sign_in as link_require_sign_in
     from ngg_simulation.workshops w
     join ngg_simulation.simulation_versions v on v.id = w.version_id
     join ngg_simulation.simulations s on s.id = v.simulation_id
     left join lateral (
-      select pl.id, pl.revoked_at, pl.expires_at, pl.max_sessions, pl.sessions_started
+      select pl.id, pl.revoked_at, pl.expires_at, pl.max_sessions, pl.sessions_started,
+             pl.access_code_salt, pl.require_sign_in
         from ngg_simulation.participant_links pl
        where pl.workshop_id = w.id
        order by pl.created_at desc
@@ -79,6 +86,8 @@ const WORKSHOP_SELECT = `
 
 function linkStatus(row: WorkshopRow): NonNullable<Workshop['link']>['status'] {
   if (row.link_revoked_at) return 'revoked';
+  // The simulation was unpublished: the link no longer admits anyone.
+  if (row.version_status !== 'published') return 'unavailable';
   if (row.link_expires_at && new Date(row.link_expires_at).getTime() <= Date.now()) {
     return 'expired';
   }
@@ -119,6 +128,8 @@ function toWorkshop(row: WorkshopRow): Workshop {
           id: row.link_id,
           status: linkStatus(row),
           sessionsStarted: Number(row.link_sessions_started ?? 0),
+          requiresCode: row.link_has_code === true,
+          requireSignIn: row.link_require_sign_in === true,
         }
       : null,
     createdAt: iso(row.created_at),
@@ -352,7 +363,11 @@ export class WorkshopRepository {
     userId: string,
     id: string,
     appOrigin: string,
-  ): Promise<{ url: string; workshop: Workshop }> {
+    options: { accessCode: boolean; requireSignIn: boolean } = {
+      accessCode: false,
+      requireSignIn: false,
+    },
+  ): Promise<{ url: string; workshop: Workshop; accessCode: string | null }> {
     return this.as(userId, async (sql) => {
       const workshop = await this.read(sql, id);
       if (workshop.status === 'closed' || workshop.status === 'cancelled') {
@@ -367,13 +382,16 @@ export class WorkshopRepository {
         [id],
       );
       const { token, hash } = await newToken();
+      const accessCode = options.accessCode ? generateAccessCode() : null;
+      const salt = accessCode ? newSalt() : null;
+      const codeHash = accessCode && salt ? await hashAccessCode(salt, accessCode) : null;
       // Room for reconnections on another device, never more than the link limit.
       const maxSessions = Math.min(500, Math.ceil(workshop.expectedParticipants * 1.2) + 2);
       await sql.query(
         `insert into ngg_simulation.participant_links
            (organization_id, simulation_id, version_id, workshop_id, token_hash, label,
-            expires_at, max_sessions)
-         values ($1, $2, $3, $4, decode($5, 'hex'), $6, $7, $8)`,
+            expires_at, max_sessions, access_code_hash, access_code_salt, require_sign_in)
+         values ($1, $2, $3, $4, decode($5, 'hex'), $6, $7, $8, decode($9, 'hex'), decode($10, 'hex'), $11)`,
         [
           workshop.organizationId,
           workshop.simulationId,
@@ -383,9 +401,16 @@ export class WorkshopRepository {
           workshop.name.slice(0, 120),
           workshop.endsAt,
           maxSessions,
+          codeHash,
+          salt ? toHex(salt) : null,
+          options.requireSignIn,
         ],
       );
-      return { url: `${appOrigin}/join/${token}`, workshop: await this.read(sql, id) };
+      return {
+        url: `${appOrigin}/join/${token}`,
+        workshop: await this.read(sql, id),
+        accessCode,
+      };
     });
   }
 

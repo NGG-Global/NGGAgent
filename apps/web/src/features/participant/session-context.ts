@@ -3,6 +3,8 @@ import type {
   AdmissionStatus,
   ConversationMessage,
   EvaluationResponse,
+  LinkPreview,
+  ParticipantBranding,
   PublicSimulation,
   SessionCompletion,
 } from '@ngg/shared';
@@ -53,11 +55,24 @@ export interface ParticipantSession {
   admission: AdmissionStatus | null;
   /** The workshop's admission state when the link was opened (null outside a workshop). */
   workshop: { state: 'not_started' | 'open' | 'paused' | 'closed' } | null;
+  /** The organisation's identity, or NGG's (all null). */
+  branding: ParticipantBranding;
+  /** What the link asks for before entering (null: nothing, as in the demo). */
+  access: LinkPreview['access'];
+  /** Who sees the conversation and how long it is kept (null: the demo, kept in this browser). */
+  privacy: LinkPreview['privacy'];
+  /** The participant deleted the conversation and feedback. */
+  removed: boolean;
   /**
    * Prepares the attempt (a live session is created on the server). False on failure or while
    * the participant waits in a workshop's waiting room (see `admission`).
    */
-  begin: () => Promise<boolean>;
+  begin: (options?: BeginOptions) => Promise<boolean>;
+  /**
+   * Deletes the conversation and feedback (live sessions). Null where there is nothing on a
+   * server to delete.
+   */
+  deleteSession: (() => Promise<boolean>) | null;
   /** Leaves a workshop's waiting room. */
   leaveQueue: () => Promise<void>;
   send: (message: string) => Promise<boolean>;
@@ -66,6 +81,12 @@ export interface ParticipantSession {
   /** Asks for the feedback (again after a failure, when `retry` is set). */
   requestFeedback: (retry?: boolean) => void;
   restart: () => Promise<boolean>;
+}
+
+/** What the participant gives when entering: an optional nickname and the link's access code. */
+export interface BeginOptions {
+  alias?: string;
+  accessCode?: string;
 }
 
 /** Why a workshop holds feedback back. */
