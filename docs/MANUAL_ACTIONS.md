@@ -1,6 +1,6 @@
 # Manual actions for the developer
 
-Last updated: 2026-11-27, end of Phase 5.
+Last updated: 2026-11-27, end of Phase 6.
 
 Rules for every item below:
 
@@ -130,10 +130,21 @@ Done on 2026-11-27: the Hebrew benchmark ran with approval (Groq, Gemini, Worker
 
 Still open:
 
-1. **Approve the push of the live configuration.** It deploys the preview with `APP_MODE=live`: signed-in creators rehearse on real models, connection tests call the providers, and the creator demo banner disappears. The participant workspace stays the labelled scripted demo until Phase 6. Then run **בדיקת חיבור** (Test connection) for Groq, Workers AI and Gemini on **ספקי בינה מלאכותית** (AI providers).
+1. **Approve the push of the live configuration.** It deploys the preview with `APP_MODE=live`: signed-in creators rehearse on real models, connection tests call the providers, and the creator demo banner disappears. The participant workspace stays the labelled scripted demo until Phase 7. Then run **בדיקת חיבור** (Test connection) for Groq, Workers AI and Gemini on **ספקי בינה מלאכותית** (AI providers).
 2. **Gemini limits:** done 2026-11-27 (Flash-Lite 15 RPM, 250K TPM, 500 RPD in AI Studio; NGG ceilings set to half). Re-check them in AI Studio after any change to the Google project.
 3. **Reviewer scores**: two NGG reviewers score the benchmark reports (table at the end of each report).
 4. **Benchmark access, when no longer needed**: delete the Groq and Gemini keys saved for the benchmark in the cloud environment's settings, and remove the two Workers AI rows from the Cloudflare token if it should stay minimal. The deployed Worker needs neither.
+
+### A10. Phase 6: knowledge bases (before approving the Phase 6 push)
+
+The Phase 6 code reads new tables, so the database comes first. Phase 6 is in two commits: the database and documentation commit (does not deploy: it changes nothing under `apps/` or `packages/`) and the application commit (deploys).
+
+1. **Approve the push of the database commit.** It puts the migration file on GitHub, where the tablet guide links to it. The preview does not change.
+2. **Migration 7:** fingerprint, apply `supabase/bundle/upgrade_20261128120000_knowledge.sql`, verify, fingerprint again (SUPABASE_TABLET_GUIDE.md, steps 16-18). Nothing outside schema `ngg_simulation` changes. The storage bucket needs no change: Phase 6 accepts the types it already allows (PDF, Word, text, Markdown). PowerPoint was left out by the product owner on 2026-11-27.
+3. **Then approve the push of the application commit.** It deploys the preview: signed-in creators get the knowledge base pages, uploads to private storage, test search, and retrieval in builder rehearsals.
+4. **Content:** upload only fictional or non-confidential documents until NGG's privacy review approves more (decision B3). The upload dialogs require this confirmation.
+
+The Gemini Flash-Lite limits (`ef62894`) were pushed on their own on 2026-11-27; they change only the model ceilings.
 
 ## B. Decisions still open
 
@@ -170,7 +181,7 @@ Free-tier limits allow small, staggered pilot groups but not 20-50 simultaneous 
 
 No change is made without your decision. The zero-budget rule stays in force.
 
-### B5. GitHub Actions allowance (needed now for A0; CI in Phase 6)
+### B5. GitHub Actions allowance (needed now for A0; CI in Phase 7)
 
 CI has not been added, to avoid consuming GitHub Actions usage without confirmation. GitHub now expresses the included Actions usage for private repositories as a monetary amount that depends on the plan, and states that without a valid payment method on file, usage is blocked once the included amount is used (source: https://docs.github.com/en/billing/managing-billing-for-your-products/managing-billing-for-github-actions/about-billing-for-github-actions, checked 2026-11-26).
 

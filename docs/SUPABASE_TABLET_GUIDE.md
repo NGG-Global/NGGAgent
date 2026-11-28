@@ -77,6 +77,18 @@ Do this before approving the push of Phase 4 (a push deploys the preview).
 
 **15. Verify.** Run [supabase/checks/verify_applied.sql](https://github.com/NGG-Global/NGGAgent/blob/ccr-3f21c6aa-wbu182/supabase/checks/verify_applied.sql): five rows, all `ok` (the first now counts six migrations). Run the fingerprint again: every row identical to step 13.
 
+## Part 6. Phase 6: knowledge bases
+
+The migration file reaches GitHub with the Phase 6 database commit, which does not deploy. Do these steps after that push and before approving the Phase 6 application commit (its push deploys the preview, and the knowledge pages need these tables).
+
+No Storage setting changes: the knowledge bucket already accepts the four file types Phase 6 uses.
+
+**16. Fingerprint before (read-only).** Run [supabase/checks/catalog_fingerprint.sql](https://github.com/NGG-Global/NGGAgent/blob/ccr-3f21c6aa-wbu182/supabase/checks/catalog_fingerprint.sql) and keep a screenshot.
+
+**17. Apply migration 7 (one transaction).** Copy and run [supabase/bundle/upgrade_20261128120000_knowledge.sql](https://github.com/NGG-Global/NGGAgent/blob/ccr-3f21c6aa-wbu182/supabase/bundle/upgrade_20261128120000_knowledge.sql). Expected: success with no rows. It adds three tables, the Hebrew search functions and their triggers inside `ngg_simulation`, adds columns to NGG's own `app_limits` and `knowledge_bases` tables, and adds a unique key to NGG's `knowledge_documents` table. It refuses to run a second time.
+
+**18. Verify.** Run [supabase/checks/verify_applied.sql](https://github.com/NGG-Global/NGGAgent/blob/ccr-3f21c6aa-wbu182/supabase/checks/verify_applied.sql): five rows, all `ok` (the first now counts seven migrations). Run the fingerprint again: every row identical to step 16.
+
 ## If you need to undo it
 
-Follow [SUPABASE_INTEGRATION.md](SUPABASE_INTEGRATION.md), section 10. From a tablet: ask Claude Code to set `AUTH_MODE` back to `demo` and remove the Hyperdrive binding from `apps/api/wrangler.jsonc` (a push deploys it); then delete the Hyperdrive configuration `ngg-simulation-db` in Cloudflare; delete the two buckets in Storage; run [supabase/rollback/ngg_simulation_rollback.sql] (it also removes the Phase 4 table)(https://github.com/NGG-Global/NGGAgent/blob/ccr-3f21c6aa-wbu182/supabase/rollback/ngg_simulation_rollback.sql) in the SQL Editor; run the fingerprint and compare with step 2.
+Follow [SUPABASE_INTEGRATION.md](SUPABASE_INTEGRATION.md), section 10. From a tablet: ask Claude Code to set `AUTH_MODE` back to `demo` and remove the Hyperdrive binding from `apps/api/wrangler.jsonc` (a push deploys it); then delete the Hyperdrive configuration `ngg-simulation-db` in Cloudflare; delete the two buckets in Storage; run [supabase/rollback/ngg_simulation_rollback.sql](https://github.com/NGG-Global/NGGAgent/blob/ccr-3f21c6aa-wbu182/supabase/rollback/ngg_simulation_rollback.sql) in the SQL Editor (it also removes the Phase 4 and Phase 6 tables); run the fingerprint and compare with step 2.

@@ -5,7 +5,7 @@ Last checked against official sources: **2026-11-27**. Free tiers, model lists a
 ## 1. Current state
 
 - The gateway, the shared capacity coordinator, the five provider adapters and the administrator page are built and tested. Keys for Groq, Gemini and OpenRouter are stored as Worker secrets (2026-11-27). The configuration in the repository sets `APP_MODE=live` with `AI_PROVIDER_ORDER=groq,workers-ai,gemini` (product owner's choice, 2026-11-27); it takes effect on the preview with the approved push that deploys it. OpenRouter is configured but not listed, so it is never called.
-- With live AI on, the gateway serves **creator rehearsals** in the builder and the **connection test** on the administrator page. Participant sessions in workshops arrive with publishing and participant links (Phase 6); the coordinator already reserves the top priorities for them (live dialogue, then session recovery).
+- With live AI on, the gateway serves **creator rehearsals** in the builder and the **connection test** on the administrator page. Participant sessions in workshops arrive with publishing and participant links (Phase 7); the coordinator already reserves the top priorities for them (live dialogue, then session recovery).
 - Only content classified `fictional` may reach any external provider. This is enforced in code (`apps/api/src/ai/catalog.ts`) and can only change through a reviewed code change after NGG's data-protection decision (MANUAL_ACTIONS B3).
 
 ## 2. Providers at a glance

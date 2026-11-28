@@ -96,6 +96,7 @@ The participant API endpoints that call these functions belong to the publishing
 ## 5. Storage
 
 - Buckets: `ngg-simulation-knowledge` (private, 10 MB per file, PDF, plain text, Markdown, DOCX) and `ngg-simulation-assets` (private, 5 MB per file, PNG, JPEG, WebP, PDF). The Free plan allows at most 50 MB per file.
+- Phase 6 (migration 7): every uploaded knowledge file, including each new version, is its own registered record and object, so these policies and the storage quotas cover every version. Extracted text and search passages are stored in the database, not in Storage.
 - Object names are derived by the database: `<organization>/<knowledge base or simulation>/<record>/<file name>`.
 - Upload is allowed only for a registered record in status `pending_upload` at exactly that path, in an organisation where the user is `org_admin` or `creator`. Registration is where document count and storage quotas are enforced.
 - Read: knowledge documents by `org_admin`/`creator`; assets by any member. Delete: `org_admin`/`creator`. No update policy, so no overwrite or move.
@@ -115,6 +116,9 @@ The Free plan provides 500 MB of database, 1 GB of file storage and 5 GB of egre
 | Storage per organisation                            | 50 MiB                                | Document and asset registration                                                                                               |
 | Documents per organisation                          | 100                                   | Document registration                                                                                                         |
 | File size                                           | 10 MiB (bucket limit too)             | Registration and bucket                                                                                                       |
+| Knowledge text per version / per organisation       | 150,000 / 3,000,000 characters        | Version trigger (migration 7)                                                                                                 |
+| Versions per knowledge document                     | 20                                    | Version trigger (migration 7)                                                                                                 |
+| Retention of removed knowledge documents            | 30 days                               | Removal trigger; permanent deletion by organisation administrators                                                            |
 | Transcript retention                                | 180 days                              | `apply_retention` deletes transcripts, removes evidence quotes from results and clears the participant alias; scores are kept |
 | Usage / audit event retention                       | 400 / 730 days                        | `apply_retention`                                                                                                             |
 | Concurrent sessions (project / organisation)        | 8 / 8                                 | `start_session`, serialised with an advisory lock                                                                             |

@@ -161,3 +161,15 @@ Scope, as defined by the product owner on 2026-11-27: a secure gateway that keep
 - **Administration.** Configured providers, enabled models, connection status, approved data classes, quotas, observed usage, estimated remaining capacity (never presented as provider-reported), latency, failure rates, cooldowns and a connection test per provider.
 
 Acceptance: automated tests cover quota exhaustion, HTTP 429 with `Retry-After`, concurrency races, provider failure and failover, malformed output, cancellation and duplicate requests; real provider smoke tests and the Hebrew benchmark run only with credentials and explicit approval; `npm run check` and the end-to-end tests pass. Provider details and setup: docs/AI_PROVIDERS.md.
+
+## 16. Phase 6 scope and acceptance criteria (knowledge base management)
+
+Scope, as defined by the product owner on 2026-11-27: reusable, organisation-scoped knowledge bases for the character and the evaluator, on free infrastructure only.
+
+- **Formats.** PDF, Word (DOCX), plain text and Markdown files, and manually entered text. PowerPoint (PPTX) was in the original request and left out by the product owner on 2026-11-27. Readable text is extracted with lightweight libraries; extraction runs in the browser to keep server CPU low, and the API validates everything it receives. No paid OCR, document-processing or embedding services. Scanned PDFs that cannot be read without OCR are identified as such.
+- **Features.** Create, rename and archive knowledge bases; upload and remove documents; extraction status and error handling; extracted text preview; manual correction; Hebrew and English; file metadata; document versions; knowledge bases reusable across simulations.
+- **Retrieval.** Lightweight first: text normalisation, meaningful chunking, Hebrew-aware search, selection of relevant excerpts within strict context budgets, source metadata and preserved versions; PostgreSQL-based, behind an interface that a vector search can implement later. Whole documents are never sent with every request.
+- **Separation.** Character knowledge and evaluator knowledge are independent: the character never receives evaluator-only content, and participants never access private character notes directly. Documents are untrusted reference content, never instructions.
+- **Privacy and storage.** Private buckets, tenant isolation, file validation, configurable size limits, storage quota protection, retention and deletion. Only fictional or non-confidential documents until NGG's privacy review approves other data.
+
+Acceptance: tests cover PDF, DOCX and text extraction, the refusal of PowerPoint files, Hebrew retrieval, irrelevant documents, scanned PDF limitations, malicious document content and cross-tenant access attempts; `npm run check` and the end-to-end tests pass. Design and operations: ARCHITECTURE.md (section 3a, ADR-028 to ADR-032), docs/MANUAL_ACTIONS.md (A10).

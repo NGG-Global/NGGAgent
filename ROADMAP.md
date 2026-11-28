@@ -2,21 +2,21 @@
 
 Each phase ends with tests, lint, typecheck and build passing, updated docs/PROGRESS.md and docs/MANUAL_ACTIONS.md, and a commit. Work stops at the end of each phase for review. Nothing is pushed, deployed or created in external services without the developer's approval.
 
-The product owner redefined Phase 2 on 2026-11-26 as the design system and product experience, Phase 3 as the integration with an existing shared Supabase project, and on 2026-11-27 Phase 4 as the complete no-code agent and simulation builder. The phases that followed moved down accordingly. Phase numbers shown in the application's copy follow this table.
+The product owner redefined Phase 2 on 2026-11-26 as the design system and product experience, Phase 3 as the integration with an existing shared Supabase project, on 2026-11-27 Phase 4 as the complete no-code agent and simulation builder, Phase 5 as the zero-budget multi-provider AI gateway and Phase 6 as knowledge base management. The phases that followed moved down accordingly. Phase numbers shown in the application's copy follow this table.
 
-| Phase | Name                                        | Status                                                                |
-| ----- | ------------------------------------------- | --------------------------------------------------------------------- |
-| 1     | Foundation                                  | **Complete**                                                          |
-| 2     | Design system and product experience        | **Complete**                                                          |
-| 3     | Shared Supabase integration                 | **Complete** (applied to the shared project 2026-11-26/27)            |
-| 4     | No-code agent and simulation builder        | **Complete** (migration 6 to be applied to the shared project)        |
-| 5     | Live AI gateway                             | **Complete** (keys stored; live configuration awaiting push approval) |
-| 6     | Publishing and participant links            | Next                                                                  |
-| 7     | Knowledge base                              | Planned                                                               |
-| 8     | Authoring depth: versions, review, approval | Planned                                                               |
-| 9     | Workshop orchestration                      | Planned                                                               |
-| 10    | Learning analytics and usage management     | Planned                                                               |
-| 11    | Voice interaction (optional)                | Planned                                                               |
+| Phase | Name                                        | Status                                                         |
+| ----- | ------------------------------------------- | -------------------------------------------------------------- |
+| 1     | Foundation                                  | **Complete**                                                   |
+| 2     | Design system and product experience        | **Complete**                                                   |
+| 3     | Shared Supabase integration                 | **Complete** (applied to the shared project 2026-11-26/27)     |
+| 4     | No-code agent and simulation builder        | **Complete**                                                   |
+| 5     | Live AI gateway                             | **Complete** (live on the preview since 2026-11-27)            |
+| 6     | Knowledge base management                   | **Complete** (migration 7 to be applied to the shared project) |
+| 7     | Publishing and participant links            | Next                                                           |
+| 8     | Authoring depth: versions, review, approval | Planned                                                        |
+| 9     | Workshop orchestration                      | Planned                                                        |
+| 10    | Learning analytics and usage management     | Planned                                                        |
+| 11    | Voice interaction (optional)                | Planned                                                        |
 
 ## Phase 1 - Foundation (complete)
 
@@ -44,15 +44,21 @@ Redefined by the product owner on 2026-11-27 as a secure, zero-budget, multi-pro
 
 **Before live use:** keys, the data-protection decision and the Gemini limits from AI Studio (docs/MANUAL_ACTIONS.md, A7-A9), then the Hebrew benchmark with approval.
 
-## Phase 6 - Publishing and participant links
+## Phase 6 - Knowledge base management (complete)
 
-Publishing a draft as an immutable version (projecting the builder definition into the audience-separated version tables); access management screen for administrators (replacing SQL-editor provisioning); participant link creation and redemption through the Phase 3 functions; persisted participant sessions on the live gateway (dialogue and recovery priorities, per-workshop budgets, server-side transcripts as the canonical conversation state), including qualitative-only reports; results for creators; CI on GitHub Actions once the allowance is confirmed.
+Redefined by the product owner on 2026-11-27 (SPEC.md section 16). Reusable, organisation-scoped knowledge bases: create, rename, archive; PDF, Word, text and Markdown files read in the browser (PowerPoint left out by the product owner) (pdf.js, fflate) and validated, normalised and chunked by the API; manual text; extraction status, errors and warnings; scanned PDFs identified as needing OCR (no paid OCR); text preview and correction as new versions; file metadata and version history; originals in the private bucket, uploaded as the creator; quotas, retention and permanent deletion. Retrieval: PostgreSQL full-text search with Hebrew normalisation (niqqud, final letters, prefixes, plural endings), meaningful chunks, strict context budgets per audience, source and version metadata, behind a retriever interface ready for vector search. Character and evaluator knowledge stay separate, and documents reach the models only as labelled reference data. Builder rehearsals use it.
 
-## Phase 7 - Knowledge base
+**Not applied yet:** migration 7 must be applied to the shared project before this phase is deployed (docs/MANUAL_ACTIONS.md, A10).
 
-Document upload to the `ngg-simulation-knowledge` bucket (registration, quotas and policies exist since Phase 3); image uploads for covers and avatars to `ngg-simulation-assets`; chunking and retrieval within free-tier limits; grounding for the character and the evaluator through the links the builder already records.
+**Moved:** image uploads for covers and avatars (previously listed with the knowledge base) are not part of the Phase 6 definition; they move to Phase 8.
+
+## Phase 7 - Publishing and participant links
+
+Publishing a draft as an immutable version (projecting the builder definition into the audience-separated version tables); access management screen for administrators (replacing SQL-editor provisioning); participant link creation and redemption through the Phase 3 functions; persisted participant sessions on the live gateway (dialogue and recovery priorities, per-workshop budgets, server-side transcripts as the canonical conversation state), including qualitative-only reports; knowledge retrieval for participant sessions (scoped to the published version's knowledge assignments, recorded in `simulation_version_knowledge`, through a database function that participants cannot use to read documents directly); results for creators; CI on GitHub Actions once the allowance is confirmed.
 
 ## Phase 8 - Authoring depth
+
+Image uploads for covers and avatars to `ngg-simulation-assets` (registration, quotas and policies exist since Phase 3).
 
 More templates per category, version history and comparison, review and approval before publishing, and creator collaboration on drafts (live co-editing; Phase 4 detects concurrent saves). Design options carried over from the Phase 2 review: highlighting the quoted span inside a cited turn, observation-form headings and a printed-sheet header on the report, and completion state per editor tab.
 
