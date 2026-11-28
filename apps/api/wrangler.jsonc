@@ -180,5 +180,103 @@
         "OPENROUTER_DATA_COLLECTION": "deny",
       },
     },
+    // Pilot production (docs/DEPLOYMENT.md). NOT deployed by any automatic workflow: it is
+    // deployed only by the manual steps in DEPLOYMENT.md, after approval. It uses the same
+    // shared Supabase project and Hyperdrive configuration as the preview (there is one
+    // database within the free plan); organisations keep tenants apart. Only ONE Worker may
+    // hold live AI at a time (each Worker has its own capacity coordinator): before this
+    // Worker gets provider keys, the preview's live AI is switched off (DEPLOYMENT.md, step P6).
+    "production": {
+      "name": "ngg-simulation-studio",
+      "workers_dev": true,
+      "preview_urls": false,
+      "assets": {
+        "directory": "../web/dist",
+        "not_found_handling": "single-page-application",
+        "run_worker_first": ["/api/*"],
+      },
+      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "4d61557015fd44ef8323491b7b1df14b" }],
+      "durable_objects": {
+        "bindings": [{ "name": "AI_COORDINATOR", "class_name": "AiCoordinator" }],
+      },
+      "migrations": [{ "tag": "v1-ai-coordinator", "new_sqlite_classes": ["AiCoordinator"] }],
+      // Workers AI on the free daily allocation; the account must stay on Workers Free.
+      "ai": { "binding": "AI" },
+      // Daily retention: transcripts, organisation retention, quotation redaction, tickets.
+      "triggers": { "crons": ["17 2 * * *"] },
+      "vars": {
+        "APP_MODE": "live",
+        // production: demo routes off, secure cookies.
+        "APP_ENV": "production",
+        "CORS_ALLOWED_ORIGINS": "",
+        // Participants' text goes only to providers that neither train on nor review it
+        // (Groq, Workers AI). Gemini's free tier is left out of the pilot entirely.
+        "AI_PROVIDER_ORDER": "groq,workers-ai",
+        "AUTH_MODE": "supabase",
+        "SUPABASE_URL": "https://omexwbyzoguitxbanlln.supabase.co",
+        "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_wqEoU96D5ILWyjSdSm6Nbw_4tsH-uWH",
+        "AI_MODELS": [
+          {
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b",
+            "label": "GPT-OSS 120B (Groq)",
+            "purposes": ["roleplay"],
+            "hebrew": "adequate",
+            "tier": "standard",
+            "contextTokens": 131072,
+            "maxOutputTokens": 1024,
+            "json": true,
+            "reasoning": "low",
+            "limits": { "rpm": 20, "rpd": 700, "tpm": 5500, "tpd": 140000, "concurrency": 4 },
+            "license": "Apache-2.0",
+            "verifiedAt": "2026-11-28",
+          },
+          {
+            "provider": "groq",
+            "model": "openai/gpt-oss-20b",
+            "label": "GPT-OSS 20B (Groq)",
+            "purposes": ["evaluation"],
+            "hebrew": "adequate",
+            "tier": "standard",
+            "contextTokens": 131072,
+            "maxOutputTokens": 1400,
+            "json": true,
+            "reasoning": "low",
+            // Feedback needs about 5,000 tokens for a six-message conversation; at 5,500 a minute
+            // (80% share 4,400) none fits. Groq lists 8,000 TPM and 200,000 TPD for this model
+            // (rate-limits page, 2026-11-28): NGG's ceilings stay below them. Confirm in the Groq
+            // console before release (docs/DEPLOYMENT.md, P2).
+            "limits": { "rpm": 20, "rpd": 700, "tpm": 7000, "tpd": 180000, "concurrency": 4 },
+            "license": "Apache-2.0",
+            "verifiedAt": "2026-11-28",
+          },
+          {
+            "provider": "workers-ai",
+            "model": "@cf/google/gemma-4-26b-a4b-it",
+            "label": "Gemma 4 26B (Workers AI)",
+            "purposes": ["roleplay"],
+            "hebrew": "adequate",
+            "tier": "standard",
+            "contextTokens": 256000,
+            "maxOutputTokens": 600,
+            "json": false,
+            "reasoning": "off",
+            "limits": { "rpm": 60, "rpd": 300, "concurrency": 6 },
+            // Apache 2.0 for Gemma 4 (gemma.ai licence page, read 2026-11-28).
+            "license": "Apache-2.0",
+            "verifiedAt": "2026-11-28",
+          },
+        ],
+        "AI_PROVIDER_LIMITS": {
+          "workers-ai": { "rpm": 120, "rpd": 300 },
+        },
+        "AI_GLOBAL_CONCURRENCY": "12",
+        "AI_DAILY_REQUEST_LIMIT": "1500",
+        "AI_STUDIO_DAILY_LIMIT": "300",
+        "AI_WORKSHOP_DAILY_LIMIT": "800",
+        "AI_KILL_SWITCH": "false",
+        "OPENROUTER_DATA_COLLECTION": "deny",
+      },
+    },
   },
 }

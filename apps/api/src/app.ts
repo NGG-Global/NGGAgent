@@ -111,6 +111,12 @@ function errorBody(
   };
 }
 
+/** The first stack frame of an error (a code location only, no data), for operators' logs. */
+export function errorLocation(error: Error): string | undefined {
+  const frame = error.stack?.split('\n').find((line) => line.trim().startsWith('at '));
+  return frame?.trim().slice(3, 200);
+}
+
 // Config is parsed once per distinct bindings object rather than on every request.
 const configCache = new WeakMap<object, AppConfig>();
 function getConfig(env: Bindings | undefined): AppConfig {
@@ -249,7 +255,8 @@ export function createApp(deps: AppDependencies = createDefaultDependencies()) {
   });
   app.use('/api/*', async (c, next) => {
     await next();
-    c.header('Cache-Control', 'no-store');
+    // API responses are never stored, except where a route sets its own policy (logos).
+    if (!c.res.headers.has('Cache-Control')) c.header('Cache-Control', 'no-store');
   });
 
   app.route('/api', healthRoutes);
@@ -376,13 +383,15 @@ export function createApp(deps: AppDependencies = createDefaultDependencies()) {
         503,
       );
     }
-    // Log the error class and message only; request bodies are never logged.
+    // Log the error class and where it was thrown, never its message: some messages quote their
+    // input (a JSON parse error shows the first characters of the text it could not parse), and
+    // that text may be a participant's message or a model's reply.
     console.error(
       JSON.stringify({
         event: 'unhandled_error',
         requestId: id,
         name: error.name,
-        message: error.message,
+        at: errorLocation(error),
       }),
     );
     return c.json(errorBody('internal_error', 'An unexpected error occurred', id), 500);

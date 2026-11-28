@@ -215,6 +215,8 @@ export function buildEvaluationRequest(
     knowledge?: readonly PromptExcerpt[];
     completion?: SessionCompletion | null;
     retry?: boolean;
+    /** A creator's rehearsal: NGG's own content (see ChatRequest.nggAuthored). */
+    nggAuthored?: boolean;
   } = {},
 ): ChatRequest {
   const { definition } = simulation;
@@ -223,6 +225,7 @@ export function buildEvaluationRequest(
   return {
     purpose: 'evaluation',
     dataClassification: definition.general.dataClassification,
+    ...(options.nggAuthored ? { nggAuthored: true } : {}),
     responseFormat: 'json',
     maxOutputTokens: MAX_OUTPUT_TOKENS,
     temperature: options.retry ? 0.3 : 0,
@@ -700,6 +703,8 @@ export async function runEvaluation(
     knowledge?: readonly PromptExcerpt[];
     /** How the conversation ended, when known. */
     completion?: SessionCompletion | null;
+    /** A creator's rehearsal: NGG's own content (see ChatRequest.nggAuthored). */
+    nggAuthored?: boolean;
   },
 ): Promise<EvaluationResponse> {
   if (!transcript.some((message) => message.role === 'learner')) {
@@ -718,6 +723,7 @@ export async function runEvaluation(
       knowledge: context.knowledge ?? [],
       completion: context.completion ?? null,
       retry,
+      ...(context.nggAuthored ? { nggAuthored: true } : {}),
     });
     const check = (text: string) => {
       if (containsCanary(text, canary)) return null;

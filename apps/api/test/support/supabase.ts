@@ -13,6 +13,8 @@ export class FakeSupabaseAuth {
   readonly refreshTokens = new Map<string, string>();
   readonly hsTokens = new Map<string, string>();
   logouts = 0;
+  /** Requests the Worker made to Supabase Auth, by path (to check what forged credentials cause). */
+  readonly upstream: string[] = [];
   private keys!: { privateKey: CryptoKey; jwk: Record<string, unknown> };
 
   async init() {
@@ -48,6 +50,7 @@ export class FakeSupabaseAuth {
 
   fetch = async (input: string, init?: RequestInit): Promise<Response> => {
     const url = new URL(input);
+    this.upstream.push(url.pathname);
     expect(url.origin).toBe(SUPABASE_URL);
     expect(new Headers(init?.headers).get('apikey')).toBe('sb_publishable_test');
     const json = (body: unknown, status = 200) =>

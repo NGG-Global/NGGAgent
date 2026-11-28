@@ -69,6 +69,18 @@ export function privacyClassFor(id: ProviderId): PrivacyClass {
   return PROVIDER_CATALOG.find((entry) => entry.id === id)?.privacy ?? 'upstream-dependent';
 }
 
+/**
+ * Whether a provider may receive text written by people outside NGG (participants' messages,
+ * and transcripts that contain them). Such text can carry personal details whatever the
+ * simulation's classification, so it goes only to providers that neither train on nor review
+ * content. Gemini's unpaid tier allows both and its terms ask that no personal information be
+ * submitted (docs/RELEASE_REPORT.md); it stays available for NGG-authored rehearsal content.
+ */
+export function mayReceiveParticipantText(id: ProviderId): boolean {
+  const privacy = privacyClassFor(id);
+  return privacy === 'no-training' || privacy === 'self-hosted' || privacy === 'local';
+}
+
 export function approvedDataClassesFor(id: ProviderId): readonly DataClassification[] {
   return PROVIDER_CATALOG.find((entry) => entry.id === id)?.approvedDataClasses ?? [];
 }

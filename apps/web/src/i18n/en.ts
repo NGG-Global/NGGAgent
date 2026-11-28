@@ -1305,7 +1305,7 @@ export const en: Messages = {
     title: 'Results and analytics',
     description: 'Participant performance by simulation and period.',
     sampleNotice:
-      'Analytics connect to real conversations in Phase 12. All figures here are fictional and show the structure only.',
+      'Analytics connect to real conversations in Phase 13. All figures here are fictional and show the structure only.',
     filtersLabel: 'Filter the data',
     simulation: 'Simulation',
     allSimulations: 'All simulations',

@@ -157,6 +157,7 @@ export class AIGateway {
       messages: request.messages,
       maxOutputTokens: this.bounded(request.maxOutputTokens),
       preference,
+      nggAuthored: request.nggAuthored,
     });
   }
 

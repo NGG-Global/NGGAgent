@@ -66,6 +66,8 @@ export interface EngineTurnContext {
   knowledge?: readonly PromptExcerpt[];
   /** Verbatim history window (messages after the opening one). */
   historyWindow?: number;
+  /** A creator's rehearsal: NGG's own content (see ChatRequest.nggAuthored). */
+  nggAuthored?: boolean;
   /** Streaming: called with text the participant may see, as it grows. */
   onDelta?: (text: string) => void;
   /** Streaming: the text shown so far must be discarded (another model takes over). */
@@ -157,6 +159,7 @@ export async function generateTurn(
     temperature: 0.7,
     messages: compiled.messages,
     ...(context.affinityKey ? { affinityKey: context.affinityKey } : {}),
+    ...(context.nggAuthored ? { nggAuthored: true } : {}),
     language: definition.character.language,
     // In-process hints for the deterministic mock only; adapters never forward metadata.
     metadata: {

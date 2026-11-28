@@ -1,9 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { mayReceiveParticipantText } from '../src/ai/catalog';
 import { parseAiSettings } from '../src/ai/settings';
+import { parseConfig } from '../src/config';
+import type { Bindings } from '../src/config';
 
 /** wrangler.jsonc with comments and trailing commas removed, as Wrangler reads it. */
-function readWranglerConfig(): { env: { preview: { vars: Record<string, unknown> } } } {
+function readWranglerConfig(): {
+  env: Record<
+    'preview' | 'production',
+    { vars: Record<string, unknown>; triggers?: { crons?: string[] }; name: string }
+  >;
+} {
   const text = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
   const withoutComments = text.replace(
     /("(?:[^"\\]|\\.)*")|\/\/[^\n]*/g,
@@ -68,5 +76,45 @@ describe('the shipped model allowlist', () => {
       { ...settings.models.find((m) => m.provider === 'groq'), key: undefined, reasoning: 'off' },
     ]);
     expect(() => parseAiSettings({ AI_MODELS: groqOff })).toThrow(/cannot be turned off/);
+  });
+});
+
+describe('the pilot production configuration (env.production)', () => {
+  const production = readWranglerConfig().env.production;
+  const vars = production.vars;
+  const settings = parseAiSettings(vars);
+
+  it('parses as the Worker would, with demo routes off and secure cookies', () => {
+    const config = parseConfig({
+      ...(vars as Bindings),
+      HYPERDRIVE: { connectionString: 'postgres://placeholder' },
+    });
+    expect(config.environment).toBe('production');
+    expect(config.demoRoutesEnabled).toBe(false);
+    expect(config.auth).toMatchObject({ mode: 'supabase', cookieSecure: true });
+    expect(config.corsAllowedOrigins).toEqual([]);
+    expect(production.name).not.toBe(readWranglerConfig().env.preview.name);
+  });
+
+  it('uses only providers that may receive participants\u2019 text, within their free limits', () => {
+    const order = String(vars.AI_PROVIDER_ORDER).split(',');
+    expect(order).toEqual(['groq', 'workers-ai']);
+    for (const provider of order) expect(mayReceiveParticipantText(provider as never)).toBe(true);
+    for (const model of settings.models) {
+      expect(order).toContain(model.provider);
+      if (model.provider === 'groq') {
+        expect(model.limits.rpm ?? 0).toBeLessThan(30);
+        expect(model.limits.tpd ?? 0).toBeLessThan(200_000);
+      }
+    }
+    expect(settings.models.some((m) => m.purposes.includes('evaluation') && m.json)).toBe(true);
+  });
+
+  it('holds no secret in plain variables, and runs the daily retention job', () => {
+    for (const name of Object.keys(vars)) {
+      expect(name).not.toMatch(/(_API_KEY|SECRET|PASSWORD|TOKEN|DATABASE_URL)$/);
+    }
+    expect(String(vars.SUPABASE_PUBLISHABLE_KEY)).toMatch(/^sb_publishable_/);
+    expect(production.triggers?.crons).toHaveLength(1);
   });
 });

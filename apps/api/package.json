@@ -11,7 +11,9 @@
     "dev:combined": "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgres://local:local@127.0.0.1:5432/postgres wrangler dev --env preview --ip 127.0.0.1 --port 8788",
     "deploy:preview": "wrangler deploy --env preview",
     "deploy:preview:dry-run": "wrangler deploy --env preview --dry-run --outdir dist-preview",
-    "ai:benchmark": "vitest run --config benchmark/vitest.config.ts"
+    "deploy:production:dry-run": "wrangler deploy --env production --dry-run --outdir dist-production",
+    "ai:benchmark": "vitest run --config benchmark/vitest.config.ts",
+    "pilot:live-check": "vitest run --config pilot/vitest.config.ts"
   },
   "dependencies": {
     "@ngg/shared": "0.3.0",

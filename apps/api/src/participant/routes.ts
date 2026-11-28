@@ -136,6 +136,9 @@ function logoResponse(c: Context<AppEnv>, logo: { bytes: Uint8Array; mime: strin
     'Content-Type': logo.mime,
     'Content-Disposition': 'inline',
     'X-Content-Type-Options': 'nosniff',
+    // The address changes with the logo (?v=), so the browser may keep it: each participant
+    // page then reads the logo from the database once a day at most, not on every view.
+    'Cache-Control': 'private, max-age=86400',
   });
 }
 

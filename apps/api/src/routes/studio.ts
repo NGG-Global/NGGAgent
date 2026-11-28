@@ -73,6 +73,21 @@ export function studioRoutes(
     requireSameSite(c);
     return userId(c, resolve);
   };
+  /**
+   * Live AI rehearsals reach the providers without another database request, so a verified
+   * Supabase identity is not enough (any account in the shared project has one): the database
+   * must confirm an active NGG profile with a creator or administrator role first. This also
+   * applies the per-user request limit (begin_user_request).
+   */
+  const rehearser = async (c: Context<AppEnv>) => {
+    requireSameSite(c);
+    const session = await services(c, resolve).sessions.current(c);
+    const mayRehearse =
+      session.user.isPlatformAdmin ||
+      session.memberships.some((m) => m.role === 'creator' || m.role === 'org_admin');
+    if (!mayRehearse) throw new AppError('forbidden', 'Rehearsals need a creator role');
+    return session.user.id;
+  };
   const repository = (c: Context<AppEnv>) => services(c, resolve).repository;
   const branding = (c: Context<AppEnv>) => {
     const found = services(c, resolve).branding;
@@ -243,7 +258,7 @@ export function studioRoutes(
         return c.json(await branding(c).deleteLogo(user, c.req.param('orgId')));
       })
       .use('/rehearsal/*', async (c, next) => {
-        c.set('userId', await write(c));
+        c.set('userId', await rehearser(c));
         await next();
       })
       .route('/rehearsal', rehearsalRoutes(resolveLive, resolveKnowledge))

@@ -97,6 +97,9 @@ const request: ChatRequest = {
   maxOutputTokens: 200,
   temperature: 0.7,
   language: 'he',
+  // Gateway mechanics are tested with NGG-authored content (rehearsals), which every approved
+  // provider may receive; the participant-text rule has its own tests below.
+  nggAuthored: true,
 };
 
 function setup(
@@ -357,6 +360,33 @@ describe('AI gateway: quotas and failures', () => {
       reason: 'budget_exhausted',
     });
     expect(groq.calls).toBe(1);
+  });
+});
+
+describe("AI gateway: participants' text", () => {
+  it("never sends participants' text to a provider whose free tier reviews content", async () => {
+    const gemini = fakeProvider('gemini', ok('gemini'));
+    const groq = fakeProvider('groq', ok('groq'));
+    const { gateway } = setup([gemini, groq], [model('gemini', 'g'), model('groq', 'a')], {}, [
+      'gemini',
+      'groq',
+    ]);
+    const participant: ChatRequest = { ...request, nggAuthored: undefined };
+    // Gemini is first in the order, but a participant's message goes to Groq.
+    expect(gateway.plan(participant).map((c) => c.profile.provider)).toEqual(['groq']);
+    expect((await gateway.generate(participant)).provider).toBe('groq');
+    expect(gemini.calls).toBe(0);
+    // NGG's own rehearsal content may still use Gemini.
+    expect((await gateway.generate(request)).provider).toBe('gemini');
+  });
+
+  it('waits rather than use a reviewing provider when nothing else can serve', async () => {
+    const gemini = fakeProvider('gemini', ok('gemini'));
+    const { gateway } = setup([gemini], [model('gemini', 'g')], {}, ['gemini']);
+    await expect(gateway.generate({ ...request, nggAuthored: undefined })).rejects.toBeInstanceOf(
+      GatewayUnavailableError,
+    );
+    expect(gemini.calls).toBe(0);
   });
 });
 

@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { mayReceiveParticipantText } from '../ai/catalog';
 import type { Context } from 'hono';
 import {
   CapacityRequestSchema,
@@ -86,8 +87,9 @@ function providerHealth(
 /**
  * Workshop Mode for facilitators (`/api/studio/workshops`): configuration, capacity estimates,
  * the participant link, the live dashboard, admission and evaluation controls, and
- * facilitator-driven evaluation processing. Organisation administrators and creators only
- * (the database checks the role on every write); writes are same-site only.
+ * facilitator-driven evaluation processing. Organisation administrators and creators change
+ * workshops (the database checks the role on every write); viewers of the organisation may
+ * read the register and the dashboard (policy `workshops_read`). Writes are same-site only.
  */
 export function workshopRoutes(deps: WorkshopDependencies) {
   const services = (c: Context<AppEnv>): WorkshopServices => {
@@ -126,15 +128,19 @@ export function workshopRoutes(deps: WorkshopDependencies) {
     const live = c.get('config').mode === 'live';
     const inputs = await repo(c).capacityInputs(userId, request.versionId);
     // Demo mode plans against the configured models (flagged `demo_mode` in the result).
-    const models = live
-      ? ai.models
-      : [
-          ...new Map(
-            [...modelsFor(ai.settings, 'roleplay'), ...modelsFor(ai.settings, 'evaluation')].map(
-              (m) => [m.key, m],
-            ),
-          ).values(),
-        ];
+    // Participants' text goes only to providers that neither train on nor review it, so the
+    // estimate counts only those (mayReceiveParticipantText).
+    const models = (
+      live
+        ? ai.models
+        : [
+            ...new Map(
+              [...modelsFor(ai.settings, 'roleplay'), ...modelsFor(ai.settings, 'evaluation')].map(
+                (m) => [m.key, m],
+              ),
+            ).values(),
+          ]
+    ).filter((m) => mayReceiveParticipantText(m.provider));
     return estimateCapacity({
       request,
       character: inputs.character,
