@@ -36,6 +36,14 @@ export const SessionReviewPage = lazy(() =>
 export const WorkshopsPage = lazy(() =>
   import('../features/workshops/WorkshopsPage').then((m) => ({ default: m.WorkshopsPage })),
 );
+export const WorkshopFormPage = lazy(() =>
+  import('../features/workshops/WorkshopFormPage').then((m) => ({ default: m.WorkshopFormPage })),
+);
+export const WorkshopDashboardPage = lazy(() =>
+  import('../features/workshops/WorkshopDashboardPage').then((m) => ({
+    default: m.WorkshopDashboardPage,
+  })),
+);
 export const AnalyticsPage = lazy(() =>
   import('../features/analytics/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })),
 );

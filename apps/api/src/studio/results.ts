@@ -19,7 +19,7 @@ import type {
 import type { Database, SqlClient } from '../db/database';
 import { detectInjectionSignals } from '../engines/guardrails';
 import { AppError } from '../http/errors';
-import { analyticsCriteria } from '../participant/repository';
+import { analyticsCriteria, workshopBudgetKey } from '../participant/repository';
 import { requireAccess } from './repository';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -40,6 +40,8 @@ interface SessionRow extends Record<string, unknown> {
   completion_reason: CompletionReason | null;
   outcome: SessionOutcome | null;
   transcript_purged_at: string | null;
+  workshop_id: string | null;
+  workshop_budget: number | null;
   evaluation_id: string | null;
   report: unknown;
   review_revision: number | null;
@@ -50,13 +52,14 @@ const SESSION_COLUMNS = `
   s.id, s.organization_id, v.simulation_id, s.version_id, v.version, l.label as link_label,
   s.participant_alias, s.status, s.started_at, s.ended_at, s.turn_count, s.completion_reason,
   s.outcome, s.transcript_purged_at, e.id as evaluation_id, e.report, e.review_revision,
-  e.evaluator_version`;
+  e.evaluator_version, s.workshop_id, w.request_budget as workshop_budget`;
 
 const SESSION_FROM = `
   from ngg_simulation.simulation_sessions s
   join ngg_simulation.simulation_versions v on v.id = s.version_id
   left join ngg_simulation.participant_links l on l.id = s.link_id
-  left join ngg_simulation.evaluation_results e on e.session_id = s.id`;
+  left join ngg_simulation.evaluation_results e on e.session_id = s.id
+  left join ngg_simulation.workshops w on w.id = s.workshop_id`;
 
 function completionOf(row: SessionRow): SessionCompletion | null {
   if (row.status === 'expired' && !row.completion_reason)
@@ -100,6 +103,8 @@ export interface EvaluatorInput {
   transcript: SessionMessage[];
   completion: SessionCompletion | null;
   report: EvaluationResponse | null;
+  /** The workshop's total request budget, charged for the evaluation (workshop sessions). */
+  workshopBudget: { key: string; limit: number } | null;
 }
 
 /**
@@ -290,6 +295,10 @@ export class ResultsRepository {
           criteria: definition.evaluation.criteria,
           transcript,
         }),
+        workshopBudget:
+          row.workshop_id && row.workshop_budget !== null
+            ? { key: workshopBudgetKey(row.workshop_id), limit: Number(row.workshop_budget) }
+            : null,
       };
     });
   }

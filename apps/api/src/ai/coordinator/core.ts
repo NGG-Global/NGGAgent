@@ -86,6 +86,11 @@ export interface ReserveInput {
   affinityKey?: string | undefined;
   /** Application budgets this request counts against, e.g. `studio:<org>`. */
   budgetKeys: readonly string[];
+  /**
+   * Cumulative budgets that never reset (e.g. a workshop's total request budget): granted
+   * requests are counted for good, and a full budget denies with `budget_exhausted`.
+   */
+  totalBudgets?: readonly { key: string; limit: number }[] | undefined;
   /** Ordered by preference. The first one with capacity is granted. */
   candidates: readonly Candidate[];
   /** How long to wait in the queue for capacity. 0 means answer immediately. */
@@ -190,6 +195,8 @@ interface Circuit {
 
 interface Stats {
   latencyEwmaMs: number | null;
+  /** The latest successful call latencies (at most LATENCY_SAMPLES), for percentiles. */
+  samples?: number[] | undefined;
   hours: Record<number, { ok: number; failed: number }>;
   lastFailure?: { kind: FailureKind; at: number } | undefined;
   lastSuccessAt?: number | undefined;
@@ -203,6 +210,7 @@ interface PersistedState {
   affinity: Record<string, { modelKey: string; group: string; at: number }>;
   lastGranted: Record<string, number>;
   killSwitch: boolean;
+  totals: Record<string, { count: number; updatedAt: number }>;
 }
 
 interface Waiter {
@@ -223,6 +231,9 @@ export interface ModelStatus {
   cooldownUntil: number | null;
   circuit: Circuit['state'];
   latencyEwmaMs: number | null;
+  /** Median and 95th percentile of the latest successful calls (null without samples). */
+  latencyP50Ms: number | null;
+  latencyP95Ms: number | null;
   lastHour: { ok: number; failed: number; failureRate: number | null };
   lastFailure: { kind: FailureKind; at: number } | null;
   lastSuccessAt: number | null;
@@ -241,10 +252,22 @@ export interface CoordinatorStatus {
   }[];
   global: { inFlight: number; concurrency: number; dayRequests: number; requestsPerDay: number };
   budgets: { key: string; dayRequests: number; limit: number }[];
+  /** Cumulative budgets (see ReserveInput.totalBudgets): requests granted so far. */
+  totals: { key: string; count: number }[];
   queue: Record<Priority, number>;
 }
 
 const emptyWindow = (): Window => ({ minute: [], hours: {} });
+
+const LATENCY_SAMPLES = 50;
+
+/** The value at a percentile of the samples (nearest rank), or null without samples. */
+export function percentile(samples: readonly number[], p: number): number | null {
+  if (samples.length === 0) return null;
+  const sorted = [...samples].sort((a, b) => a - b);
+  const rank = Math.min(sorted.length, Math.max(1, Math.ceil((p / 100) * sorted.length)));
+  return sorted[rank - 1] ?? null;
+}
 
 /** A copy of a record with only the entries that pass the test (no dynamic deletes). */
 function keep<V>(
@@ -301,6 +324,7 @@ export class CoordinatorCore {
     affinity: {},
     lastGranted: {},
     killSwitch: false,
+    totals: {},
   };
   private readonly reservations = new Map<string, Reservation>();
   private readonly waiters: Waiter[] = [];
@@ -372,6 +396,16 @@ export class CoordinatorCore {
       }
     }
 
+    // A twin of a request that is already waiting for capacity (a double submission) never
+    // queues beside it: both would be granted when capacity frees, and the provider would be
+    // called twice. The twin asks again shortly and then finds the first one's result.
+    if (
+      input.requestKey &&
+      this.waiters.some((waiter) => waiter.input.requestKey === input.requestKey)
+    ) {
+      return { kind: 'denied', reason: 'capacity', retryAfterMs: 2000 };
+    }
+
     const immediate = this.tryGrant(input);
     if (immediate.kind === 'granted') {
       await this.persist();
@@ -420,6 +454,10 @@ export class CoordinatorCore {
   private tryGrant(input: ReserveInput): ReserveResult {
     const now = this.now();
     if (this.killed()) return { kind: 'denied', reason: 'kill_switch', retryAfterMs: 5 * MINUTE };
+    // Never two calls for one request key at the same time.
+    if (input.requestKey && this.pending.has(input.requestKey)) {
+      return { kind: 'denied', reason: 'capacity', retryAfterMs: 2000 };
+    }
 
     // Application budgets first: a spent daily budget is not something waiting can fix soon.
     const global = this.window('global');
@@ -432,6 +470,12 @@ export class CoordinatorCore {
       const window = this.window(`budget:${budget}`);
       if (usage(window, now).dayRequests + 1 > limit) {
         return { kind: 'denied', reason: 'budget_exhausted', retryAfterMs: dayRetry(window, now) };
+      }
+    }
+    for (const budget of input.totalBudgets ?? []) {
+      // A cumulative budget does not refill: only a larger limit lets requests through again.
+      if ((this.state.totals[budget.key]?.count ?? 0) + 1 > budget.limit) {
+        return { kind: 'denied', reason: 'budget_exhausted', retryAfterMs: 5 * MINUTE };
       }
     }
     if (this.inFlight() >= this.config.global.concurrency) {
@@ -583,6 +627,13 @@ export class CoordinatorCore {
       group: candidate.group,
       expiresAt: now + this.config.leaseMs,
     };
+    for (const budget of input.totalBudgets ?? []) {
+      const total = (this.state.totals[budget.key] ??= { count: 0, updatedAt: now });
+      total.count += 1;
+      total.updatedAt = now;
+    }
+    // Cumulative budgets untouched for a week (workshops long finished) are forgotten.
+    this.state.totals = keep(this.state.totals, (_key, total) => now - total.updatedAt <= 7 * DAY);
     for (const key of counters) {
       const window = this.window(key);
       window.minute.push({ at: now, id: reservation.id, tokens });
@@ -651,6 +702,7 @@ export class CoordinatorCore {
         stats.latencyEwmaMs === null
           ? input.latencyMs
           : Math.round(stats.latencyEwmaMs * 0.8 + input.latencyMs * 0.2);
+      stats.samples = [...(stats.samples ?? []), input.latencyMs].slice(-LATENCY_SAMPLES);
       stats.lastSuccessAt = now;
       const circuit = this.state.circuits[reservation.modelKey];
       if (circuit) {
@@ -886,6 +938,8 @@ export class CoordinatorCore {
             ? 'half_open'
             : (circuit?.state ?? 'closed'),
         latencyEwmaMs: stats?.latencyEwmaMs ?? null,
+        latencyP50Ms: percentile(stats?.samples ?? [], 50),
+        latencyP95Ms: percentile(stats?.samples ?? [], 95),
         lastHour: { ok, failed, failureRate: ok + failed === 0 ? null : failed / (ok + failed) },
         lastFailure: stats?.lastFailure ?? null,
         lastSuccessAt: stats?.lastSuccessAt ?? null,
@@ -929,6 +983,10 @@ export class CoordinatorCore {
             limit: this.config.budgets[budget.split(':')[0] ?? ''] ?? 0,
           };
         }),
+      totals: Object.entries(this.state.totals).map(([key, total]) => ({
+        key,
+        count: total.count,
+      })),
       queue,
     };
   }

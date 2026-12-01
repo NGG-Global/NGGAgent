@@ -14,6 +14,7 @@ import type {
 } from '@ngg/shared';
 import type { Database, SqlClient } from '../db/database';
 import { AppError } from '../http/errors';
+import { generateAccessCode, hashAccessCode, newSalt, toHex } from '../participant/access-code';
 import { characterProjection, evaluatorProjection } from './projections';
 import { requireAccess } from './repository';
 
@@ -46,6 +47,11 @@ interface LinkRecord extends Record<string, unknown> {
   sessions_started: number;
   revoked_at: string | null;
   created_at: string;
+  version_status: string;
+  has_code: boolean;
+  require_sign_in: boolean;
+  max_concurrent: number | null;
+  max_restarts: number | null;
 }
 
 function toLink(record: LinkRecord): ParticipantLink {
@@ -54,9 +60,11 @@ function toLink(record: LinkRecord): ParticipantLink {
     ? 'revoked'
     : new Date(record.expires_at).getTime() <= now
       ? 'expired'
-      : record.sessions_started >= record.max_sessions
-        ? 'exhausted'
-        : 'active';
+      : record.version_status !== 'published'
+        ? 'unavailable'
+        : record.sessions_started >= record.max_sessions
+          ? 'exhausted'
+          : 'active';
   return {
     id: record.id,
     versionId: record.version_id,
@@ -66,6 +74,10 @@ function toLink(record: LinkRecord): ParticipantLink {
     maxSessions: Number(record.max_sessions),
     sessionsStarted: Number(record.sessions_started),
     status,
+    requiresCode: record.has_code,
+    requireSignIn: record.require_sign_in,
+    maxConcurrent: record.max_concurrent === null ? null : Number(record.max_concurrent),
+    maxRestarts: record.max_restarts === null ? null : Number(record.max_restarts),
     createdAt: iso(record.created_at),
   };
 }
@@ -128,7 +140,9 @@ export class PublishingRepository {
     );
     const links = await sql.query<LinkRecord>(
       `select l.id, l.version_id, v.version, l.label, l.expires_at, l.max_sessions, l.sessions_started,
-              l.revoked_at, l.created_at
+              l.revoked_at, l.created_at, v.status as version_status,
+              l.access_code_salt is not null as has_code, l.require_sign_in, l.max_concurrent,
+              l.max_restarts
          from ngg_simulation.participant_links l
          join ngg_simulation.simulation_versions v on v.id = l.version_id
         where l.simulation_id = $1
@@ -329,10 +343,16 @@ export class PublishingRepository {
       );
       if (!version) throw new AppError('conflict', 'Links can only point to a published version');
       const { token, hash } = await newToken();
+      // The access code is generated here and shown once; only a salted hash is stored.
+      const accessCode = request.accessCode ? generateAccessCode() : null;
+      const salt = accessCode ? newSalt() : null;
+      const codeHash = accessCode && salt ? await hashAccessCode(salt, accessCode) : null;
       const [record] = await sql.query<{ id: string }>(
         `insert into ngg_simulation.participant_links
-           (organization_id, simulation_id, version_id, token_hash, label, expires_at, max_sessions)
-         values ($1, $2, $3, decode($4, 'hex'), $5, now() + make_interval(days => $6), $7)
+           (organization_id, simulation_id, version_id, token_hash, label, expires_at, max_sessions,
+            access_code_hash, access_code_salt, require_sign_in, max_concurrent, max_restarts)
+         values ($1, $2, $3, decode($4, 'hex'), $5, now() + make_interval(days => $6), $7,
+                 decode($8, 'hex'), decode($9, 'hex'), $10, $11, $12)
          returning id`,
         [
           simulation.organization_id,
@@ -342,12 +362,29 @@ export class PublishingRepository {
           request.label,
           request.expiresInDays,
           request.maxSessions,
+          codeHash,
+          salt ? toHex(salt) : null,
+          request.requireSignIn ?? false,
+          request.maxConcurrent ?? null,
+          request.maxRestarts ?? null,
         ],
       );
       const state = await this.read(sql, simulationId);
       const link = state.links.find((l) => l.id === record?.id);
       if (!link) throw new AppError('internal_error', 'The link could not be created');
-      return { link, url: `${appOrigin}/join/${token}` };
+      return { link, url: `${appOrigin}/join/${token}`, accessCode };
+    });
+  }
+
+  /**
+   * Retires every published version: links stop admitting new participants, sessions already
+   * started keep their version. Publishing again creates a new version (audited in the database).
+   */
+  async unpublish(userId: string, simulationId: string): Promise<PublishingState> {
+    return this.as(userId, async (sql) => {
+      await this.simulation(sql, simulationId);
+      await sql.query('select ngg_simulation.unpublish_simulation($1)', [simulationId]);
+      return this.read(sql, simulationId);
     });
   }
 

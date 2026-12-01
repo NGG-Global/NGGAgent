@@ -1,3 +1,4 @@
+import { ParticipantBrandingSchema } from './branding';
 import { z } from 'zod';
 import { GenerationInfoSchema } from './api';
 import { LIMITS } from './limits';
@@ -36,6 +37,10 @@ export const LINK_LIMITS = {
   labelMax: 120,
   maxSessions: 500,
   maxDays: 90,
+  maxConcurrent: 500,
+  maxRestarts: 10,
+  /** Access codes are generated: 8 characters without look-alikes (about 40 bits). */
+  accessCodeLength: 8,
 } as const;
 
 export const ParticipantLinkSchema = z.strictObject({
@@ -46,7 +51,16 @@ export const ParticipantLinkSchema = z.strictObject({
   expiresAt: z.iso.datetime(),
   maxSessions: z.number().int().min(1),
   sessionsStarted: z.number().int().min(0),
-  status: z.enum(['active', 'revoked', 'expired', 'exhausted']),
+  /** `unavailable`: its version is no longer published (the simulation was unpublished). */
+  status: z.enum(['active', 'revoked', 'expired', 'exhausted', 'unavailable']),
+  /** Participants enter a separate access code as well as opening the link. */
+  requiresCode: z.boolean(),
+  /** Participants sign in and must be members of the organisation. */
+  requireSignIn: z.boolean(),
+  /** The most conversations in progress through this link (null: no link-specific limit). */
+  maxConcurrent: z.number().int().min(1).nullable(),
+  /** Restarts allowed per participant (null: the platform's default). */
+  maxRestarts: z.number().int().min(0).nullable(),
   createdAt: z.iso.datetime(),
 });
 export type ParticipantLink = z.infer<typeof ParticipantLinkSchema>;
@@ -70,13 +84,20 @@ export const CreateLinkRequestSchema = z.strictObject({
   label: z.string().trim().max(LINK_LIMITS.labelMax),
   expiresInDays: z.number().int().min(1).max(LINK_LIMITS.maxDays),
   maxSessions: z.number().int().min(1).max(LINK_LIMITS.maxSessions),
+  /** Generate an access code, shown once with the link. */
+  accessCode: z.boolean().default(false),
+  requireSignIn: z.boolean().default(false),
+  maxConcurrent: z.number().int().min(1).max(LINK_LIMITS.maxConcurrent).nullable().default(null),
+  maxRestarts: z.number().int().min(0).max(LINK_LIMITS.maxRestarts).nullable().default(null),
 });
-export type CreateLinkRequest = z.infer<typeof CreateLinkRequestSchema>;
+export type CreateLinkRequest = z.input<typeof CreateLinkRequestSchema>;
 
 /** Returned once, when the link is created: the token is never stored in readable form. */
 export const CreatedLinkSchema = z.strictObject({
   link: ParticipantLinkSchema,
   url: z.string(),
+  /** The access code, when the link has one. Shown once: only a salted hash is stored. */
+  accessCode: z.string().nullable(),
 });
 export type CreatedLink = z.infer<typeof CreatedLinkSchema>;
 
@@ -105,12 +126,37 @@ export const LinkPreviewSchema = z.strictObject({
   timeLimitMinutes: z.number().int().nullable(),
   /** This browser already has a session from this link that can be resumed or reviewed. */
   existingSession: z.strictObject({ status: z.enum(['active', 'ended', 'expired']) }).nullable(),
+  /** A workshop link: participants are admitted in order, within the workshop's limits. */
+  workshop: z
+    .strictObject({ state: z.enum(['not_started', 'open', 'paused', 'closed']) })
+    .nullable(),
+  /** What the participant needs besides the link (null when the link cannot be used). */
+  access: z
+    .strictObject({
+      requiresCode: z.boolean(),
+      requiresSignIn: z.boolean(),
+      /** This browser is signed in (only reported when the link requires sign-in). */
+      signedIn: z.boolean(),
+    })
+    .nullable(),
+  /** The organisation's identity, or NGG's when it has none. */
+  branding: ParticipantBrandingSchema,
+  /** Who can see what, and for how long (shown before the participant starts). */
+  privacy: z
+    .strictObject({
+      facilitatorsSeeConversation: z.boolean(),
+      facilitatorsSeeFeedback: z.boolean(),
+      retentionDays: z.number().int().min(1),
+    })
+    .nullable(),
 });
 export type LinkPreview = z.infer<typeof LinkPreviewSchema>;
 
 export const StartSessionRequestSchema = z.strictObject({
   /** Optional name or nickname the participant chooses. Not required and not verified. */
   alias: z.string().trim().max(60).optional(),
+  /** The link's access code, when it has one (case and spaces are ignored). */
+  accessCode: z.string().trim().max(32).optional(),
 });
 export type StartSessionRequest = z.infer<typeof StartSessionRequestSchema>;
 
@@ -145,6 +191,10 @@ export const ParticipantSessionViewSchema = z.strictObject({
   canRestart: z.boolean(),
   /** Replies come from the deterministic demo provider (demo mode); the screens label it. */
   simulated: z.boolean(),
+  /** The organisation's identity (completion message, colour, logo), or NGG's. */
+  branding: ParticipantBrandingSchema,
+  /** The participant deleted this conversation and its feedback. */
+  removed: z.boolean(),
 });
 export type ParticipantSessionView = z.infer<typeof ParticipantSessionViewSchema>;
 
@@ -186,7 +236,9 @@ export const TurnStreamEventSchema = z.discriminatedUnion('type', [
 export type TurnStreamEvent = z.infer<typeof TurnStreamEventSchema>;
 
 export const EvaluationJobStatusSchema = z.strictObject({
-  status: z.enum(['queued', 'running']),
+  /** `deferred`: a workshop prepares feedback later (`reason` says when). */
+  status: z.enum(['queued', 'running', 'deferred']),
   retryAfterMs: z.number().int().min(0),
+  reason: z.enum(['after_dialogue', 'facilitator', 'paused', 'cancelled']).optional(),
 });
 export type EvaluationJobStatus = z.infer<typeof EvaluationJobStatusSchema>;

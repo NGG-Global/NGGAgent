@@ -41,6 +41,9 @@ import { studioRoutes } from './routes/studio';
 import type { StudioServices } from './routes/studio';
 import { ParticipantRepository } from './participant/repository';
 import { participantRoutes } from './participant/routes';
+import { BrandingRepository } from './studio/branding';
+import { WorkshopRepository } from './workshops/repository';
+import { workshopRoutes } from './workshops/routes';
 import { rehearsalGateway } from './demo/rehearsal';
 import { PublishingRepository } from './studio/publishing';
 import { ResultsRepository } from './studio/results';
@@ -108,6 +111,12 @@ function errorBody(
   };
 }
 
+/** The first stack frame of an error (a code location only, no data), for operators' logs. */
+export function errorLocation(error: Error): string | undefined {
+  const frame = error.stack?.split('\n').find((line) => line.trim().startsWith('at '));
+  return frame?.trim().slice(3, 200);
+}
+
 // Config is parsed once per distinct bindings object rather than on every request.
 const configCache = new WeakMap<object, AppConfig>();
 function getConfig(env: Bindings | undefined): AppConfig {
@@ -128,6 +137,7 @@ export function createApp(deps: AppDependencies = createDefaultDependencies()) {
     knowledge: KnowledgeRepository;
     storage: KnowledgeStorage;
     participants: ParticipantRepository;
+    workshops: WorkshopRepository;
   };
   const servicesByConfig = new WeakMap<AppConfig, Services>();
   const resolveServices = (c: Context<AppEnv>): Services | null => {
@@ -152,7 +162,9 @@ export function createApp(deps: AppDependencies = createDefaultDependencies()) {
         repository: new StudioRepository(database),
         publishing: new PublishingRepository(database),
         results: new ResultsRepository(database),
+        branding: new BrandingRepository(database),
         participants: new ParticipantRepository(database),
+        workshops: new WorkshopRepository(database),
         database,
         knowledge: new KnowledgeRepository(database),
         storage:
@@ -243,7 +255,8 @@ export function createApp(deps: AppDependencies = createDefaultDependencies()) {
   });
   app.use('/api/*', async (c, next) => {
     await next();
-    c.header('Cache-Control', 'no-store');
+    // API responses are never stored, except where a route sets its own policy (logos).
+    if (!c.res.headers.has('Cache-Control')) c.header('Cache-Control', 'no-store');
   });
 
   app.route('/api', healthRoutes);
@@ -266,26 +279,37 @@ export function createApp(deps: AppDependencies = createDefaultDependencies()) {
     return c.json(result);
   });
   app.route('/api/auth', authRoutes(resolveSessions));
+  const resolveLive = async (c: Context<AppEnv>) => {
+    const ai = resolveAi(c);
+    const userId = c.get('userId');
+    if (!ai.gateway || !ai.coordinator || !userId) return null;
+    return { gateway: ai.gateway, coordinator: ai.coordinator, userKey: userId };
+  };
+  const resolveCreatorKnowledge = async (c: Context<AppEnv>) => {
+    // Knowledge as the signed-in creator (row level security applies).
+    const services = resolveServices(c);
+    const userId = c.get('userId');
+    return services && userId ? new PostgresKnowledgeRetriever(services.database, userId) : null;
+  };
   app.route(
-    '/api/studio',
-    studioRoutes(
-      resolveServices,
-      async (c) => {
-        const ai = resolveAi(c);
-        const userId = c.get('userId');
-        if (!ai.gateway || !ai.coordinator || !userId) return null;
-        return { gateway: ai.gateway, coordinator: ai.coordinator, userKey: userId };
-      },
-      async (c) => {
-        // Knowledge for rehearsals, as the signed-in creator (row level security applies).
+    '/api/studio/workshops',
+    workshopRoutes({
+      resolve: (c) => {
         const services = resolveServices(c);
-        const userId = c.get('userId');
-        return services && userId
-          ? new PostgresKnowledgeRetriever(services.database, userId)
+        return services?.results
+          ? {
+              sessions: services.sessions,
+              workshops: services.workshops,
+              results: services.results,
+            }
           : null;
       },
-    ),
+      resolveAi,
+      resolveLive,
+      resolveKnowledge: resolveCreatorKnowledge,
+    }),
   );
+  app.route('/api/studio', studioRoutes(resolveServices, resolveLive, resolveCreatorKnowledge));
   app.route(
     '/api',
     participantRoutes(
@@ -304,6 +328,11 @@ export function createApp(deps: AppDependencies = createDefaultDependencies()) {
         }
         // Demo mode with a database: the deterministic mock, always labelled simulated.
         return { gateway: rehearsalGateway(definition), coordinator: null, mode: 'demo' };
+      },
+      // Links that require sign-in: the verified user, if this browser has a creator session.
+      async (c) => {
+        const user = await resolveSessions(c)?.optionalUser(c);
+        return user?.id ?? null;
       },
     ),
   );
@@ -354,13 +383,15 @@ export function createApp(deps: AppDependencies = createDefaultDependencies()) {
         503,
       );
     }
-    // Log the error class and message only; request bodies are never logged.
+    // Log the error class and where it was thrown, never its message: some messages quote their
+    // input (a JSON parse error shows the first characters of the text it could not parse), and
+    // that text may be a participant's message or a model's reply.
     console.error(
       JSON.stringify({
         event: 'unhandled_error',
         requestId: id,
         name: error.name,
-        message: error.message,
+        at: errorLocation(error),
       }),
     );
     return c.json(errorBody('internal_error', 'An unexpected error occurred', id), 500);

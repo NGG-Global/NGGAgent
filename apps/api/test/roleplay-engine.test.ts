@@ -612,6 +612,8 @@ describe('streaming', () => {
       },
       {
         mode: 'live',
+        // A rehearsal (NGG's own content), so the Gemini fallback is allowed.
+        nggAuthored: true,
         onDelta: (d) => events.push(`delta:${d}`),
         onReset: () => events.push('reset'),
       },

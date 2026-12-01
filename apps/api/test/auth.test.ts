@@ -163,6 +163,7 @@ describe('creator sign-in against the shared Supabase project', () => {
     const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
     const payload = Buffer.from(
       JSON.stringify({
+        iss: `${SUPABASE_URL}/auth/v1`,
         sub: creator,
         role: 'authenticated',
         exp: Math.floor(Date.now() / 1000) + 600,
@@ -172,6 +173,43 @@ describe('creator sign-in against the shared Supabase project', () => {
     auth.hsTokens.set(token, creator);
     expect((await session(`__Host-ngg_access=${token}`)).status).toBe(200);
     expect((await session(`__Host-ngg_access=${header}.${payload}.forged`)).status).toBe(401);
+  });
+
+  it('refuses forged tokens locally, without letting them drive calls to Supabase Auth', async () => {
+    const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+    const claims = (overrides: Record<string, unknown>) =>
+      Buffer.from(
+        JSON.stringify({
+          iss: `${SUPABASE_URL}/auth/v1`,
+          sub: creator,
+          role: 'authenticated',
+          exp: Math.floor(Date.now() / 1000) + 600,
+          ...overrides,
+        }),
+      ).toString('base64url');
+    auth.upstream.length = 0;
+    // Another issuer, an expired token or a non-user role: refused without asking Supabase.
+    for (const bad of [
+      claims({ iss: 'https://elsewhere.example/auth/v1' }),
+      claims({ exp: Math.floor(Date.now() / 1000) - 10 }),
+      claims({ role: 'service_role' }),
+    ]) {
+      expect((await session(`__Host-ngg_access=${header}.${bad}.x`)).status).toBe(401);
+    }
+    expect(auth.upstream.filter((p) => p === '/auth/v1/user')).toEqual([]);
+    // Plausible forgeries are checked upstream, but only until the failure budget is spent.
+    for (let i = 0; i < 40; i += 1) {
+      await session(`__Host-ngg_access=${header}.${claims({})}.forged-${i}`);
+    }
+    expect(auth.upstream.filter((p) => p === '/auth/v1/user').length).toBeLessThanOrEqual(20);
+    // An invented signing key id refreshes the key set at most once a minute.
+    auth.upstream.length = 0;
+    const es = (kid: string) =>
+      Buffer.from(JSON.stringify({ alg: 'ES256', typ: 'JWT', kid })).toString('base64url');
+    for (let i = 0; i < 5; i += 1) {
+      await session(`__Host-ngg_access=${es(`invented-${i}`)}.${claims({})}.sig`);
+    }
+    expect(auth.upstream.filter((p) => p.endsWith('jwks.json')).length).toBeLessThanOrEqual(1);
   });
 
   it('signs out: ends the Supabase session and clears the cookies', async () => {

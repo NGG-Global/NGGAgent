@@ -1,5 +1,5 @@
 import type { AiPurpose, DataClassification, ModelPreference, ProviderId } from '@ngg/shared';
-import { privacyClassFor } from './catalog';
+import { mayReceiveParticipantText, privacyClassFor } from './catalog';
 import type { Candidate } from './coordinator/core';
 import type { ModelProfile } from './settings';
 import type { AIProvider, ChatMessage } from './types';
@@ -12,6 +12,8 @@ export interface RouteRequest {
   messages: readonly ChatMessage[];
   maxOutputTokens: number;
   preference?: ModelPreference | undefined;
+  /** Only NGG's own content; otherwise participants' text (see ChatRequest.nggAuthored). */
+  nggAuthored?: boolean | undefined;
 }
 
 export interface RoutedCandidate extends Candidate {
@@ -62,6 +64,7 @@ export function routeCandidates(
       if (!provider) return false;
       if (!profile.purposes.includes(request.purpose)) return false;
       if (!provider.approvedDataClasses.includes(request.dataClassification)) return false;
+      if (!request.nggAuthored && !mayReceiveParticipantText(profile.provider)) return false;
       if (
         request.responseFormat === 'json' &&
         (!profile.json || provider.capabilities.jsonOutput === 'none')

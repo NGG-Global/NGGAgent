@@ -74,6 +74,15 @@ export const en: Messages = {
     storage_unavailable:
       'File storage is not available right now. Please try again in a few minutes.',
     internal_error: 'An unexpected error occurred.',
+    access_code_required: 'This link needs an access code.',
+    access_code_invalid:
+      'The access code is not correct. Check it against the message you received and try again.',
+    access_code_locked:
+      'Too many attempts with a wrong code. Try again in a quarter of an hour, or contact the facilitators.',
+    sign_in_required: 'This simulation is for signed-in users. Sign in, then return to the link.',
+    not_member: "The account you signed in with does not belong to this simulation's organisation.",
+    link_full:
+      'The number of conversations in progress through this link has reached its limit. Try again in a few minutes.',
     reference: 'Support reference: {id}',
   },
   auth: {
@@ -923,7 +932,8 @@ export const en: Messages = {
     filterLabel: 'Filter workshops',
     filters: { upcoming: 'Upcoming', live: 'Live', completed: 'Completed' },
     register: 'Workshops',
-    sampleNotice: 'Workshop management arrives in Phase 10. This page shows sample data.',
+    sampleNotice:
+      'Demo mode: this page shows sample data. Real workshop management is available after sign-in.',
     columns: {
       reference: 'Ref',
       name: 'Workshop',
@@ -937,13 +947,347 @@ export const en: Messages = {
     capacityWarning:
       'More than {limit} simultaneous participants may exceed the free-tier quotas of the AI providers.',
     capacityShort: 'Above recommended capacity',
+    liveDescription:
+      'Run a published simulation for a group of participants, with admission control, feedback timing and load monitoring.',
+    unavailableTitle: 'Workshop management is not available',
+    unavailableBody: 'Workshop management needs the database, which is not configured here.',
+    liveEmptyTitle: 'No workshops yet',
+    liveEmptyBody:
+      'A workshop links a published version to a group of participants, with a limit on simultaneous participants, feedback timing and a request budget.',
+    back: 'Back to workshops',
+    versionShort: 'version {version}',
+    participantsValue: '{expected} participants, up to {simultaneous} at once',
+    status: { planned: 'Planned', open: 'Open', closed: 'Closed', cancelled: 'Cancelled' },
+    form: {
+      newTitle: 'New workshop',
+      editTitle: 'Workshop settings',
+      description:
+        'The settings decide how many participants enter and when, when feedback is prepared, and how many AI requests the workshop may use.',
+      settingsTitle: 'Settings',
+      noVersionsTitle: 'No published versions',
+      noVersions:
+        'A workshop uses a published version of a simulation. Once you publish a version in the editor, it appears here.',
+      lockedNotice: 'The workshop has opened, so changes are made from its dashboard.',
+      sections: {
+        basics: 'Workshop and simulation',
+        participants: 'Participants and load',
+        admission: 'Admission',
+        feedback: 'Feedback',
+        schedule: 'Dates and budget',
+      },
+      name: 'Workshop name',
+      version: 'Published version',
+      versionHint: 'Every participant in the workshop talks to the same version.',
+      versionPlaceholder: 'Choose a version',
+      versionOption: '{title} · version {version}',
+      expectedParticipants: 'Expected participants',
+      expectedHint: 'Everyone who will receive the link.',
+      maxSimultaneous: 'Most participants in conversation at once',
+      simultaneousHint: 'Others wait in a queue and enter in order of arrival.',
+      duration: 'Expected conversation length, in minutes',
+      maxTurns: 'Most participant messages per conversation',
+      maxTurnsHint: 'Up to {max}, the version’s limit.',
+      policy: 'Admission policy',
+      policies: { open: 'Open', gradual: 'Gradual', manual: 'Manual' },
+      policyHints: {
+        open: 'Every free place is filled at once, in order of arrival.',
+        gradual: 'A fixed number of participants enter each minute, to spread the opening load.',
+        manual: 'Only participants the facilitators admit enter, in order of arrival.',
+      },
+      rate: 'Participants per minute',
+      rateHint: 'Gradual admission avoids a peak when everyone starts together.',
+      timing: 'When feedback is prepared',
+      timings: {
+        immediate: 'As soon as each conversation ends',
+        after_dialogue: 'Once most conversations have ended',
+        manual: 'When the facilitators start it',
+      },
+      timingHints: {
+        immediate:
+          'Every participant gets feedback at once. If everyone finishes together, this can overload the service.',
+        after_dialogue:
+          'Feedback is prepared once a quarter of the places or fewer are still in conversation, or when entry closes, so active conversations never wait.',
+        manual: 'Feedback is prepared only when you start it from the dashboard.',
+      },
+      startsAt: 'Entry opens',
+      endsAt: 'Entry closes',
+      endsHint:
+        'After this time no new participants enter. Conversations already in progress may finish.',
+      budget: 'AI request budget for the workshop',
+      budgetHint:
+        'Every request of the workshop: conversation messages, feedback and retries. When the budget is used up, new requests wait.',
+      useEstimate: 'From the estimate: {count}',
+      create: 'Create workshop',
+      save: 'Save settings',
+      created: 'Workshop created',
+      saved: 'Settings saved',
+      errors: {
+        more_than_participants: 'No more than the expected participants.',
+        before_start: 'Entry must close after it opens.',
+        too_long: 'Up to {days} days after it opens.',
+        more_than_version: 'The version allows up to {max} messages.',
+        not_published: 'Choose a published version.',
+        number: 'The value is outside the allowed range.',
+      },
+    },
+    estimate: {
+      title: 'Capacity estimate',
+      loading: 'Calculating the estimate',
+      needsConfig: 'The estimate appears once a version is chosen and the numbers are filled in.',
+      show: 'Calculate estimate',
+      refresh: 'Recalculate',
+      dashboardHint:
+        'The estimate uses the current settings and today’s observed use of the service. Calculate it before opening the workshop and after changing limits.',
+      verdict: {
+        fits: 'Within capacity',
+        tight: 'Close to the limit',
+        exceeds: 'Exceeds capacity',
+      },
+      summary:
+        'Conservative estimate: up to {simultaneous} participants in conversation at once, and up to {today} complete participations (conversation and feedback) today.',
+      binding: 'Binding limit: {constraint}.',
+      disclaimer:
+        'This is a conservative estimate, not a commitment. It uses the quotas configured for NGG, counting only {safety} of them, minus today’s observed use. The sum of the providers’ nominal quotas does not guarantee usable capacity: shared quotas, slowdowns, failures and other workshops all reduce it.',
+      warningsTitle: 'Please note',
+      warning: {
+        no_coordinator:
+          'The quota coordinator is not available, so today’s use is not deducted from the estimate.',
+        model_unavailable:
+          'At least one model is unavailable right now (a failure, or a wait after exceeding a quota).',
+        evaluation_too_large:
+          'The feedback request is larger than the per-minute quota of every evaluation model. Feedback cannot be prepared until a quota is raised or another model is approved.',
+        no_evaluation_model: 'No model is approved for feedback.',
+        synchronized_start:
+          'If everyone starts together, the first minute strains the quota. Gradual admission is recommended.',
+        simultaneous_completion:
+          'Immediate feedback for everyone finishing together exceeds the available rate. Preparing feedback once most conversations have ended is recommended.',
+        single_provider:
+          'All conversations depend on one provider. A failure there stops the workshop.',
+        database_limit:
+          'The number of simultaneous conversations is above the database limit for the organisation.',
+        slow_admission:
+          'One link admits a limited number of participants per minute. If everyone arrives together, filling the workshop takes a few minutes and the rest wait in the queue.',
+        budget_too_small: 'The request budget is smaller than the expected demand.',
+        daily_allowance_low: 'The remaining daily quota is smaller than the expected demand.',
+        demo_mode:
+          'Demo mode: the estimate uses the configuration only, without a live AI service.',
+      },
+      demandTitle: 'Expected demand',
+      demand: {
+        average: 'Requests per minute, on average',
+        peak: 'Requests per minute, at the opening peak',
+        evaluationPeak: 'Feedback requests per minute, at the peak',
+        dialogue: 'Conversation messages',
+        evaluations: 'Feedback requests',
+        total: 'Total requests, including retries',
+        perTurn: 'Tokens per message (input / output)',
+        perEvaluation: 'Tokens per feedback (input / output)',
+        tokens: 'Total tokens (input / output)',
+      },
+      constraintsTitle: 'Limits',
+      sourceHelp:
+        'Configured: a limit NGG set. Observed: the service’s live counters today. Measured: a recorded test-run measurement. Estimated: calculated from the others.',
+      columns: { constraint: 'Limit', demand: 'Demand', limit: 'Available', source: 'Source' },
+      constraint: {
+        dialogue_per_minute: 'Conversation messages per minute',
+        evaluation_per_minute: 'Feedback requests per minute',
+        dialogue_today: 'Conversation messages today',
+        evaluation_today: 'Feedback requests today',
+        global_concurrency: 'Concurrent requests across the service',
+        global_daily_requests: 'Requests today across the service',
+        workshop_daily_budget: 'Daily workshop budget',
+        workshop_request_budget: 'The workshop’s request budget',
+        database_concurrent_sessions: 'Active conversations in the database',
+        database_sessions_per_day: 'Conversations per day for the organisation',
+        session_request_rate: 'Request rate per conversation',
+        link_admissions_per_minute: 'Admissions per minute through one link',
+        database_daily_queries: 'Database queries a day (Hyperdrive)',
+        coordinator_daily_requests: 'Quota coordinator operations per day',
+      },
+      exceeded: 'Exceeded',
+      noLimit: 'No limit',
+      source: {
+        configured: 'Configured',
+        observed: 'Observed',
+        measured: 'Measured',
+        estimated: 'Estimated',
+      },
+      modelsTitle: 'Approved models',
+      modelColumns: {
+        model: 'Model',
+        configured: 'Configured: per minute / per day',
+        observed: 'Observed today',
+        estimated: 'Available to the workshop: per minute / today',
+      },
+      purposes: { roleplay: 'Conversation', evaluation: 'Feedback' },
+      observedValue: '{requests} requests · p95 {latency}',
+      unavailable: 'Unavailable right now',
+      notObserved: 'No data',
+      tooLarge: 'Request too large for the model',
+      measurementsTitle: 'Recorded measurements',
+      measurement: {
+        roleplay_input_tokens_groq: 'Input tokens per conversation message (Groq)',
+        roleplay_turn_rate_groq: 'Messages per minute per participant',
+        evaluation_request_tokens: 'Tokens per feedback request',
+      },
+      measuredAt: 'Measured on {date}',
+    },
+    dashboard: {
+      back: 'Back to the dashboard',
+      when: '{starts} to {ends}',
+      edit: 'Settings',
+      open: 'Open the workshop',
+      opened: 'The workshop is open',
+      close: 'Close entry',
+      stale: 'The data could not be refreshed. The latest data received is shown.',
+      summary: 'Workshop status',
+      figures: {
+        waiting: 'Waiting',
+        active: 'In conversation',
+        completed: 'Finished',
+        pending: 'Feedback pending',
+        budget: 'Requests used',
+      },
+      budgetValue: '{used} of {limit}',
+      ofValue: '{value} of {total}',
+      refreshed: 'Updated at {time}. The data refreshes every 10 seconds.',
+      update: 'Update',
+      confirm: {
+        close: {
+          title: 'Close entry to the workshop?',
+          body: 'New participants cannot enter, and those waiting are told that entry has closed. Conversations already in progress continue to the end. The same workshop cannot be reopened.',
+          action: 'Close entry',
+          done: 'Entry to the workshop is closed',
+        },
+        cancel_waiting: {
+          title: 'Clear the queue?',
+          body: 'Those waiting are told that no place is available. Participants already in conversation are not affected.',
+          action: 'Clear the queue',
+          done: 'The queue was cleared',
+        },
+        cancel_evaluations: {
+          title: 'Cancel pending feedback?',
+          body: 'Finished conversations without feedback will not get automatic feedback, and their participants are told so. Active conversations are not affected.',
+          action: 'Cancel feedback',
+          done: 'Pending feedback was cancelled',
+        },
+      },
+      admission: {
+        title: 'Admission',
+        state: {
+          not_started: 'Not open yet',
+          open: 'Open',
+          paused: 'Paused',
+          closed: 'Closed',
+          expired: 'Time has passed',
+          cancelled: 'Cancelled',
+        },
+        policy: 'Policy',
+        freeSlots: 'Free places',
+        admittedLastMinute: 'Entered in the last minute',
+        admitted: 'Entered so far',
+        quota: 'Admissions left',
+        pause: 'Pause admission',
+        resume: 'Resume admission',
+        cancelWaiting: 'Clear the queue',
+        admitCount: 'Admit the next participants in the queue',
+        admit: 'Admit',
+        simultaneous: 'Most participants at once',
+        lowerNote:
+          'A change applies to new admissions only. Active conversations are not shortened.',
+        rate: 'Participants per minute',
+      },
+      link: {
+        title: 'Participant link',
+        none: 'No link has been created yet.',
+        status: {
+          active: 'Active',
+          revoked: 'Revoked',
+          expired: 'Expired',
+          exhausted: 'Used up',
+          unavailable: 'Not published',
+        },
+        sessions: 'Conversations started: {count}',
+        create: 'Create link',
+        replace: 'Replace with a new link',
+        replaceHint:
+          'The previous link stops working. Conversations already in progress are not affected.',
+        createdTitle: 'Link created',
+        createdHint:
+          'The address is shown only once. Copy it now and share it only with the workshop’s participants.',
+        createdHintCode:
+          'The address and the code are shown only once. Copy them now. Show the code in the room rather than sending it with the link.',
+        copy: 'Copy',
+        copied: 'Link copied',
+      },
+      feedback: {
+        title: 'Feedback',
+        paused: 'Paused',
+        timing: 'Timing',
+        ready: 'Ready',
+        pending: 'Pending',
+        cancelled: 'Cancelled',
+        process: 'Prepare pending feedback',
+        processing: 'Preparing feedback: {done} done',
+        stop: 'Stop',
+        processHint:
+          'Preparation runs while this page is open, one at a time and at lower priority than active conversations. Closing the page stops it without losing anything.',
+        processDone: 'Feedback preparation has finished.',
+        processFailed:
+          'Some feedback was not prepared because of a service failure. You can try again.',
+        retry: 'Try again',
+        defer: 'Pause feedback',
+        resume: 'Resume feedback',
+        release: 'Release feedback to participants',
+        released: 'Feedback released: participants with the page open receive it without waiting.',
+        cancel: 'Cancel pending feedback',
+      },
+      budget: {
+        title: 'Request budget',
+        used: 'Used',
+        committed: 'Reserved for active conversations and pending feedback',
+        limit: 'Budget',
+        unknown: 'Not known right now',
+        set: 'Update the budget',
+        minimum:
+          'At least {min}: the requests used and those reserved for conversations already in progress, so no conversation is cut short.',
+        exhausted:
+          'The workshop’s request budget is used up. New requests wait until the budget is raised.',
+      },
+      service: {
+        title: 'AI service',
+        scope: 'Service-wide figures, not only this workshop',
+        unavailable: 'The service status is not available right now.',
+        killSwitch:
+          'The AI service is paused by an administrator. Participants see a waiting notice, and no text is generated.',
+        queue: 'Requests waiting',
+        queueValue: '{dialogue} conversation · {evaluation} feedback · {other} other',
+        dayRemaining: 'Requests left today',
+        seconds: '{value} s',
+        columns: {
+          model: 'Model',
+          health: 'Status',
+          p50: 'Median response time',
+          p95: 'Response time p95',
+          failures: 'Failures in the last hour',
+          inFlight: 'In progress',
+          remaining: 'Left: minute / day',
+        },
+        health: {
+          ok: 'Healthy',
+          degraded: 'Failures',
+          cooling_down: 'Waiting',
+          circuit_open: 'Temporarily off',
+        },
+      },
+    },
     emptyTitle: 'No workshops with this status',
     emptyDescription:
       'A workshop links a published simulation to a group of participants and a date.',
     create: {
       title: 'New workshop',
       description:
-        'Date, simulation and number of participants. Invitations are sent from Phase 10.',
+        'Date, simulation and number of participants. In demo mode the workshop stays on this page only.',
       name: 'Workshop name',
       client: 'Client',
       simulation: 'Simulation',
@@ -961,7 +1305,7 @@ export const en: Messages = {
     title: 'Results and analytics',
     description: 'Participant performance by simulation and period.',
     sampleNotice:
-      'Analytics connect to real conversations in Phase 11. All figures here are fictional and show the structure only.',
+      'Analytics connect to real conversations in Phase 13. All figures here are fictional and show the structure only.',
     filtersLabel: 'Filter the data',
     simulation: 'Simulation',
     allSimulations: 'All simulations',
@@ -1006,7 +1350,7 @@ export const en: Messages = {
     localNotice:
       'Settings are saved in this browser only until the organisation is connected in Phase 7.',
     tabsLabel: 'Settings categories',
-    tabs: { general: 'General', about: 'About the system' },
+    tabs: { general: 'General', branding: 'Branding and privacy', about: 'About the system' },
     orgName: 'Team name',
     orgNameHint: 'Shown to creators only.',
     defaultLocale: 'Default language for new simulations',
@@ -1024,6 +1368,45 @@ export const en: Messages = {
     designSystem: 'Design system',
     designSystemDescription: 'Colours, typography and components, with contrast ratios.',
     open: 'Open',
+    branding: {
+      organization: 'Organisation',
+      title: 'What participants see: {name}',
+      description:
+        "The name, logo, colour and messages are shown to participants who enter through the organisation's links. Without branding, participants see NGG's identity.",
+      readOnly: 'Only organisation administrators can edit the branding and the retention policy.',
+      displayName: 'Display name',
+      displayNameHint: "Shown at the top of the participant's screen.",
+      logo: 'Logo',
+      logoHint: 'PNG, JPEG or WebP, up to {size}. Shown on white, about 32 pixels high.',
+      logoPreview: 'Current logo',
+      noLogo: 'No logo',
+      uploadLogo: 'Upload logo',
+      replaceLogo: 'Replace logo',
+      removeLogo: 'Remove logo',
+      logoSaved: 'Logo saved',
+      logoTooLarge: 'The file is too large.',
+      logoType: 'Only PNG, JPEG or WebP files can be uploaded.',
+      color: 'Primary colour',
+      colorHint: 'For buttons, links and the focus outline participants see.',
+      colorPicker: 'Pick a colour',
+      colorPlaceholder: '#RRGGBB',
+      colorReset: "Back to NGG's colour",
+      colorInvalid: 'Enter a colour as #RRGGBB.',
+      sampleButton: 'Sample button',
+      accessible: 'The colour has a contrast ratio of at least 4.5:1 against white.',
+      adjusted:
+        'The colour is too light for text on white, so buttons and links use a darker shade ({color}).',
+      defaultColor: "Without a custom colour, participants see NGG's colour.",
+      welcome: 'Welcome message',
+      welcomeHint: 'Shown on the introduction page, before the simulation description.',
+      completion: 'Completion message',
+      completionHint: 'Shown after the conversation ends, above the feedback.',
+      retention: 'Keep conversations (days)',
+      retentionHint:
+        "Empty: the platform's policy, {days} days. It can only be shortened. After that, conversations and feedback are deleted.",
+      retentionInvalid: 'Enter a number of days between {min} and {max}.',
+      saved: 'Branding saved',
+    },
   },
   providers: {
     title: 'AI providers',
@@ -1238,11 +1621,47 @@ export const en: Messages = {
       label: 'Name',
       version: 'Version',
       status: 'Status',
+      access: 'Access',
       sessions: 'Starts',
       expires: 'Valid until',
       actions: 'Actions',
     },
-    status: { active: 'Active', revoked: 'Revoked', expired: 'Expired', exhausted: 'Used up' },
+    status: {
+      active: 'Active',
+      revoked: 'Revoked',
+      expired: 'Expired',
+      exhausted: 'Used up',
+      unavailable: 'Not published',
+    },
+    notPublished:
+      'The simulation is not published: existing links do not accept new participants. Publishing again creates a new version, which needs new links.',
+    unpublish: 'Unpublish',
+    unpublishTitle: 'Unpublish this simulation?',
+    unpublishBody:
+      'Existing links stop accepting new participants. Conversations already started can finish, and their results are kept. You can publish again at any time.',
+    unpublished: 'Unpublished',
+    accessTopic: 'access settings',
+    accessCode: 'Access code',
+    accessCodeHint:
+      'Participants enter a code as well as opening the link. The code is shown once, when the link is created.',
+    requireSignIn: 'Sign-in with an organisation account',
+    requireSignInHint:
+      'Only members of the organisation who sign in can enter. Without this option no account is needed.',
+    maxConcurrent: 'Concurrent conversations',
+    maxConcurrentHint: 'Empty: no link limit (the platform limits always apply).',
+    maxRestarts: 'Restarts per participant',
+    maxRestartsHint: "Empty: the platform's default.",
+    createdHintCode:
+      'Copy the link and the code now: for security they are not shown again. Send the code through a different channel from the link.',
+    createdCode: 'Access code',
+    copyCode: 'Copy code',
+    codeCopied: 'Code copied',
+    access: {
+      open: 'Link only',
+      code: 'Access code',
+      signIn: 'Organisation members',
+      concurrent: 'Up to {count} at once',
+    },
   },
   results: {
     title: 'Participant results',
@@ -1342,6 +1761,42 @@ export const en: Messages = {
     originalHint: 'As produced before the first review.',
   },
   participant: {
+    brand: {
+      logo: "The organisation's logo",
+      poweredBy: 'Runs on NGG Simulation Studio',
+    },
+    privacy: {
+      title: 'Privacy',
+      seen: {
+        both: "The organisation's facilitators can see the conversation and the feedback.",
+        conversation:
+          "The organisation's facilitators can see the conversation, but not the feedback.",
+        feedback: "The organisation's facilitators can see the feedback, but not the conversation.",
+        none: 'Facilitators do not see the conversation or the feedback.',
+      },
+      noAccount:
+        'No account and no name are needed. You can enter a nickname that facilitators will see, or leave it empty.',
+      account: 'You enter with your organisation account, so the conversation is linked to it.',
+      retention: 'The conversation and feedback are kept for up to {days} days, then deleted.',
+      deletable: 'You can delete the conversation and feedback at any time.',
+      delete: 'Delete conversation and feedback',
+      deleteTitle: 'Delete the conversation and feedback?',
+      deleteBody:
+        'The conversation, feedback and nickname are deleted permanently, and facilitators can no longer see them. Only a record that a conversation took place remains, without its content. This cannot be undone.',
+      deleteConfirm: 'Delete',
+      removedTitle: 'Conversation deleted',
+      removed: 'The conversation and feedback were deleted. You can close this page.',
+    },
+    access: {
+      alias: 'Nickname',
+      aliasHint: 'Facilitators will see it. You can leave it empty.',
+      code: 'Access code',
+      codeHint: 'You received the code with the link or separately.',
+      codeMissing: 'Enter the access code.',
+      signInTitle: 'This link is for members of the organisation',
+      signInBody: 'Sign in with your organisation account to enter the simulation.',
+      signIn: 'Sign in',
+    },
     steps: {
       label: 'Simulation steps',
       briefing: 'Briefing',
@@ -1380,6 +1835,40 @@ export const en: Messages = {
       toFeedback: 'Go to feedback',
       endedHint: 'You can go on to the feedback on the conversation.',
       retryHint: 'Your message is back in the text box and can be sent again.',
+      workshopState: {
+        not_started:
+          'The workshop has not opened yet. You can join the queue now; the conversation opens here when the workshop starts.',
+        open: 'The workshop is open.',
+        paused: 'Entry to the workshop is paused. You can join the queue and keep your place.',
+        closed: 'Entry to the workshop has closed; no new conversation can start.',
+      },
+      queue: {
+        title: {
+          waiting: 'Waiting for a free place',
+          paused: 'Entry is paused for now',
+          not_started: 'The workshop has not started yet',
+          full: 'No place is available',
+          closed: 'Entry to the workshop has closed',
+        },
+        body: {
+          waiting:
+            'All places in the workshop are taken. The conversation opens here by itself when a place is free, in order of arrival.',
+          paused:
+            'The facilitators have paused entry for a moment. Your place is kept, and the conversation opens here by itself when entry resumes.',
+          not_started:
+            'Your place is kept. The conversation opens here by itself when the workshop starts.',
+          full: 'You cannot enter the workshop right now. Please contact the facilitators.',
+          closed:
+            'The workshop is not admitting new participants. Please contact the facilitators with any questions.',
+        },
+        position: 'Place in the queue: {position}',
+        next: 'You are next',
+        keepOpen:
+          'There is no need to reload the page. If the connection drops, return to the same link on the same device and your place is kept.',
+        checking: 'Checking for a free place',
+        leave: 'Leave the queue',
+        left: 'You left the queue. You can join again at any time, at the end of the queue.',
+      },
     },
     conversation: {
       backToBriefing: 'Back to briefing',
@@ -1448,6 +1937,24 @@ export const en: Messages = {
       failedBody:
         'The conversation is saved and nothing was lost. Try again in a minute, or come back to the same link later.',
       retry: 'Try again',
+      deferred: {
+        after_dialogue: {
+          title: 'Your feedback will be ready soon',
+          body: 'Your conversation is saved. So that everyone can finish their conversations without waiting, feedback is prepared once most conversations in the workshop have ended. You can keep this page open or come back to the same link later.',
+        },
+        facilitator: {
+          title: 'Your feedback will be prepared later in the workshop',
+          body: 'Your conversation is saved. In this workshop, feedback is prepared when the facilitators start it. You can keep this page open or come back to the same link later.',
+        },
+        paused: {
+          title: 'Feedback preparation is paused',
+          body: 'Your conversation is saved, and the feedback will be prepared when the pause ends. You can keep this page open or come back to the same link later.',
+        },
+        cancelled: {
+          title: 'No automatic feedback for this conversation',
+          body: 'Your conversation is saved. In this workshop the facilitators chose not to prepare automatic feedback for it, and may share feedback in another way.',
+        },
+      },
     },
   },
   notFound: {

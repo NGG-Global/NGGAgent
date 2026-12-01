@@ -1,4 +1,4 @@
-import { CircleAlert, MessageSquareQuote, Printer, RotateCcw } from 'lucide-react';
+import { CircleAlert, MessageSquareQuote, Printer, RotateCcw, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { FeedbackReport } from '../../components/report/FeedbackReport';
@@ -7,6 +7,7 @@ import { Notice } from '../../components/ui/Notice';
 import { EmptyState, InlineSpinner } from '../../components/ui/States';
 import { useI18n } from '../../i18n/context';
 import { usePageTitle } from '../../lib/use-page-title';
+import { DeleteSessionAction } from './DeleteSession';
 import { useParticipantSession } from './session-context';
 
 /** Seconds until the next check, refreshed every second while the feedback is queued. */
@@ -32,9 +33,13 @@ export function ReportPage() {
     requestFeedback,
     restart,
     canRestart,
+    branding,
+    removed,
   } = useParticipantSession();
   usePageTitle(`${t('participant.report.title')} · ${simulation.title}`);
-  const seconds = useSecondsUntil(feedback.status === 'pending' ? feedback.nextCheckAt : null);
+  const seconds = useSecondsUntil(
+    feedback.status === 'pending' || feedback.status === 'deferred' ? feedback.nextCheckAt : null,
+  );
 
   // Back on this page after the conversation ended (a reload, a later visit): ask for the
   // feedback. The provider runs at most one request loop.
@@ -55,7 +60,60 @@ export function ReportPage() {
     </Button>
   );
 
+  // The organisation's closing words, shown once the conversation has ended.
+  const closing = ended && branding.completionMessage && (
+    <p
+      className="mx-auto max-w-[65ch] whitespace-pre-line text-[15px] leading-7"
+      data-testid="completion-message"
+    >
+      {branding.completionMessage}
+    </p>
+  );
+
+  if (removed) {
+    return (
+      <EmptyState
+        icon={Trash2}
+        title={t('participant.privacy.removedTitle')}
+        description={t('participant.privacy.removed')}
+      />
+    );
+  }
+
   if (!evaluation) {
+    if (feedback.status === 'deferred') {
+      const reason = feedback.reason ?? 'facilitator';
+      return (
+        <section
+          aria-labelledby="feedback-deferred"
+          className="mx-auto max-w-xl space-y-3 py-12 text-center"
+          data-testid="feedback-deferred"
+        >
+          {closing}
+          <h1 id="feedback-deferred" className="text-2xl font-semibold leading-9">
+            {t(`participant.report.deferred.${reason}.title`)}
+          </h1>
+          <p className="text-[15px] leading-7 text-ink-muted">
+            {t(`participant.report.deferred.${reason}.body`)}
+          </p>
+          {feedback.nextCheckAt !== null && (
+            <div className="flex justify-center pt-2">
+              <InlineSpinner
+                label={
+                  seconds !== null && seconds > 0
+                    ? t('participant.report.pendingNext', { seconds })
+                    : t('common.loading')
+                }
+              />
+            </div>
+          )}
+          {reason === 'cancelled' && practiceAgain && (
+            <div className="flex justify-center pt-2">{practiceAgain}</div>
+          )}
+          <DeleteSessionAction className="flex justify-center pt-4" />
+        </section>
+      );
+    }
     if (feedback.status === 'pending' || (ended && feedback.status === 'none')) {
       return (
         <section
@@ -63,6 +121,7 @@ export function ReportPage() {
           className="mx-auto max-w-xl space-y-3 py-12 text-center"
           data-testid="feedback-pending"
         >
+          {closing}
           <h1 id="feedback-pending" className="text-2xl font-semibold leading-9">
             {t('participant.report.pendingTitle')}
           </h1>
@@ -78,6 +137,7 @@ export function ReportPage() {
               }
             />
           </div>
+          <DeleteSessionAction className="flex justify-center pt-4" />
         </section>
       );
     }
@@ -104,6 +164,7 @@ export function ReportPage() {
             </Button>
             {practiceAgain}
           </div>
+          <DeleteSessionAction className="flex justify-center pt-4" />
         </section>
       );
     }
@@ -140,6 +201,14 @@ export function ReportPage() {
           {practiceAgain}
         </div>
       </header>
+      {branding.completionMessage && (
+        <p
+          className="max-w-[65ch] whitespace-pre-line text-[15px] leading-7"
+          data-testid="completion-message"
+        >
+          {branding.completionMessage}
+        </p>
+      )}
 
       <FeedbackReport
         report={evaluation}
@@ -151,15 +220,20 @@ export function ReportPage() {
           )
         }
         footer={
-          canRestart && (
-            <section
-              className="flex flex-col gap-3 border-t border-rule pt-6 sm:flex-row sm:items-center sm:justify-between"
-              data-print-hide
-            >
-              <p className="text-sm text-ink-muted">{t('participant.report.practiceAgainHint')}</p>
-              {practiceAgain}
-            </section>
-          )
+          <>
+            {canRestart && (
+              <section
+                className="flex flex-col gap-3 border-t border-rule pt-6 sm:flex-row sm:items-center sm:justify-between"
+                data-print-hide
+              >
+                <p className="text-sm text-ink-muted">
+                  {t('participant.report.practiceAgainHint')}
+                </p>
+                {practiceAgain}
+              </section>
+            )}
+            <DeleteSessionAction className="border-t border-rule pt-4" />
+          </>
         }
       />
     </div>

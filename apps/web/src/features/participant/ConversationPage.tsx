@@ -80,7 +80,7 @@ export function ConversationPage() {
   }, [transcript.length, busy, streaming]);
 
   if (evaluation) return <Navigate to="../report" relative="path" replace />;
-  if (!session.ready) return <Navigate to=".." relative="path" replace />;
+  if (!session.ready || session.removed) return <Navigate to=".." relative="path" replace />;
 
   async function send() {
     const message = draft.trim();

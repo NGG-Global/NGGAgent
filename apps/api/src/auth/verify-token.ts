@@ -1,6 +1,7 @@
 import { createLocalJWKSet, decodeProtectedHeader, jwtVerify } from 'jose';
 import type { JSONWebKeySet } from 'jose';
 import { z } from 'zod';
+import { FailureBudget } from './failure-budget';
 import type { SupabaseAuthClient } from './supabase-auth';
 
 /**
@@ -28,8 +29,12 @@ const ClaimsSchema = z.object({
 });
 
 const JWKS_TTL_MS = 10 * 60 * 1000;
+/** An unknown key id refetches the key set at most this often (forged ids cannot force more). */
+const UNKNOWN_KID_REFETCH_MS = 60 * 1000;
 const INTROSPECTION_TTL_MS = 60 * 1000;
 const MAX_INTROSPECTION_ENTRIES = 500;
+/** Rejected legacy tokens per isolate and minute before upstream checks pause (FailureBudget). */
+const INTROSPECTION_FAILURE_LIMIT = 20;
 
 export class InvalidTokenError extends Error {
   override readonly name = 'InvalidTokenError';
@@ -42,12 +47,16 @@ export class AccessTokenVerifier {
     at: number;
   } | null = null;
   private readonly introspected = new Map<string, { user: VerifiedUser; until: number }>();
+  private lastJwksFetch = Number.NEGATIVE_INFINITY;
+  private readonly introspectionFailures: FailureBudget;
 
   constructor(
     private readonly client: SupabaseAuthClient,
     private readonly issuer: string,
     private readonly now: () => number = Date.now,
-  ) {}
+  ) {
+    this.introspectionFailures = new FailureBudget(INTROSPECTION_FAILURE_LIMIT, 60_000, now);
+  }
 
   async verify(token: string): Promise<VerifiedUser> {
     let alg: string | undefined;
@@ -65,7 +74,15 @@ export class AccessTokenVerifier {
   private async keySet(kid: string | undefined) {
     const fresh = this.jwks && this.now() - this.jwks.at < JWKS_TTL_MS;
     const knowsKid = !kid || this.jwks?.kids.has(kid);
+    if (this.jwks && fresh && !knowsKid) {
+      // A key id the current set does not know: refetch (keys are rotated), but not more than
+      // once a minute, so tokens with invented key ids cannot make the Worker call Supabase.
+      if (this.now() - this.lastJwksFetch < UNKNOWN_KID_REFETCH_MS) {
+        throw new InvalidTokenError('unknown signing key');
+      }
+    }
     if (!this.jwks || !fresh || !knowsKid) {
+      this.lastJwksFetch = this.now();
       const jwks = (await this.client.getJwks()) as unknown as JSONWebKeySet;
       this.jwks = {
         set: createLocalJWKSet(jwks),
@@ -100,9 +117,18 @@ export class AccessTokenVerifier {
     const key = await sha256(token);
     const cached = this.introspected.get(key);
     if (cached && cached.until > this.now()) return cached.user;
+    // Cheap local checks first: a token for another issuer, already expired or not a user's
+    // token is refused without asking Supabase Auth.
+    if (!plausibleLegacyToken(token, this.issuer, this.now())) {
+      throw new InvalidTokenError('token rejected');
+    }
+    if (!this.introspectionFailures.allows()) {
+      throw new InvalidTokenError('too many rejected tokens');
+    }
 
     const user = await this.client.getUser(token);
     if (!user || (user.role && user.role !== 'authenticated')) {
+      this.introspectionFailures.recordFailure();
       throw new InvalidTokenError('token rejected by Supabase Auth');
     }
     // The token was accepted by Supabase Auth; read its expiry for the cookie lifetime.
@@ -119,6 +145,30 @@ export class AccessTokenVerifier {
       until: Math.min(this.now() + INTROSPECTION_TTL_MS, exp * 1000),
     });
     return verified;
+  }
+}
+
+/** The issuer, audience role, subject and expiry a Supabase access token must carry. */
+function plausibleLegacyToken(token: string, issuer: string, now: number): boolean {
+  const payload = token.split('.')[1];
+  if (!payload) return false;
+  try {
+    const claims = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))) as {
+      iss?: unknown;
+      role?: unknown;
+      sub?: unknown;
+      exp?: unknown;
+    };
+    return (
+      claims.iss === issuer &&
+      claims.role === 'authenticated' &&
+      typeof claims.sub === 'string' &&
+      /^[0-9a-f-]{36}$/i.test(claims.sub) &&
+      typeof claims.exp === 'number' &&
+      claims.exp * 1000 > now
+    );
+  } catch {
+    return false;
   }
 }
 

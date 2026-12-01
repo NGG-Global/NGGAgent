@@ -18,6 +18,12 @@ export interface ChatRequest {
   /** Language of the expected output; routing prefers models rated for it. */
   language?: 'he' | 'en';
   /**
+   * The messages contain only NGG's own content (a creator rehearsing a fictional simulation).
+   * Without it, a request is treated as carrying participants' text and is routed only to
+   * providers that neither train on nor review content (`mayReceiveParticipantText`).
+   */
+  nggAuthored?: boolean;
+  /**
    * Non-sensitive routing hints for in-process use (e.g. the mock provider).
    * Adapters must never forward metadata to an external provider.
    */

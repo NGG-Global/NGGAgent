@@ -55,6 +55,12 @@ export const ApiErrorCodeSchema = z.enum([
   'ai_paused',
   'unsupported_media_type',
   'storage_unavailable',
+  'access_code_required',
+  'access_code_invalid',
+  'access_code_locked',
+  'sign_in_required',
+  'not_member',
+  'link_full',
 ]);
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
 

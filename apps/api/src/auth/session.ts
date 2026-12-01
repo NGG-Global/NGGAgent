@@ -8,6 +8,10 @@ import type { AppEnv } from '../http/types';
 import type { SupabaseAuthClient, TokenResponse } from './supabase-auth';
 import { InvalidTokenError } from './verify-token';
 import type { AccessTokenVerifier, VerifiedUser } from './verify-token';
+import { FailureBudget } from './failure-budget';
+
+/** Failed token refreshes per isolate and minute before refresh attempts pause. */
+const refreshFailures = new FailureBudget(20, 60_000);
 
 type SupabaseAuthConfig = Extract<AuthConfig, { mode: 'supabase' }>;
 
@@ -86,6 +90,23 @@ export class CreatorSessions {
   }
 
   /**
+   * The signed-in user, or null when this browser has no session (a participant link that
+   * requires sign-in asks for it). Never throws for an anonymous visitor.
+   */
+  async optionalUser(c: Context<AppEnv>): Promise<VerifiedUser | null> {
+    if (
+      getCookie(c, this.names.access) === undefined &&
+      getCookie(c, this.names.refresh) === undefined
+    ) {
+      return null;
+    }
+    return this.authenticate(c).catch((error: unknown) => {
+      if (error instanceof AppError && error.code === 'unauthenticated') return null;
+      throw error;
+    });
+  }
+
+  /**
    * As authenticate, also returning the access token for calls the Worker makes to Supabase
    * on the user's behalf (Storage, under its policies). The token never leaves the Worker.
    */
@@ -102,9 +123,14 @@ export class CreatorSessions {
       });
       if (user) return { user, accessToken: access };
     }
-    if (refresh) {
+    // Junk refresh cookies must not make the Worker call Supabase Auth without limit (the calls
+    // count toward the shared project's per-address limits): failed refreshes have a budget.
+    if (refresh && refreshFailures.allows()) {
       const tokens = await this.client.refresh(refresh).catch((error: unknown) => {
-        if (error instanceof AppError && error.code === 'unauthenticated') return null;
+        if (error instanceof AppError && error.code === 'unauthenticated') {
+          refreshFailures.recordFailure();
+          return null;
+        }
         throw error;
       });
       if (tokens) {

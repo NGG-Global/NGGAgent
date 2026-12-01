@@ -134,6 +134,8 @@ export function rehearsalRoutes(resolveLive?: LiveResolver, resolveKnowledge?: K
             mode: 'live',
             knowledge,
             completion: payload.completion ?? null,
+            // A creator's rehearsal of NGG's own fictional content.
+            nggAuthored: true,
             routing: {
               priority: 'evaluation',
               sessionKey: live.userKey,
@@ -193,6 +195,8 @@ export function rehearsalRoutes(resolveLive?: LiveResolver, resolveKnowledge?: K
           knowledge,
           includeState: true,
           affinityKey: `roleplay:rehearsal:${live.userKey}:${conversation}`,
+          // A creator's rehearsal of NGG's own fictional content.
+          nggAuthored: true,
           routing: {
             priority: 'admin',
             sessionKey: live.userKey,

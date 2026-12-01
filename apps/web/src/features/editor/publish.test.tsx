@@ -18,6 +18,10 @@ const link: ParticipantLink = {
   maxSessions: 30,
   sessionsStarted: 0,
   status: 'active',
+  requiresCode: false,
+  requireSignIn: false,
+  maxConcurrent: null,
+  maxRestarts: null,
   createdAt: '2026-11-28T10:00:00.000Z',
 };
 const unpublished: PublishingState = { versions: [], links: [], draftChanged: true };
@@ -68,7 +72,7 @@ describe('publishing and participant links', () => {
       [`POST /api/studio/simulations/${SIM}/publish`]: { status: 201, body: published },
       [`POST /api/studio/simulations/${SIM}/links`]: {
         status: 201,
-        body: { link, url: `http://localhost/join/${'B'.repeat(43)}` },
+        body: { link, url: `http://localhost/join/${'B'.repeat(43)}`, accessCode: null },
       },
       [`POST /api/studio/simulations/${SIM}/links/${link.id}/revoke`]: {
         body: { ...published, links: [{ ...link, status: 'revoked' }] },
@@ -90,5 +94,54 @@ describe('publishing and participant links', () => {
     expect(within(table).getByText('סדנה בדויה')).toBeInTheDocument();
     await user.click(within(table).getByRole('button', { name: 'ביטול' }));
     await waitFor(() => expect(within(table).getByText('בוטל')).toBeInTheDocument());
+  });
+
+  it('creates a link with an access code shown once, and unpublishes after confirmation', async () => {
+    const coded = { ...link, requiresCode: true, maxConcurrent: 5 };
+    const fetchMock = stubFetch({
+      [`GET /api/studio/simulations/${SIM}/publishing`]: { body: published },
+      [`POST /api/studio/simulations/${SIM}/links`]: {
+        status: 201,
+        body: {
+          link: coded,
+          url: `http://localhost/join/${'C'.repeat(43)}`,
+          accessCode: 'ABCD2345',
+        },
+      },
+      [`POST /api/studio/simulations/${SIM}/unpublish`]: {
+        body: {
+          ...published,
+          versions: published.versions.map((v) => ({ ...v, status: 'retired' as const })),
+          links: [{ ...coded, status: 'unavailable' }],
+        },
+      },
+    });
+    renderDialog();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'הצגת הגדרות גישה' }));
+    await user.click(screen.getByRole('checkbox', { name: 'קוד גישה' }));
+    await user.type(screen.getByLabelText(/שיחות במקביל/), '5');
+    await user.click(screen.getByRole('button', { name: 'יצירת קישור לגרסה 1' }));
+    expect(await screen.findByText('ABCD2345')).toBeInTheDocument();
+    expect(screen.getByText(/מומלץ לשלוח את הקוד בערוץ נפרד/)).toBeInTheDocument();
+    const call = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/links'));
+    expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({
+      accessCode: true,
+      requireSignIn: false,
+      maxConcurrent: 5,
+      maxRestarts: null,
+    });
+    expect(
+      within(screen.getByRole('table')).getByText('קוד גישה · עד 5 במקביל'),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'הסרת הפרסום' }));
+    const confirm = await screen.findByRole('dialog', { name: 'להסיר את הפרסום?' });
+    await user.click(within(confirm).getByRole('button', { name: 'הסרת הפרסום' }));
+    expect(await screen.findByText(/הסימולציה לא מפורסמת כרגע/)).toBeInTheDocument();
+    expect(within(screen.getByRole('table')).getByText('לא מפורסם')).toBeInTheDocument();
+    // The same draft can be published again, as a new version; no links to a retired version.
+    expect(screen.getByRole('button', { name: 'פרסום גרסה 2' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: /יצירת קישור/ })).not.toBeInTheDocument();
   });
 });

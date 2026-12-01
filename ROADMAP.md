@@ -2,23 +2,24 @@
 
 Each phase ends with tests, lint, typecheck and build passing, updated docs/PROGRESS.md and docs/MANUAL_ACTIONS.md, and a commit. Work stops at the end of each phase for review. Nothing is pushed, deployed or created in external services without the developer's approval.
 
-The product owner redefined Phase 2 on 2026-11-26 as the design system and product experience, Phase 3 as the integration with an existing shared Supabase project, on 2026-11-27 Phase 4 as the complete no-code agent and simulation builder, Phase 5 as the zero-budget multi-provider AI gateway and Phase 6 as knowledge base management, on 2026-11-28 Phase 7 as the dynamic role-play engine, Phase 8 as independent, evidence-based pedagogical evaluation, Phase 9 as Workshop Mode with capacity planning and Phase 10 as publishing, secure participant access and organisational branding. The phases that followed moved down accordingly. Phase numbers shown in the application's copy follow this table.
+The product owner redefined Phase 2 on 2026-11-26 as the design system and product experience, Phase 3 as the integration with an existing shared Supabase project, on 2026-11-27 Phase 4 as the complete no-code agent and simulation builder, Phase 5 as the zero-budget multi-provider AI gateway and Phase 6 as knowledge base management, on 2026-11-28 Phase 7 as the dynamic role-play engine, Phase 8 as independent, evidence-based pedagogical evaluation, Phase 9 as Workshop Mode with capacity planning, Phase 10 as publishing, secure participant access and organisational branding, and Phase 11 as the pilot readiness audit and deployment preparation. The phases that followed moved down accordingly. Phase numbers shown in the application's copy follow this table.
 
-| Phase | Name                                                | Status                                                          |
-| ----- | --------------------------------------------------- | --------------------------------------------------------------- |
-| 1     | Foundation                                          | **Complete**                                                    |
-| 2     | Design system and product experience                | **Complete**                                                    |
-| 3     | Shared Supabase integration                         | **Complete** (applied to the shared project 2026-11-26/27)      |
-| 4     | No-code agent and simulation builder                | **Complete**                                                    |
-| 5     | Live AI gateway                                     | **Complete** (live on the preview since 2026-11-27)             |
-| 6     | Knowledge base management                           | **Complete** (migration 7 applied 2026-11-28)                   |
-| 7     | Role-play engine, publishing and participant links  | **Complete** (migration 8 applied 2026-11-28)                   |
-| 8     | Independent evidence-based evaluation               | **Complete** (migration 9 applied 2026-11-28)                   |
-| 9     | Workshop Mode, capacity planning, admission control | **Complete** (migration 10 to be applied to the shared project) |
-| 10    | Publishing, secure participant access and branding  | **Complete** (migration 11 to be applied after migration 10)    |
-| 11    | Authoring depth and administration                  | Planned                                                         |
-| 12    | Learning analytics and usage management             | Planned                                                         |
-| 13    | Voice interaction (optional)                        | Planned                                                         |
+| Phase | Name                                                | Status                                                     |
+| ----- | --------------------------------------------------- | ---------------------------------------------------------- |
+| 1     | Foundation                                          | **Complete**                                               |
+| 2     | Design system and product experience                | **Complete**                                               |
+| 3     | Shared Supabase integration                         | **Complete** (applied to the shared project 2026-11-26/27) |
+| 4     | No-code agent and simulation builder                | **Complete**                                               |
+| 5     | Live AI gateway                                     | **Complete** (live on the preview since 2026-11-27)        |
+| 6     | Knowledge base management                           | **Complete** (migration 7 applied 2026-11-28)              |
+| 7     | Role-play engine, publishing and participant links  | **Complete** (migration 8 applied 2026-11-28)              |
+| 8     | Independent evidence-based evaluation               | **Complete** (migration 9 applied 2026-11-28)              |
+| 9     | Workshop Mode, capacity planning, admission control | **Complete** (migration 10 applied 2026-11-28)             |
+| 10    | Publishing, secure participant access and branding  | **Complete** (migration 11 applied 2026-11-28)             |
+| 11    | Pilot readiness audit and deployment preparation    | **Complete** (production prepared, not deployed)           |
+| 12    | Authoring depth and administration                  | Planned                                                    |
+| 13    | Learning analytics and usage management             | Planned                                                    |
+| 14    | Voice interaction (optional)                        | Planned                                                    |
 
 ## Phase 1 - Foundation (complete)
 
@@ -60,7 +61,7 @@ Redefined by the product owner on 2026-11-28 (SPEC.md section 17); publishing an
 
 Migrations 7 and 8 were applied to the shared project on 2026-11-28 (docs/MANUAL_ACTIONS.md, A10 and A11).
 
-Moved to later phases: per-workshop budgets (delivered in Phase 9) and the access management screen for administrators (Phase 10), CI on GitHub Actions (once the allowance is confirmed). Results for creators were delivered in Phase 8 (register and review); analytics across sessions remain in Phase 11.
+Moved to later phases: per-workshop budgets (delivered in Phase 9) and the access management screen for administrators (Phase 12), CI on GitHub Actions (once the allowance is confirmed). Results for creators were delivered in Phase 8 (register and review); analytics across sessions remain in Phase 13.
 
 ## Phase 8 - Independent evidence-based evaluation (complete)
 
@@ -70,15 +71,19 @@ Defined by the product owner on 2026-11-28 (SPEC.md section 18). An evaluator in
 
 Defined by the product owner on 2026-11-28 (SPEC.md section 19). Workshop configuration (published version, participants, simultaneous limit, duration, turn limit, admission policy and rate, feedback timing, admission window, request budget); a conservative capacity estimator with configured, observed, measured and estimated figures kept apart; a fair waiting room in the database with HttpOnly tickets; a turn-limit snapshot per session; a cumulative request budget per workshop in the coordinator; feedback timing (immediate, after most conversations end, facilitator) with durable pending work and facilitator processing; a facilitator dashboard with admission, feedback and budget controls and service-wide AI health; reproducible load tests for 10 to 100 participants with simulated providers; docs/CAPACITY_PLANNING.md and docs/WORKSHOP_RUNBOOK.md (migration 10).
 
-Not in this phase: invitations and enrolment, cohorts, and the access management screen for administrators (moved to Phase 10).
+Not in this phase: invitations and enrolment, cohorts, and the access management screen for administrators (now Phase 12).
 
 ## Phase 10 - Publishing, secure participant access and organisational branding (complete)
 
 Defined by the product owner on 2026-11-28 (SPEC.md section 20). Link options (access code shown once with a salted hash stored and a lockout after repeated failures, sign-in for members of the organisation, conversations in progress per link, restarts per link); one database entry point for participants (`enter_link`) for plain and workshop links; unpublishing (versions retired, links stop admitting, started sessions continue); organisation branding (display name, logo stored in the database, accessible accent colour, welcome and completion messages) with NGG as the default; a privacy section on the participant introduction (who sees what, retention, deletion); pseudonymous nicknames; deletion of the conversation and feedback by the participant; a shorter retention per organisation (migration 11).
 
-Not in this phase: a challenge against automated abuse from an external service (for example Cloudflare Turnstile; it needs approval), participant accounts outside the organisation, and the access management screen for administrators (Phase 11).
+Not in this phase: a challenge against automated abuse from an external service (for example Cloudflare Turnstile; it needs approval), participant accounts outside the organisation, and the access management screen for administrators (Phase 12).
 
-## Phase 11 - Authoring depth and administration
+## Phase 11 - Pilot readiness audit and deployment preparation (complete)
+
+Defined by the product owner on 2026-11-28 (SPEC.md section 21). An independent audit of the implementation rather than of earlier reports: an end-to-end journey test from organisation set-up to a revoked link; a security review with fixes (live rehearsals now require a database-confirmed creator role; participants' text never reaches a provider whose free tier reviews content; forged credentials can no longer drive calls to Supabase Auth; error messages are no longer logged); a zero-budget audit against the providers' current official pages; a production environment prepared but not deployed (one Worker with Static Assets, tag-triggered and approval-gated deployment, no Gemini); docs/DEPLOYMENT.md, docs/SECURITY_REVIEW.md and docs/RELEASE_REPORT.md; an approval-gated live Hebrew check.
+
+## Phase 12 - Authoring depth and administration
 
 Invitations and enrolment for workshops, cohorts, and the access management screen for administrators (moved from the former workshop phase).
 
@@ -86,10 +91,10 @@ Image uploads for covers and avatars to `ngg-simulation-assets` (registration, q
 
 More templates per category, version history and comparison, review and approval before publishing, and creator collaboration on drafts (live co-editing; Phase 4 detects concurrent saves). Design options carried over from the Phase 2 review: highlighting the quoted span inside a cited turn, observation-form headings and a printed-sheet header on the report, and completion state per editor tab.
 
-## Phase 12 - Learning analytics and usage management
+## Phase 13 - Learning analytics and usage management
 
 Scores by criterion and over time; cohort comparison; exports; usage and quota dashboards for administrators; inter-rater agreement between the evaluator and human reviewers. Replaces the Phase 2 sample analytics.
 
-## Phase 13 - Voice interaction (optional)
+## Phase 14 - Voice interaction (optional)
 
 Browser speech input and output. Hebrew support in browser speech APIs varies by browser and operating system, so this will be validated on NGG's target devices before it is committed.

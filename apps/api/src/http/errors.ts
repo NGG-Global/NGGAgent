@@ -21,6 +21,12 @@ const STATUS_BY_CODE: Record<ApiErrorCode, ContentfulStatusCode> = {
   ai_paused: 503,
   unsupported_media_type: 415,
   storage_unavailable: 503,
+  access_code_required: 401,
+  access_code_invalid: 403,
+  access_code_locked: 429,
+  sign_in_required: 401,
+  not_member: 403,
+  link_full: 503,
 };
 
 export interface ValidationIssue {

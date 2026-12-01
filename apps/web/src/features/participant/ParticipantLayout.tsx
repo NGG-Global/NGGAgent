@@ -1,6 +1,7 @@
 import { Check, FlaskConical, Link2Off } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Popover } from 'radix-ui';
+import type { ParticipantBranding } from '@ngg/shared';
 import { Outlet, useLocation, useParams } from 'react-router';
 import { LanguageSwitcher } from '../../app/LanguageSwitcher';
 import { PageSuspense } from '../../app/PageSuspense';
@@ -8,9 +9,10 @@ import { SkipLink } from '../../app/SkipLink';
 import { Wordmark } from '../../app/Wordmark';
 import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
 import { useI18n } from '../../i18n/context';
-import { api, participantApi } from '../../lib/api';
+import { api, apiUrl, participantApi } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { useApiQuery } from '../../lib/use-api-query';
+import { accentStyle } from './branding';
 import { LiveSessionProvider } from './LiveSessionProvider';
 import { ParticipantSessionProvider } from './ParticipantSessionProvider';
 import { useParticipantSession } from './session-context';
@@ -45,19 +47,55 @@ function DemoPill() {
   );
 }
 
-/** Participant workspace frame: white ground, no creator navigation, a three-step indicator. */
-function ParticipantShell({ badge, children }: { badge: ReactNode; children: ReactNode }) {
+/** The organisation's logo and name, in place of NGG's wordmark. */
+function OrganizationIdentity({ branding }: { branding: ParticipantBranding }) {
+  const { t } = useI18n();
+  return (
+    <span className="flex min-w-0 items-center gap-2.5" data-testid="org-identity">
+      {branding.logoUrl && (
+        <img
+          src={apiUrl(branding.logoUrl)}
+          // The name follows as text; without one, the image names the organisation.
+          alt={branding.displayName ? '' : t('participant.brand.logo')}
+          className="h-8 w-auto max-w-36 shrink-0 object-contain"
+        />
+      )}
+      {branding.displayName && (
+        <span className="truncate text-sm font-semibold">{branding.displayName}</span>
+      )}
+    </span>
+  );
+}
+
+/**
+ * Participant workspace frame: white ground, no creator navigation, a three-step indicator.
+ * An organisation with branding shows its logo, name and accent; NGG remains the platform,
+ * named in the footer. Without branding, NGG's identity is shown.
+ */
+function ParticipantShell({
+  badge,
+  branding = null,
+  children,
+}: {
+  badge: ReactNode;
+  branding?: ParticipantBranding | null;
+  children: ReactNode;
+}) {
   const { pathname } = useLocation();
   const { t } = useI18n();
   const current = stepFor(pathname);
   const currentIndex = STEPS.indexOf(current);
+  const branded = Boolean(branding && (branding.displayName || branding.logoUrl));
 
   return (
-    <div className="min-h-dvh bg-sheet">
+    <div
+      className="flex min-h-dvh flex-col bg-sheet"
+      style={accentStyle(branding?.accentColor ?? null)}
+    >
       <SkipLink />
       <header className="border-b border-rule" data-print-hide>
-        <div className="mx-auto flex h-14 max-w-5xl items-center gap-3 px-4 sm:px-6">
-          <Wordmark />
+        <div className="mx-auto flex h-14 w-full max-w-5xl items-center gap-3 px-4 sm:px-6">
+          {branded && branding ? <OrganizationIdentity branding={branding} /> : <Wordmark />}
           <nav
             aria-label={t('participant.steps.label')}
             className="hidden flex-1 justify-center md:flex"
@@ -106,11 +144,26 @@ function ParticipantShell({ badge, children }: { badge: ReactNode; children: Rea
       <main
         id="main"
         tabIndex={-1}
-        className="mx-auto max-w-5xl px-4 py-6 focus:outline-none sm:px-6 sm:py-10"
+        className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 focus:outline-none sm:px-6 sm:py-10"
       >
         {children}
       </main>
+      {branded && (
+        <footer className="mx-auto w-full max-w-5xl px-4 pb-6 sm:px-6" data-print-hide>
+          <p className="text-meta text-ink-subtle">{t('participant.brand.poweredBy')}</p>
+        </footer>
+      )}
     </div>
+  );
+}
+
+/** The live shell, branded from the session (or the link, before the session starts). */
+function LiveShell({ children }: { children: ReactNode }) {
+  const { branding } = useParticipantSession();
+  return (
+    <ParticipantShell badge={<SimulatedBadge />} branding={branding}>
+      {children}
+    </ParticipantShell>
   );
 }
 
@@ -172,7 +225,10 @@ export function LiveParticipantLayout() {
 
   if (query.status !== 'success' || !simulation) {
     return (
-      <ParticipantShell badge={null}>
+      <ParticipantShell
+        badge={null}
+        branding={query.status === 'success' ? query.data.preview.branding : null}
+      >
         {query.status === 'loading' && <Loading />}
         {query.status === 'error' && <ErrorState error={query.error} onRetry={query.reload} />}
         {query.status === 'success' && (
@@ -191,12 +247,13 @@ export function LiveParticipantLayout() {
       token={token}
       simulation={simulation}
       initial={query.data.session}
+      preview={query.data.preview}
     >
-      <ParticipantShell badge={<SimulatedBadge />}>
+      <LiveShell>
         <PageSuspense>
           <Outlet />
         </PageSuspense>
-      </ParticipantShell>
+      </LiveShell>
     </LiveSessionProvider>
   );
 }
